@@ -1,0 +1,309 @@
+package monitor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/state"
+	"github.com/DanericNetwork/statusly/backend/internal/queue"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+)
+
+const (
+	// channelMonitorsChanged wakes the worker after a monitor write.
+	channelMonitorsChanged = "monitors_changed"
+	// recordTimeout bounds writing one result. It runs even during
+	// shutdown, so a finished check isn't lost.
+	recordTimeout = 5 * time.Second
+	// retryDelay is the pause after claiming fails, for example while
+	// Postgres is unreachable.
+	retryDelay = 5 * time.Second
+)
+
+// Worker is the check engine of one backend: it runs the checks of every
+// monitor's master location. Every backend runs one; claiming with FOR
+// UPDATE SKIP LOCKED keeps them from checking a monitor twice.
+//
+// It claims as many due locations as it has free slots (the
+// check_concurrency setting, read before every claim) and moves their
+// next_run_at one interval ahead in the same statement. Each check runs in
+// its own goroutine under the monitor's timeout; its result is written
+// with the location's new state and, when it changes, the monitor's.
+type Worker struct {
+	s           *Service
+	concurrency func() int
+	log         *slog.Logger
+	// grace is queue.Grace; tests shorten it.
+	grace time.Duration
+
+	running sync.WaitGroup
+	active  atomic.Int64
+	// freed is poked when a check finishes, so a full worker claims again.
+	freed chan struct{}
+}
+
+// Worker returns the check engine. concurrency is how many checks may run
+// at once; it is read before every claim, so a change applies at once.
+func (s *Service) Worker(concurrency func() int) *Worker {
+	return &Worker{
+		s:           s,
+		concurrency: concurrency,
+		log:         s.log.With("worker", "checks"),
+		grace:       queue.Grace,
+		freed:       make(chan struct{}, 1),
+	}
+}
+
+// Run checks due monitors until ctx ends. It wakes on NOTIFY
+// monitors_changed and otherwise sleeps until the next check is due,
+// queue.MaxIdle at most. Once ctx ends it claims nothing more, and running
+// checks get the grace to finish; a check cut off after that is not
+// recorded, and its monitor is checked again one interval after the claim.
+func (w *Worker) Run(ctx context.Context) {
+	wake := make(chan struct{}, 1)
+	var listening sync.WaitGroup
+	listening.Go(func() { queue.Listen(ctx, w.s.pool, channelMonitorsChanged, wake, w.log) })
+	defer listening.Wait()
+
+	checkCtx, cancelChecks := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelChecks()
+	stopGrace := context.AfterFunc(ctx, func() { time.AfterFunc(w.grace, cancelChecks) })
+	defer stopGrace()
+	defer w.running.Wait()
+
+	for ctx.Err() == nil {
+		wait := queue.MaxIdle
+		claimed, free, err := w.start(ctx, checkCtx)
+		switch {
+		case err != nil:
+			if ctx.Err() != nil {
+				return
+			}
+			w.log.ErrorContext(ctx, "claiming checks failed; retrying", "error", err)
+			wait = retryDelay
+		case free > 0 && claimed == free:
+			continue // more may be due
+		case free > 0:
+			wait = w.untilNextDue(ctx)
+		}
+		// With every slot taken, a finished check frees one.
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+		case <-wake:
+		case <-w.freed:
+		case <-t.C:
+		}
+		t.Stop()
+	}
+}
+
+// drain runs every due check and waits for them to finish. Tests use it to
+// step the engine with a fixed clock.
+func (w *Worker) drain(ctx context.Context) error {
+	defer w.running.Wait()
+	for {
+		claimed, free, err := w.start(ctx, ctx)
+		switch {
+		case err != nil:
+			return err
+		case free > 0 && claimed < free:
+			return nil
+		case free <= 0:
+			select {
+			case <-w.freed:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+}
+
+// start claims due locations for the free slots and starts their checks
+// under checkCtx. It returns how many it claimed out of how many it could.
+func (w *Worker) start(ctx, checkCtx context.Context) (claimed, free int, err error) {
+	free = int(int64(max(w.concurrency(), 1)) - w.active.Load())
+	if free <= 0 {
+		return 0, free, nil
+	}
+	at := w.s.now()
+	rows, err := w.s.q.ClaimDueChecks(ctx, store.ClaimDueChecksParams{
+		Now: at, Location: LocationMaster, MaxChecks: int32(min(free, math.MaxInt32)), //nolint:gosec // bounded by min
+	})
+	if err != nil {
+		return 0, free, fmt.Errorf("claim: %w", err)
+	}
+	for _, row := range rows {
+		w.active.Add(1)
+		w.running.Go(func() {
+			defer func() {
+				w.active.Add(-1)
+				select {
+				case w.freed <- struct{}{}:
+				default:
+				}
+			}()
+			w.check(ctx, checkCtx, row, at)
+		})
+	}
+	return len(rows), free, nil
+}
+
+// untilNextDue is how long to sleep before the next check is due, at most
+// queue.MaxIdle.
+func (w *Worker) untilNextDue(ctx context.Context) time.Duration {
+	at, err := w.s.q.NextDueCheck(ctx, LocationMaster)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return queue.MaxIdle
+	case err != nil:
+		if ctx.Err() == nil {
+			w.log.WarnContext(ctx, "can't read when the next check is due", "error", err)
+		}
+		return queue.MaxIdle
+	}
+	return min(max(at.Sub(w.s.now()), 0), queue.MaxIdle)
+}
+
+// check runs one claimed check and records its result. A panic is logged
+// and the worker goes on.
+func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRow, at time.Time) {
+	log := w.log.With("monitor_id", row.MonitorID, "type", row.Type)
+	defer func() {
+		if p := recover(); p != nil {
+			log.ErrorContext(ctx, "check worker panicked", "panic", p, "stack", string(debug.Stack()))
+		}
+	}()
+
+	var res check.Result
+	if c, ok := w.s.checks.Lookup(row.Type); ok {
+		res = check.Run(checkCtx, c, row.Config, time.Duration(row.TimeoutSeconds)*time.Second, log)
+	} else {
+		res = check.Result{Status: check.Down, Message: fmt.Sprintf("unknown monitor type %q", row.Type)}
+	}
+	if checkCtx.Err() != nil {
+		// Shutdown cut the check off: its result says nothing about the
+		// target. The claim already moved the next run one interval on.
+		log.WarnContext(ctx, "check stopped by shutdown; not recorded")
+		return
+	}
+
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	defer cancel()
+	if err := w.record(rctx, row.MonitorID, at, res); err != nil {
+		log.ErrorContext(ctx, "recording a check result failed", "error", err)
+		return
+	}
+	log.DebugContext(ctx, "checked", "status", res.Status, "latency_ms", res.Latency.Milliseconds())
+}
+
+// resultNotice is the payload of NOTIFY check_result.
+type resultNotice struct {
+	MonitorID int64        `json:"monitor_id"`
+	Location  string       `json:"location"`
+	CheckedAt time.Time    `json:"checked_at"`
+	Status    check.Status `json:"status"`
+	LatencyMs int32        `json:"latency_ms"`
+	Message   string       `json:"message"`
+}
+
+// stateNotice is the payload of NOTIFY monitor_state.
+type stateNotice struct {
+	MonitorID int64     `json:"monitor_id"`
+	From      string    `json:"from"`
+	To        string    `json:"to"`
+	At        time.Time `json:"at"`
+	Message   string    `json:"message"`
+}
+
+// record writes one result of the master location: the result, the
+// location's new state and the monitor's status derived from its
+// locations, with an event and NOTIFY monitor_state when that changes. A
+// monitor deleted or paused while it was checked keeps nothing.
+func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.Result) error {
+	latency := int32(min(res.Latency.Milliseconds(), math.MaxInt32)) //nolint:gosec // bounded by min
+	return w.s.inTx(ctx, func(q *store.Queries) error {
+		// The monitor first, then its location: the order the monitor
+		// routes lock them in.
+		m, err := lock(ctx, q, id)
+		if errors.Is(err, errNotFound) || (err == nil && m.Paused) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		loc, err := q.GetMonitorLocationForUpdate(ctx, store.GetMonitorLocationForUpdateParams{MonitorID: id, Location: LocationMaster})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		err = q.InsertCheckResult(ctx, store.InsertCheckResultParams{
+			MonitorID: id, CheckedAt: at, Status: string(res.Status), LatencyMs: &latency,
+			Message: res.Message, Source: LocationMaster,
+		})
+		if err != nil {
+			return err
+		}
+		next, _ := state.Next(state.Location{State: state.State(loc.Status), Failures: int(loc.Failures)}, int(m.Retries), res.Status)
+		err = q.SetMonitorLocationState(ctx, store.SetMonitorLocationStateParams{
+			MonitorID: id, Location: LocationMaster, Status: string(next.State),
+			Failures: int32(min(next.Failures, math.MaxInt32)), //nolint:gosec // bounded by min
+		})
+		if err != nil {
+			return err
+		}
+		if err := notifyJSON(ctx, q.NotifyCheckResult, resultNotice{
+			MonitorID: id, Location: LocationMaster, CheckedAt: at, Status: res.Status, LatencyMs: latency, Message: res.Message,
+		}); err != nil {
+			return err
+		}
+
+		locations, err := q.ListMonitorLocationStates(ctx, id)
+		if err != nil {
+			return err
+		}
+		states := make([]state.State, len(locations))
+		for i, s := range locations {
+			states[i] = state.State(s)
+		}
+		overall := string(state.Overall(states))
+		if overall == m.Status {
+			return nil
+		}
+		if err := q.SetMonitorStatus(ctx, store.SetMonitorStatusParams{ID: id, Status: overall, Now: at}); err != nil {
+			return err
+		}
+		err = q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
+			MonitorID: id, FromStatus: m.Status, ToStatus: overall, At: at, Message: res.Message,
+		})
+		if err != nil {
+			return err
+		}
+		return notifyJSON(ctx, q.NotifyMonitorState, stateNotice{
+			MonitorID: id, From: m.Status, To: overall, At: at, Message: res.Message,
+		})
+	})
+}
+
+// notifyJSON sends v as the JSON payload of a NOTIFY query.
+func notifyJSON(ctx context.Context, notify func(context.Context, string) error, v any) error {
+	payload, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return notify(ctx, string(payload))
+}

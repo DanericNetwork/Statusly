@@ -24,6 +24,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -90,7 +91,7 @@ func (w *Worker[J]) Run(ctx context.Context) {
 	listening := make(chan struct{})
 	go func() {
 		defer close(listening)
-		w.listen(ctx, wake)
+		Listen(ctx, w.pool, w.q.Channel, wake, w.log)
 	}()
 	defer func() { <-listening }()
 
@@ -204,17 +205,18 @@ func (w *Worker[J]) nextRun(ctx context.Context) (at time.Time, ok bool, err err
 	return w.q.NextRun(ctx)
 }
 
-// listen holds a connection that LISTENs on the queue's channel and pokes
-// wake on every notification, until ctx ends. It reconnects when it loses
-// the connection, and pokes wake each time it starts listening, so a job
-// added while it wasn't listening isn't left waiting.
-func (w *Worker[J]) listen(ctx context.Context, wake chan<- struct{}) {
+// Listen holds a connection that LISTENs on channel and pokes wake on every
+// notification, until ctx ends. It reconnects when it loses the connection,
+// and pokes wake each time it starts listening, so work added while it
+// wasn't listening isn't left waiting. wake should have a buffer of one:
+// a poke while one is pending is dropped.
+func Listen(ctx context.Context, pool *pgxpool.Pool, channel string, wake chan<- struct{}, logger *slog.Logger) {
 	for {
-		err := w.listenOnce(ctx, wake)
+		err := listenOnce(ctx, pool, channel, wake)
 		if ctx.Err() != nil {
 			return
 		}
-		w.log.WarnContext(ctx, "queue listener stopped; retrying", "error", err)
+		logger.WarnContext(ctx, "listener stopped; retrying", "channel", channel, "error", err)
 		select {
 		case <-ctx.Done():
 			return
@@ -223,8 +225,8 @@ func (w *Worker[J]) listen(ctx context.Context, wake chan<- struct{}) {
 	}
 }
 
-func (w *Worker[J]) listenOnce(ctx context.Context, wake chan<- struct{}) error {
-	conn, err := w.pool.Acquire(ctx)
+func listenOnce(ctx context.Context, pool *pgxpool.Pool, channel string, wake chan<- struct{}) error {
+	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}
@@ -238,7 +240,7 @@ func (w *Worker[J]) listenOnce(ctx context.Context, wake chan<- struct{}) error 
 		}
 		conn.Release()
 	}()
-	if _, err := conn.Exec(ctx, "LISTEN "+w.q.Channel); err != nil {
+	if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{channel}.Sanitize()); err != nil {
 		return err
 	}
 	for {

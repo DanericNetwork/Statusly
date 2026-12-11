@@ -184,6 +184,9 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	)
 	background.Go(func() { hk.Run(ctx) })
 	background.Go(func() { mailer.Worker().Run(ctx) })
+	background.Go(func() {
+		monitors.Worker(func() int { return settings.Get(cfg, settings.CheckConcurrency) }).Run(ctx)
+	})
 
 	srv := server.New(server.Config{
 		Addr:    addr,

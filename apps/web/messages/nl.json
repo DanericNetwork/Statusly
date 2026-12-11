@@ -329,6 +329,10 @@
     "log_level": {
       "label": "Logniveau"
     },
+    "check_concurrency": {
+      "label": "Gelijktijdige checks",
+      "description": "Hoeveel checks elke backend tegelijk uitvoert."
+    },
     "tests": {
       "email": "Stuur jezelf een testmail"
     }

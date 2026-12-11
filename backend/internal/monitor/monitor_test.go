@@ -22,13 +22,18 @@ import (
 )
 
 // testChecker is the monitor type the tests register: its config needs a
-// non-empty "target" string.
-type testChecker struct{}
+// non-empty "target" string. Check calls answer with the target, or is up
+// without one.
+type testChecker struct {
+	answer func(ctx context.Context, target string) check.Result
+}
 
-func (testChecker) Validate(config json.RawMessage) error {
-	var c struct {
-		Target string `json:"target"`
-	}
+type testConfig struct {
+	Target string `json:"target"`
+}
+
+func (*testChecker) Validate(config json.RawMessage) error {
+	var c testConfig
 	if err := json.Unmarshal(config, &c); err != nil {
 		return fmt.Errorf("check the settings: %w", err)
 	}
@@ -38,25 +43,35 @@ func (testChecker) Validate(config json.RawMessage) error {
 	return nil
 }
 
+func (c *testChecker) Check(ctx context.Context, config json.RawMessage) check.Result {
+	var cfg testConfig
+	_ = json.Unmarshal(config, &cfg)
+	if c.answer == nil {
+		return check.Result{Status: check.Up}
+	}
+	return c.answer(ctx, cfg.Target)
+}
+
 // env is the monitor routes and the auth routes on a fresh database, with a
 // signed-in browser and a fixed clock.
 type env struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	s      *Service
-	srv    *httptest.Server
-	client *http.Client
-	csrf   string
-	now    time.Time
+	t       *testing.T
+	pool    *pgxpool.Pool
+	s       *Service
+	checker *testChecker
+	srv     *httptest.Server
+	client  *http.Client
+	csrf    string
+	now     time.Time
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	e := &env{t: t, pool: dbtest.EmptyDB(t), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	e := &env{t: t, pool: dbtest.EmptyDB(t), checker: &testChecker{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
 	checks := check.NewRegistry()
-	checks.Register("test", testChecker{})
+	checks.Register("test", e.checker)
 	e.s = New(e.pool, checks, discard)
 	e.s.now = func() time.Time { return e.now }
 

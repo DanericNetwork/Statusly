@@ -74,3 +74,60 @@ VALUES ($1, $2, $3, $4, $5);
 -- Sent inside the write's transaction, so the check engine hears it on
 -- commit. The payload is the monitor's id.
 SELECT pg_notify('monitors_changed', sqlc.arg(monitor_id)::text);
+
+-- name: ClaimDueChecks :many
+-- Takes up to max_checks due locations and moves each next_run_at one
+-- interval ahead in the same statement, so two workers never take the same
+-- row, and a worker that dies mid-check delays the monitor by at most one
+-- interval. Paused monitors are never taken.
+WITH due AS (
+    SELECT l.monitor_id
+    FROM monitor_locations l
+    JOIN monitors m ON m.id = l.monitor_id
+    WHERE l.location = sqlc.arg(location) AND l.next_run_at <= sqlc.arg(now) AND NOT m.paused
+    ORDER BY l.next_run_at
+    LIMIT sqlc.arg(max_checks)
+    FOR UPDATE OF l SKIP LOCKED
+)
+UPDATE monitor_locations l
+SET next_run_at = sqlc.arg(now)::timestamptz + make_interval(secs => m.interval_seconds)
+FROM due, monitors m
+WHERE l.monitor_id = due.monitor_id AND l.location = sqlc.arg(location) AND m.id = l.monitor_id
+RETURNING l.monitor_id, m.type, m.config, m.timeout_seconds;
+
+-- name: NextDueCheck :one
+-- When the next location is due, to sleep until then.
+SELECT l.next_run_at
+FROM monitor_locations l
+JOIN monitors m ON m.id = l.monitor_id
+WHERE l.location = $1 AND NOT m.paused
+ORDER BY l.next_run_at
+LIMIT 1;
+
+-- name: GetMonitorLocationForUpdate :one
+SELECT * FROM monitor_locations WHERE monitor_id = $1 AND location = $2 FOR UPDATE;
+
+-- name: SetMonitorLocationState :exec
+UPDATE monitor_locations SET status = $3, failures = $4
+WHERE monitor_id = $1 AND location = $2;
+
+-- name: ListMonitorLocationStates :many
+SELECT status FROM monitor_locations WHERE monitor_id = $1 ORDER BY location;
+
+-- name: SetMonitorStatus :exec
+-- The status changes on its own, so updated_at, which follows the
+-- settings, stays.
+UPDATE monitors SET status = sqlc.arg(status), status_since = sqlc.arg(now)
+WHERE id = sqlc.arg(id);
+
+-- name: InsertCheckResult :exec
+INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: NotifyCheckResult :exec
+-- Sent inside the result's transaction. The payload is a small JSON object.
+SELECT pg_notify('check_result', sqlc.arg(payload)::text);
+
+-- name: NotifyMonitorState :exec
+-- Sent inside the transaction that changes a monitor's status.
+SELECT pg_notify('monitor_state', sqlc.arg(payload)::text);

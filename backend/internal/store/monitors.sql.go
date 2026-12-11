@@ -10,6 +10,65 @@ import (
 	"time"
 )
 
+const claimDueChecks = `-- name: ClaimDueChecks :many
+WITH due AS (
+    SELECT l.monitor_id
+    FROM monitor_locations l
+    JOIN monitors m ON m.id = l.monitor_id
+    WHERE l.location = $2 AND l.next_run_at <= $1 AND NOT m.paused
+    ORDER BY l.next_run_at
+    LIMIT $3
+    FOR UPDATE OF l SKIP LOCKED
+)
+UPDATE monitor_locations l
+SET next_run_at = $1::timestamptz + make_interval(secs => m.interval_seconds)
+FROM due, monitors m
+WHERE l.monitor_id = due.monitor_id AND l.location = $2 AND m.id = l.monitor_id
+RETURNING l.monitor_id, m.type, m.config, m.timeout_seconds
+`
+
+type ClaimDueChecksParams struct {
+	Now       time.Time
+	Location  string
+	MaxChecks int32
+}
+
+type ClaimDueChecksRow struct {
+	MonitorID      int64
+	Type           string
+	Config         []byte
+	TimeoutSeconds int32
+}
+
+// Takes up to max_checks due locations and moves each next_run_at one
+// interval ahead in the same statement, so two workers never take the same
+// row, and a worker that dies mid-check delays the monitor by at most one
+// interval. Paused monitors are never taken.
+func (q *Queries) ClaimDueChecks(ctx context.Context, arg ClaimDueChecksParams) ([]ClaimDueChecksRow, error) {
+	rows, err := q.db.Query(ctx, claimDueChecks, arg.Now, arg.Location, arg.MaxChecks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimDueChecksRow
+	for rows.Next() {
+		var i ClaimDueChecksRow
+		if err := rows.Scan(
+			&i.MonitorID,
+			&i.Type,
+			&i.Config,
+			&i.TimeoutSeconds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createMonitor = `-- name: CreateMonitor :one
 INSERT INTO monitors (
     name, type, config, interval_seconds, timeout_seconds, retries, tags,
@@ -144,6 +203,54 @@ func (q *Queries) GetMonitorForUpdate(ctx context.Context, id int64) (Monitor, e
 	return i, err
 }
 
+const getMonitorLocationForUpdate = `-- name: GetMonitorLocationForUpdate :one
+SELECT monitor_id, location, next_run_at, status, failures FROM monitor_locations WHERE monitor_id = $1 AND location = $2 FOR UPDATE
+`
+
+type GetMonitorLocationForUpdateParams struct {
+	MonitorID int64
+	Location  string
+}
+
+func (q *Queries) GetMonitorLocationForUpdate(ctx context.Context, arg GetMonitorLocationForUpdateParams) (MonitorLocation, error) {
+	row := q.db.QueryRow(ctx, getMonitorLocationForUpdate, arg.MonitorID, arg.Location)
+	var i MonitorLocation
+	err := row.Scan(
+		&i.MonitorID,
+		&i.Location,
+		&i.NextRunAt,
+		&i.Status,
+		&i.Failures,
+	)
+	return i, err
+}
+
+const insertCheckResult = `-- name: InsertCheckResult :exec
+INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertCheckResultParams struct {
+	MonitorID int64
+	CheckedAt time.Time
+	Status    string
+	LatencyMs *int32
+	Message   string
+	Source    string
+}
+
+func (q *Queries) InsertCheckResult(ctx context.Context, arg InsertCheckResultParams) error {
+	_, err := q.db.Exec(ctx, insertCheckResult,
+		arg.MonitorID,
+		arg.CheckedAt,
+		arg.Status,
+		arg.LatencyMs,
+		arg.Message,
+		arg.Source,
+	)
+	return err
+}
+
 const insertMonitorEvent = `-- name: InsertMonitorEvent :exec
 INSERT INTO monitor_events (monitor_id, from_status, to_status, at, message)
 VALUES ($1, $2, $3, $4, $5)
@@ -166,6 +273,30 @@ func (q *Queries) InsertMonitorEvent(ctx context.Context, arg InsertMonitorEvent
 		arg.Message,
 	)
 	return err
+}
+
+const listMonitorLocationStates = `-- name: ListMonitorLocationStates :many
+SELECT status FROM monitor_locations WHERE monitor_id = $1 ORDER BY location
+`
+
+func (q *Queries) ListMonitorLocationStates(ctx context.Context, monitorID int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listMonitorLocationStates, monitorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var status string
+		if err := rows.Scan(&status); err != nil {
+			return nil, err
+		}
+		items = append(items, status)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMonitors = `-- name: ListMonitors :many
@@ -204,6 +335,43 @@ func (q *Queries) ListMonitors(ctx context.Context) ([]Monitor, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextDueCheck = `-- name: NextDueCheck :one
+SELECT l.next_run_at
+FROM monitor_locations l
+JOIN monitors m ON m.id = l.monitor_id
+WHERE l.location = $1 AND NOT m.paused
+ORDER BY l.next_run_at
+LIMIT 1
+`
+
+// When the next location is due, to sleep until then.
+func (q *Queries) NextDueCheck(ctx context.Context, location string) (time.Time, error) {
+	row := q.db.QueryRow(ctx, nextDueCheck, location)
+	var next_run_at time.Time
+	err := row.Scan(&next_run_at)
+	return next_run_at, err
+}
+
+const notifyCheckResult = `-- name: NotifyCheckResult :exec
+SELECT pg_notify('check_result', $1::text)
+`
+
+// Sent inside the result's transaction. The payload is a small JSON object.
+func (q *Queries) NotifyCheckResult(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, notifyCheckResult, payload)
+	return err
+}
+
+const notifyMonitorState = `-- name: NotifyMonitorState :exec
+SELECT pg_notify('monitor_state', $1::text)
+`
+
+// Sent inside the transaction that changes a monitor's status.
+func (q *Queries) NotifyMonitorState(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, notifyMonitorState, payload)
+	return err
 }
 
 const notifyMonitorsChanged = `-- name: NotifyMonitorsChanged :exec
@@ -299,6 +467,46 @@ func (q *Queries) ResumeMonitor(ctx context.Context, arg ResumeMonitorParams) (M
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const setMonitorLocationState = `-- name: SetMonitorLocationState :exec
+UPDATE monitor_locations SET status = $3, failures = $4
+WHERE monitor_id = $1 AND location = $2
+`
+
+type SetMonitorLocationStateParams struct {
+	MonitorID int64
+	Location  string
+	Status    string
+	Failures  int32
+}
+
+func (q *Queries) SetMonitorLocationState(ctx context.Context, arg SetMonitorLocationStateParams) error {
+	_, err := q.db.Exec(ctx, setMonitorLocationState,
+		arg.MonitorID,
+		arg.Location,
+		arg.Status,
+		arg.Failures,
+	)
+	return err
+}
+
+const setMonitorStatus = `-- name: SetMonitorStatus :exec
+UPDATE monitors SET status = $1, status_since = $2
+WHERE id = $3
+`
+
+type SetMonitorStatusParams struct {
+	Status string
+	Now    time.Time
+	ID     int64
+}
+
+// The status changes on its own, so updated_at, which follows the
+// settings, stays.
+func (q *Queries) SetMonitorStatus(ctx context.Context, arg SetMonitorStatusParams) error {
+	_, err := q.db.Exec(ctx, setMonitorStatus, arg.Status, arg.Now, arg.ID)
+	return err
 }
 
 const shortenMonitorRuns = `-- name: ShortenMonitorRuns :exec

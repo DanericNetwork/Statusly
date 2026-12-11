@@ -23,7 +23,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
-                       settings.ts (settings to form values and back)
+                       admin-users.ts (admin users client), settings.ts (settings to form values and back)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
   messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup and render helper
@@ -273,8 +273,8 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 * **Passwords** need at least 10 characters. They are hashed with argon2id (19 MiB, 2 passes). A stored hash keeps its own parameters; a hash made with older ones is replaced at the next sign-in.
 * **Sessions.** Signing in sets a random token in the `statusly_session` cookie (`__Host-statusly_session` when `public_url` is https): `HttpOnly`, `SameSite=Lax`, `Path=/`, valid 30 days. `GET /api/auth/me` renews it once less than half is left. The `sessions` table keeps only the token's SHA-256, with the user, expiry, IP and user agent. The user and role are read on every request, so a role change or a disabled account applies to open sessions at once.
 * **CSRF** is double-submit. `GET /api/auth/csrf` sets the `statusly_csrf` cookie and returns the same token; every write sends it in `X-CSRF-Token`. A missing or wrong token gets `403` with `"code": "csrf_invalid"`: fetch a new one and retry once. Sign-in, sign-up and logout answer with a new token.
-* **Sign-up** is only open while `signup_open` is on; otherwise it answers `403` with `"code": "signup_closed"`. New accounts are members.
-* **Changing the password** ends every session of the account and answers with a new one for this browser.
+* **Sign-up** is only open while `signup_open` is on; otherwise it answers `403` with `"code": "signup_closed"`. New accounts are members. Sign-up is closed by default, so most accounts come from an admin (see [User management](#user-management)).
+* **Changing the password** ends every session of the account and answers with a new one for this browser. A temporary password set by an admin ends every session too.
 * **Login throttling.** Sign-ins are counted in the `login_attempts` table, so the limits hold across restarts and backends. In a sliding 15-minute window, one email may fail 10 times (from any IP, known account or not) and one client IP 50 times (over all emails); the next sign-in gets `429` with `"code": "too_many_attempts"` and `Retry-After` in seconds, until the oldest failure leaves the window. A refused sign-in isn't counted, so retrying doesn't extend the wait. A successful sign-in clears that email's failures only. The `prune_login_attempts` [housekeeping](#housekeeping) job deletes rows older than the window every hour.
 
 Other areas wrap their routes with the middleware:
@@ -350,6 +350,25 @@ After setup, admins change the same settings at `/admin/settings`: one tab per w
 | `GET /api/admin/settings` | admin | `{"tabs"}`; a tab is `{"name", "status", "optional", "settings", "tests"}`, with `settings` as `Describe` gives them |
 | `PUT /api/admin/settings/{tab}` | admin, CSRF | `{"settings": {"key": value}}`, `null` resets to the default → the tab. The same validation as the wizard: valid values are saved even when others are not; those come back with `422` and `fields`. `404` for a tab that doesn't exist |
 | `POST /api/admin/settings/test/{thing}` | admin, CSRF | `{"ok": true}` or `{"ok": false, "error"}`; `409` with `"code": "test_not_ready"` when the test can't run yet |
+
+## User management
+
+Admins create and manage accounts at `/admin/users`. The routes live in `backend/internal/auth/users.go`.
+
+* **New accounts get a temporary password.** The backend makes it (16 random characters in four groups, such as `k7mq-x2pd-9vbn-c4tr`), stores only its hash and returns it once. The web app shows it in a dialog with a copy button; the admin passes it on, and the user changes it on the account page. Admins can set a new temporary password later; that ends every session of the account.
+* **Roles.** Admins can make anyone an admin or a member. Sessions read the user on every request, so a role change applies to open sessions at once, without a new sign-in.
+* **Disabling** an account ends all its sessions at once and blocks sign-in until an admin enables it again. Enabling keeps the old password.
+* **Admins can't demote, disable or reset themselves**, so one admin always remains. The API answers `409` with `"code": "cannot_demote_self"`, `"cannot_disable_self"` or `"cannot_reset_self"`; the page shows no actions on the admin's own row. Every change runs under a Postgres advisory lock and checks again that the acting admin is still an active admin, so two admins who demote each other at the same moment can't leave none.
+* **Admins only**, like the admin settings: members get `403` (`"code": "admin_only"`), signed-out visitors `401`, writes need the CSRF token, and the gate answers `503` until setup is finished.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/admin/users` | admin | `{"users"}`, oldest first |
+| `POST /api/admin/users` | admin, CSRF | `{"email", "role"}` (`role` defaults to `member`) → `201 {"user", "temporary_password"}`; `409` with `"code": "email_taken"`, `422` with `fields` |
+| `PATCH /api/admin/users/{id}` | admin, CSRF | `{"role"}` and/or `{"disabled"}` → `{"user"}`. Disabling ends every session of the account. `409` for the admin's own account, `404` for an unknown id |
+| `POST /api/admin/users/{id}/password` | admin, CSRF | Sets a new temporary password and ends every session → `{"user", "temporary_password"}`; `409` with `"code": "cannot_reset_self"`, `404` for an unknown id |
+
+Here a user also has `disabled_at`: when the account was disabled, or `null` while it is active.
 
 ## Housekeeping
 

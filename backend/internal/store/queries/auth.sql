@@ -12,6 +12,22 @@ SELECT * FROM users WHERE id = $1;
 -- name: SetUserPassword :exec
 UPDATE users SET password_hash = $2 WHERE id = $1;
 
+-- name: ListUsers :many
+SELECT * FROM users ORDER BY created_at, id;
+
+-- name: UpdateUser :one
+-- A null argument keeps the column. Disabling a disabled account keeps the
+-- time it was first disabled.
+UPDATE users SET
+    role = coalesce(sqlc.narg(role), role),
+    disabled_at = CASE
+        WHEN sqlc.narg(disabled)::boolean IS NULL THEN disabled_at
+        WHEN sqlc.narg(disabled)::boolean THEN coalesce(disabled_at, sqlc.arg(now)::timestamptz)
+        ELSE NULL
+    END
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
 -- name: CreateSession :exec
 INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent)
 VALUES ($1, $2, $3, $4, $5);
@@ -45,3 +61,8 @@ SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin');
 -- Held until the transaction ends, so two first-admin requests can't both
 -- find no admin and both make one.
 SELECT pg_advisory_xact_lock(7106283401);
+
+-- name: LockUserChanges :exec
+-- Held until the transaction ends, so two admins can't demote or disable
+-- each other at the same time and leave no admin.
+SELECT pg_advisory_xact_lock(7106283402);

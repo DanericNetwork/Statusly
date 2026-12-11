@@ -43,8 +43,10 @@ func newEnv(t *testing.T) *env {
 	e.a.now = func() time.Time { return e.now }
 
 	mux := http.NewServeMux()
-	for pattern, h := range e.a.Routes() {
-		mux.Handle(pattern, h)
+	for _, routes := range []map[string]http.Handler{e.a.Routes(), e.a.AdminRoutes()} {
+		for pattern, h := range routes {
+			mux.Handle(pattern, h)
+		}
 	}
 	mux.Handle("GET /api/admin/thing", e.a.RequireAdmin(func(w http.ResponseWriter, _ *http.Request, _ User) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

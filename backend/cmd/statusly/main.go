@@ -177,7 +177,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), su.Routes(), su.AdminRoutes()))
+	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

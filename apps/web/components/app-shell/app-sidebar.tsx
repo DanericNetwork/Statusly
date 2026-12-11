@@ -26,7 +26,7 @@ const MEMBER_ENTRIES: Entry[] = [{ href: "/", label: "monitors", icon: ActivityI
 // Shown to admins only. The backend checks the role again on every call.
 const ADMIN_ENTRIES: Entry[] = [
   { href: "/admin/settings", label: "settings", icon: SettingsIcon },
-  { href: "/users", label: "users", icon: UsersIcon },
+  { href: "/admin/users", label: "users", icon: UsersIcon },
 ];
 
 function isActive(pathname: string, href: string) {

@@ -13,6 +13,20 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/", destination: "/monitors", permanent: false }];
   },
+  // The push service worker (public/sw.js) is never cached, so a new version
+  // is picked up on the next visit, and may load scripts from here only.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

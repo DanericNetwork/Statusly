@@ -55,6 +55,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/notify/slack/ the Slack channel type
   internal/notify/telegram/ the Telegram channel type
   internal/notify/email/ the email channel type, sent through internal/mail
+  internal/notify/webpush/ the web push channel type: RFC 8291 encryption and VAPID signing
+  internal/push/       web push: the VAPID key, the devices of each user and the /api/push routes
   internal/notification/ notification channels: the /api/notifications routes, the notification outbox and its
                        worker
   internal/queue/      background workers for job tables in Postgres
@@ -146,7 +148,7 @@ Run `make help` to list every target.
 * **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `FormErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
 * **Tests.** They sit next to the code as `*.test.ts(x)`. `renderWithProviders()` from `@/test/render` renders inside the same providers as the root layout and returns a `user` from `user-event`.
 * **Build.** `output: "standalone"` with `outputFileTracingRoot` at the repo root, because pnpm keeps `node_modules` there. The server is `.next/standalone/apps/web/server.js`; copy `.next/static` and `public` next to it.
-* **PWA.** `app/manifest.ts` and the icons in `public/icons/` make the app installable. The icon source is `app/icon.svg`, also the favicon.
+* **PWA.** `app/manifest.ts` and the icons in `public/icons/` make the app installable. The icon source is `app/icon.svg`, also the favicon. `public/sw.js` is the service worker, registered by the app shell, for [web push](#web-push) only: it shows pushed notifications and opens their page on a click. It has no `fetch` handler, so it caches nothing, and `next.config.ts` serves it with `Cache-Control: no-cache` so a new version takes over at once.
 * **Copy.** Read `apps/web/PRODUCT.md` before writing UI text. Copy lives in the message files, never inline.
 
 ### Languages
@@ -305,6 +307,7 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `check_concurrency` | `CHECK_CONCURRENCY` | `32` (1 to 1000): checks one backend runs at once (see [The check engine](#the-check-engine)) |
 | `retention_raw_days` | `RETENTION_RAW_DAYS` | `14` (3 to 365): days every check result is kept (see [Uptime stats](#uptime-stats)) |
 | `retention_rollup_days` | `RETENTION_ROLLUP_DAYS` | `400` (90 to 3650): days the hourly and daily rollups are kept |
+| `vapid_private_key` | `VAPID_PRIVATE_KEY` | generated on first start; secret (see [Web push](#web-push)) |
 
 ## Accounts and sessions
 
@@ -701,7 +704,7 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 
 A notification channel is a place alerts go to, such as a webhook, a Discord or Slack channel, or a Telegram chat. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
-* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack`, `telegram` and `email`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack`, `telegram`, `email` and `webpush`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
 * **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL and Telegram its bot token.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
@@ -832,6 +835,33 @@ Each message is one mail to all of the addresses, rendered from the `alert` temp
 * **Body:** the message text (with the reason, or how long the monitor was down), the time of the event in the site's `time_zone`, and a button and link to `<public_url>/monitors/{id}`. A test links to no monitor.
 
 A send that fails, such as a refused address or an SMTP server that is down, gets the SMTP server's error in the delivery log and is retried like any other notification.
+
+### Web push
+
+The `webpush` type sends every message as a native notification to the phones and computers of chosen users, through the installed Statusly app (PWA) or the browser. Each user turns push on per device on their account page.
+
+| Setting | What it is |
+| -- | -- |
+| `user_ids` | Optional. The ids of up to 100 users, each once. Empty or left out: every admin, looked up at send time, so a new admin gets the alerts too. A user who doesn't exist (any more), is disabled or has no device with push on is skipped. |
+
+* **Devices.** A user turns push on in **Push notifications** on `/account`: the browser asks for permission, subscribes with the server's public key and sends the subscription to `POST /api/push/subscriptions`. The same card lists the user's devices, marks this one, and removes any of them. **iPhone and iPad** deliver push only to the app added to the Home Screen (iOS 16.4 or later; Share, Add to Home Screen), and the card says so in Safari. Android Chrome, desktop Chrome, Edge and Firefox work in the browser or as an installed app.
+* **The notification** has the monitor's name as the title (the site name for a test) and the message text (with the reason, or how long the monitor was down) as the body, in the site's `default_language`. A click opens `/monitors/{id}` (or `/` for a test) in an open Statusly window, or a new one. A new notification about the same monitor replaces the last one on the device.
+* **Sending.** Each device gets its own encrypted request (RFC 8291, `aes128gcm`) signed with VAPID (RFC 8292), all at once, each within 10 seconds. `TTL` is one day, `Urgency` is `high` for a down alert and `normal` otherwise, and `Topic` is `monitor-<id>`, so a push service still holding an older alert about the monitor replaces it. The send counts as delivered when at least one device took it: retrying would notify the others twice. Failures of single devices are logged.
+* **Expired devices.** A push service answers `404` or `410` for a subscription it has dropped (the user turned notifications off, uninstalled the app or cleared the site's data). That device is deleted at once, after the first send to it fails. A send with no devices left fails with "nobody it sends to has turned on push on a device", and is retried like any other.
+* **The VAPID key** is a P-256 key pair. `serve` generates it on first start and stores the private key as the secret setting `vapid_private_key`; the public key is derived from it, so the two can't drift apart. `VAPID_PRIVATE_KEY` sets it instead (base64url without padding). Every subscription is bound to the key: a new key cuts off every device until its user turns push on again (the account page renews a subscription made with another key). The token's `sub` is the public URL when it is `https`, else `mailto:` plus `smtp_from`. Apple refuses pushes without one, and only reaches sites served over `https` anyway.
+* **Why no library.** The encryption and the signature take about 150 lines on the standard library (`crypto/ecdh`, `crypto/hkdf`, `crypto/ecdsa`, AES-GCM), checked against the example in RFC 8291. `webpush-go` would add a dependency and a JWT library for that.
+
+The routes need a session; writes need the CSRF token. They share the `/api/push/` prefix with the [push monitors](#push-monitors)' `/api/push/{token}`; these literal paths win, and a push token can't be one of them.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/push/vapid-key` | signed in | `{"public_key"}`: the VAPID public key, base64url, for `applicationServerKey` |
+| `GET /api/push/subscriptions` | signed in | `{"subscriptions"}`: the user's own devices, newest first, each `{"id", "endpoint", "user_agent", "created_at"}` |
+| `POST /api/push/subscriptions` | signed in, CSRF | `PushSubscription.toJSON()`: `{"endpoint", "keys": {"p256dh", "auth"}}` → `201 {"subscription"}`. The endpoint must be `https`, at most 2048 characters; `p256dh` a P-256 public key and `auth` 16 bytes, both base64url. `422` with `fields`. An endpoint that is already stored moves to this user with the new keys (one browser, one row), with the request's `User-Agent` |
+| `DELETE /api/push/subscriptions/{id}` | signed in, CSRF | Removes one of the user's devices → `204`; `404` for an unknown id or another user's |
+| `GET /api/push/recipients` | signed in | `{"users"}`: every active user for the channel form, by email, each `{"id", "email", "role", "devices"}` |
+
+The table `push_subscriptions` holds one row per device: `user_id`, the unique `endpoint`, the browser's keys `p256dh` and `auth` (they only let the server encrypt for that browser, so they are stored as is), `user_agent` and `created_at`. A user's devices go with the user.
 
 ## Background queues
 

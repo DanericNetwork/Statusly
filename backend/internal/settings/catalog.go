@@ -1,6 +1,9 @@
 package settings
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -59,6 +62,15 @@ var (
 	// CheckConcurrency is how many checks one backend runs at once. Checks
 	// mostly wait on the network, so this is well above the CPU count.
 	CheckConcurrency = define(spec[int]{Name: "check_concurrency", Env: "CHECK_CONCURRENCY", Default: 32, Check: checkConcurrency})
+)
+
+// Web push.
+var (
+	// VAPIDPrivateKey signs every web push (RFC 8292): a P-256 private key,
+	// base64url without padding. serve generates one on first start. The
+	// public key, which browsers subscribe with, is derived from it, so the
+	// two can't drift apart. A new key cuts off every subscribed device.
+	VAPIDPrivateKey = define(spec[string]{Name: "vapid_private_key", Env: "VAPID_PRIVATE_KEY", Secret: true, Check: vapidKey})
 )
 
 // Data retention. Housekeeping jobs prune what is older.
@@ -142,6 +154,22 @@ func emailAddress(s string) error {
 	a, err := mail.ParseAddress(s)
 	if err != nil || a.Address != s || a.Name != "" {
 		return errors.New("must be an email address such as status@example.com, without a name")
+	}
+	return nil
+}
+
+// vapidKey accepts a P-256 private key as base64url without padding, or
+// nothing (not generated yet).
+func vapidKey(s string) error {
+	if s == "" {
+		return nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err == nil {
+		_, err = ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
+	}
+	if err != nil {
+		return errors.New("must be a P-256 private key, base64url without padding")
 	}
 	return nil
 }

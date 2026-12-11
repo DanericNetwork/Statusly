@@ -123,7 +123,8 @@
     "telegramTokenInvalid": "Enter the token @BotFather gave the bot, such as 123456789:AAH…",
     "telegramChatRequired": "Enter the chat ID.",
     "telegramChatInvalid": "Enter a chat ID, such as -1001234567890, or a channel's @username.",
-    "telegramThreadInvalid": "Enter the topic's ID: digits only."
+    "telegramThreadInvalid": "Enter the topic's ID: digits only.",
+    "tooManyPushUsers": "Pick at most 100 people."
   },
   "LinkRequest": {
     "email": "Email",
@@ -495,6 +496,30 @@
     "passwordChanged": "Password changed. Other browsers are signed out.",
     "passwordFailed": "Changing the password didn't work. Try again."
   },
+  "PushDevices": {
+    "title": "Push notifications",
+    "description": "Get alerts as notifications on this device. They arrive when a notification channel of the type Web push sends to you.",
+    "iosNote": "On iPhone and iPad, push notifications work only in the app added to the Home Screen, on iOS 16.4 or later.",
+    "iosNotInstalled": "On iPhone and iPad, push notifications work only in the app added to the Home Screen, on iOS 16.4 or later. In Safari, tap Share, then Add to Home Screen, and open Statusly from there.",
+    "unsupported": "This browser doesn't support push notifications.",
+    "denied": "Notifications are blocked for this site. Allow them in the browser's site settings, then reload this page.",
+    "enable": "Enable push on this device",
+    "on": "Push notifications are on for this device.",
+    "disable": "Turn off on this device",
+    "disabled": "Push notifications are off for this device.",
+    "enableFailed": "Turning on push notifications didn't work. Try again.",
+    "disableFailed": "Turning off push notifications didn't work. Try again.",
+    "devices": "Your devices",
+    "devicesFailed": "Your devices couldn't be loaded. Reload the page to try again.",
+    "noDevices": "No device gets push notifications yet.",
+    "deviceName": "{browser} on {os}",
+    "unknownDevice": "Unknown device",
+    "thisDevice": "This device",
+    "added": "Added {date}",
+    "remove": "Remove {device}",
+    "removed": "{device} no longer gets push notifications.",
+    "removeFailed": "Removing the device didn't work. Try again."
+  },
   "Setup": {
     "title": "Set up Statusly",
     "description": "A few steps to get this Statusly ready. Each step saves on its own, so you can stop and come back.",
@@ -673,6 +698,12 @@
       "name": "Email",
       "description": "Mails each alert to one or more addresses.",
       "unavailable": "Email isn't set up yet. An admin fills in the SMTP server and the From address under Settings, on the Email tab."
+    },
+    "webpush": {
+      "name": "Web push",
+      "description": "Sends each alert as a push notification to people's devices.",
+      "allAdmins": "All admins",
+      "people": "{count, plural, one {# person} other {# people}}"
     }
   },
   "WebhookChannel": {
@@ -717,6 +748,13 @@
   "EmailChannel": {
     "to": "Recipients",
     "toDescription": "One address per line. Each alert is one mail to all of them."
+  },
+  "WebPushChannel": {
+    "sendTo": "Send to",
+    "sendToDescription": "Pick who gets these alerts. With nobody picked, every admin gets them. People turn on push notifications per device on their account page.",
+    "usersFailed": "The people couldn't be loaded. Close this dialog and try again.",
+    "admin": "Admin",
+    "devices": "{count, plural, =0 {No devices} one {# device} other {# devices}}"
   },
   "ChannelDialog": {
     "createTitle": "Add channel",

@@ -62,8 +62,8 @@ SELECT sqlc.arg(monitor_id), id FROM notification_channels WHERE is_default;
 -- name: QueueMonitorNotifications :execrows
 -- One notification per enabled channel of the monitor, in the transaction
 -- that changes its status.
-INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
-SELECT mc.channel_id, sqlc.arg(event), sqlc.arg(payload)::jsonb, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
+INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, created_at)
+SELECT mc.channel_id, mc.monitor_id, sqlc.arg(event), sqlc.arg(payload)::jsonb, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
 FROM monitor_channels mc
 JOIN notification_channels c ON c.id = mc.channel_id
 WHERE mc.monitor_id = sqlc.arg(monitor_id) AND c.enabled;
@@ -87,7 +87,7 @@ WHERE c.id = n.channel_id AND n.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING n.id, n.channel_id, n.event, n.payload, n.attempts, c.type, c.config, c.enabled;
+RETURNING n.id, n.channel_id, n.monitor_id, n.event, n.payload, n.attempts, c.type, c.config, c.enabled;
 
 -- name: MarkNotificationSent :exec
 UPDATE notifications
@@ -100,6 +100,24 @@ WHERE id = sqlc.arg(id);
 UPDATE notifications
 SET attempts = attempts + 1, last_error = sqlc.arg(last_error), next_attempt_at = sqlc.narg(next_attempt_at)
 WHERE id = sqlc.arg(id);
+
+-- name: NotifyNotificationResult :exec
+-- Tells the browsers (GET /api/events) that a notification was sent, will
+-- be retried or was given up on. payload is a JSON object.
+SELECT pg_notify('notification_result', sqlc.arg(payload)::text);
+
+-- name: ListMonitorNotificationsPage :many
+-- One monitor's notifications with their channel, newest first, paged like
+-- ListCheckResultsPage. The (monitor_id, created_at) index covers it.
+SELECT n.id, n.event, n.attempts, n.next_attempt_at, n.sent_at, n.last_error, n.created_at,
+       c.id AS channel_id, c.name AS channel_name, c.type AS channel_type
+FROM notifications n
+JOIN notification_channels c ON c.id = n.channel_id
+WHERE n.monitor_id = sqlc.arg(monitor_id)::bigint
+  AND (sqlc.narg(before_at)::timestamptz IS NULL
+       OR (n.created_at, n.id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::bigint))
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT sqlc.arg(max_rows);
 
 -- name: NextNotificationAttempt :one
 SELECT next_attempt_at FROM notifications

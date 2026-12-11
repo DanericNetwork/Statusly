@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 import { FormProvider, useForm, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -25,14 +26,16 @@ import {
   type Monitor,
   type MonitorInput,
 } from "@/lib/monitors";
+import { listChannels } from "@/lib/notifications";
 
+import { ChannelsField, type ChannelsState } from "./channels-field";
 import { NumberField, TextInputField } from "./fields";
 import { TagsField } from "./tags-field";
 import { MONITOR_TYPES, monitorType, useTypeText } from "./types";
 
 type Values = z.infer<typeof monitorBaseSchema> & { config: Record<string, unknown> };
 
-const BASE_FIELDS = ["name", "type", "interval_seconds", "timeout_seconds", "retries", "tags"] as const;
+const BASE_FIELDS = ["name", "type", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids"] as const;
 
 function initialValues(monitor: Monitor | null): Values {
   if (monitor) {
@@ -43,6 +46,7 @@ function initialValues(monitor: Monitor | null): Values {
       timeout_seconds: monitor.timeout_seconds,
       retries: monitor.retries,
       tags: monitor.tags,
+      channel_ids: monitor.channel_ids,
       config: monitorType(monitor.type)?.fromConfig(monitor.config) ?? monitor.config,
     };
   }
@@ -54,6 +58,8 @@ function initialValues(monitor: Monitor | null): Values {
     timeout_seconds: DEFAULT_TIMEOUT,
     retries: 0,
     tags: [],
+    // The default channels, once they are loaded.
+    channel_ids: [],
     config: def.newConfig(),
   };
 }
@@ -105,6 +111,27 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
   const form = useForm<Values>({ resolver, defaultValues: initialValues(monitor) });
   const type = useWatch({ control: form.control, name: "type" });
   const def = monitorType(type);
+  const [channels, setChannels] = useState<ChannelsState>({ kind: "loading" });
+  const isNew = monitor === null;
+
+  // A new monitor starts with the default channels picked, unless the
+  // picks were changed before the list arrived.
+  useEffect(() => {
+    let current = true;
+    listChannels().then(
+      (list) => {
+        if (!current) return;
+        setChannels({ kind: "ready", channels: list });
+        if (isNew && !form.getFieldState("channel_ids").isDirty) {
+          form.setValue("channel_ids", list.filter((c) => c.is_default).map((c) => c.id));
+        }
+      },
+      () => current && setChannels({ kind: "failed" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [form, isNew]);
 
   function pickType(next: string) {
     const nextDef = monitorType(next);
@@ -128,6 +155,9 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
         : values.timeout_seconds,
       retries: values.retries,
       tags: values.tags,
+      // A new monitor whose channel list didn't load gets the defaults from
+      // the backend, as the picker would have.
+      ...(monitor !== null || channels.kind === "ready" ? { channel_ids: values.channel_ids } : {}),
     };
     try {
       const saved = monitor ? await updateMonitor(monitor.id, input) : await createMonitor(input);
@@ -200,6 +230,8 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
               />
             </FieldGroup>
           </FieldSet>
+
+          <ChannelsField state={channels} />
         </div>
         <SheetFooter className="flex-row justify-end border-t p-5">
           <SheetClose asChild>

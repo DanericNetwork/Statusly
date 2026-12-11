@@ -26,7 +26,12 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useLiveEvents, type CheckResultEvent, type MonitorStateEvent } from "@/hooks/use-live-events";
+import {
+  useLiveEvents,
+  type CheckResultEvent,
+  type MonitorStateEvent,
+  type NotificationResultEvent,
+} from "@/hooks/use-live-events";
 import { ApiError } from "@/lib/api";
 import {
   barUptime,
@@ -43,6 +48,7 @@ import {
   type StatsRange,
 } from "@/lib/monitors";
 
+import { Notifications } from "./notifications";
 import { Outages } from "./outages";
 import { ResponseChart } from "./response-chart";
 import { Results } from "./results";
@@ -68,7 +74,8 @@ function addCheck(stats: Stats, e: CheckResultEvent): Stats {
 }
 
 // One monitor with its history: live status, uptime per range, the
-// response time chart, the last 90 days, its outages and its latest checks.
+// response time chart, the last 90 days, its outages, the notifications of
+// its events and its latest checks.
 // `id` is the route's, unchecked.
 export function MonitorDetail({ id: rawId }: { id: string }) {
   const id = /^[1-9]\d*$/.test(rawId) ? Number(rawId) : null;
@@ -81,13 +88,15 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
   const [state, setState] = useState<State>(id === null ? { kind: "missing" } : { kind: "loading" });
   const [stats, setStats] = useState<Partial<Record<StatsRange, Stats>>>({});
   const [range, setRange] = useState<StatsRange>("24h");
-  // Bumped to read the first page of the outages or the checks again.
+  // Bumped to read the first page of the outages, the notifications or the
+  // checks again.
   const [outagesReload, setOutagesReload] = useState(0);
+  const [notificationsReload, setNotificationsReload] = useState(0);
   const [resultsReload, setResultsReload] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  // The monitor and its stats. The outages and the checks load themselves.
+  // The monitor and its stats. The history tables load themselves.
   const load = useCallback(() => {
     if (id === null) return;
     getMonitor(id).then(
@@ -112,6 +121,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
     onOpen: () => {
       load();
       setOutagesReload((n) => n + 1);
+      setNotificationsReload((n) => n + 1);
       setResultsReload((n) => n + 1);
     },
     check_result: (e: CheckResultEvent) => {
@@ -128,6 +138,11 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
           : s,
       );
       setOutagesReload((n) => n + 1);
+      // A change of status queues notifications.
+      setNotificationsReload((n) => n + 1);
+    },
+    notification_result: (e: NotificationResultEvent) => {
+      if (e.monitor_id === id) setNotificationsReload((n) => n + 1);
     },
   });
 
@@ -332,6 +347,13 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
           {t("outages")}
         </h2>
         <Outages monitorId={monitor.id} reload={outagesReload} />
+      </section>
+
+      <section aria-labelledby="notifications" className="flex flex-col gap-3">
+        <h2 id="notifications" className="label-caps text-muted-foreground">
+          {t("notifications")}
+        </h2>
+        <Notifications monitorId={monitor.id} reload={notificationsReload} />
       </section>
 
       <section aria-labelledby="results" className="flex flex-col gap-3">

@@ -1,0 +1,186 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Channel } from "@/lib/notifications";
+import { resetCsrfToken } from "@/lib/session";
+import { renderWithProviders } from "@/test/render";
+
+import { Channels } from "./channels";
+
+const toastSuccess = vi.fn();
+const toastError = vi.fn();
+vi.mock("sonner", () => ({
+  toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) },
+}));
+
+const OPS: Channel = {
+  id: 1,
+  name: "Ops",
+  type: "webhook",
+  config: { url: "https://hooks.example.com/ops", headers: { "X-Team": "ops" }, secret: "whs…cdef" },
+  is_default: true,
+  enabled: true,
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+};
+
+type Call = { method: string; url: string; body: unknown };
+
+// The backend with `channels` stored. A write answers with the channel it
+// makes; a test answers `test`.
+function mockBackend(channels: Channel[], test: unknown = { ok: true }) {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ method, url, body });
+      const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+      if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+      if (url.endsWith("/test")) return json(200, test);
+      if (method === "GET") return json(200, { channels });
+      if (method === "DELETE") return new Response(null, { status: 204 });
+      const stored = method === "PATCH" ? channels.find((c) => url.endsWith(`/${c.id}`)) : undefined;
+      const saved = { ...OPS, id: stored?.id ?? 9, ...stored, ...(body as object) };
+      return json(method === "POST" ? 201 : 200, { channel: saved });
+    }),
+  );
+  return calls;
+}
+
+const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
+
+beforeEach(() => resetCsrfToken());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  toastSuccess.mockClear();
+  toastError.mockClear();
+});
+
+describe("Channels", () => {
+  it("lists the channels and turns one off at once", async () => {
+    const calls = mockBackend([OPS, { ...OPS, id: 2, name: "Pager", is_default: false, enabled: false }]);
+    const { user } = renderWithProviders(<Channels />);
+
+    const ops = (await screen.findByText("Ops")).closest("tr")!;
+    expect(ops).toHaveTextContent("Default");
+    expect(ops).toHaveTextContent("hooks.example.com");
+    expect(ops).toHaveTextContent("Generic webhook");
+    expect(within(ops).getByRole("switch", { name: "Ops gets alerts" })).toBeChecked();
+    const pager = screen.getByText("Pager").closest("tr")!;
+    expect(pager).not.toHaveTextContent("Default");
+    expect(within(pager).getByRole("switch", { name: "Pager gets alerts" })).not.toBeChecked();
+
+    await user.click(within(ops).getByRole("switch", { name: "Ops gets alerts" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toEqual({ method: "PATCH", url: "/api/notifications/channels/1", body: { enabled: false } });
+    await waitFor(() => expect(within(ops).getByRole("switch", { name: "Ops gets alerts" })).not.toBeChecked());
+  });
+
+  it("adds a webhook channel, and shows the backend's error when its test fails", async () => {
+    const calls = mockBackend([], { ok: false, error: "status 404: no such hook" });
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /Generic webhook/ })).toBeChecked();
+
+    // The test checks the settings first.
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(await within(dialog).findByText("Enter a URL.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.type(within(dialog).getByLabelText("Name"), "Ops");
+    await user.type(within(dialog).getByLabelText("URL"), "https://hooks.example.com/ops");
+    await user.type(within(dialog).getByLabelText("Headers"), "X-Team: ops");
+    await user.type(within(dialog).getByLabelText("Signing secret"), "whsec_0123456789abcdef");
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError).toHaveBeenCalledWith("The test message wasn't delivered.", { description: "status 404: no such hook" });
+    expect(writes(calls)[0]).toEqual({
+      method: "POST",
+      url: "/api/notifications/test",
+      body: { type: "webhook", config: { url: "https://hooks.example.com/ops", headers: { "X-Team": "ops" }, secret: "whsec_0123456789abcdef" } },
+    });
+
+    await user.click(within(dialog).getByRole("switch", { name: /Default/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[1]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: {
+        name: "Ops",
+        type: "webhook",
+        config: { url: "https://hooks.example.com/ops", headers: { "X-Team": "ops" }, secret: "whsec_0123456789abcdef" },
+        is_default: true,
+        enabled: true,
+      },
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("Ops").closest("tr")).toHaveTextContent("Default");
+  });
+
+  it("edits a channel with its saved secret kept, and tests the edit before saving", async () => {
+    const calls = mockBackend([OPS]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Ops" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Ops" });
+    expect(within(dialog).queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("URL")).toHaveValue("https://hooks.example.com/ops");
+    expect(within(dialog).getByLabelText("Headers")).toHaveValue("X-Team: ops");
+    expect(within(dialog).getByLabelText("Signing secret")).toHaveValue("");
+    expect(within(dialog).getByText("A secret is saved (whs…cdef). Leave this empty to keep it.")).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText("URL"));
+    await user.type(within(dialog).getByLabelText("URL"), "https://hooks.example.com/new");
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("The test message is sent."));
+    // The secret is left out, and channel_id tells the backend whose to use.
+    expect(writes(calls)[0].body).toEqual({
+      type: "webhook",
+      config: { url: "https://hooks.example.com/new", headers: { "X-Team": "ops" } },
+      channel_id: 1,
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[1]).toMatchObject({
+      method: "PATCH",
+      url: "/api/notifications/channels/1",
+      body: { config: { url: "https://hooks.example.com/new", headers: { "X-Team": "ops" } } },
+    });
+  });
+
+  it("removes a saved secret only when asked", async () => {
+    const calls = mockBackend([OPS]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Ops" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Ops" });
+    await user.click(within(dialog).getByRole("switch", { name: "Remove the saved secret" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ config: { url: "https://hooks.example.com/ops", secret: "" } });
+  });
+
+  it("deletes a channel after asking", async () => {
+    const calls = mockBackend([OPS]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Ops" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Ops?" });
+    expect(writes(calls)).toEqual([]);
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: "DELETE", url: "/api/notifications/channels/1", body: undefined }]));
+    expect(await screen.findByText("No channels yet.")).toBeInTheDocument();
+  });
+});

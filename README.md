@@ -19,8 +19,9 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     app-shell/         sidebar, top bar, user menu and the session context
     auth/              the sign-in form, the form that asks for a link by mail and the frame around
                        signed-out pages
-    monitors/          the monitor editor, its fields, the status dot and uptime bar, and one file per monitor
-                       type in types/
+    monitors/          the monitor editor, its fields (shared with the channel dialog), its channel picker,
+                       the status dot and uptime bar, and one file per monitor type in types/
+    notifications/     the notification channel dialog, and one file per channel type in types/
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
@@ -29,7 +30,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
                        admin-users.ts (admin users client), settings.ts (settings to form values and back),
-                       monitors.ts (monitors client)
+                       monitors.ts (monitors client), notifications.ts (notification channels client),
+                       http.ts (URL and header helpers for forms)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
   messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup, render helper and a fake EventSource
@@ -444,6 +446,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `GET /api/monitors/{id}/stats` | signed in | `?range=24h`, `7d`, `30d` or `90d` (default `24h`) → uptime, average latency and a series for charts (see [Uptime stats](#uptime-stats)); `400` with `fields.range` for another range, `404` for an unknown id |
 | `GET /api/monitors/{id}/results` | signed in | The raw results, newest first, a page at a time: `?limit=` (1 to 100, default 25) and `?before=` (the `next` of the previous page) → `{"results", "next"}`, each result `{"id", "checked_at", "status", "latency_ms", "message", "source"}`; `next` is `null` on the last page. `400` with `fields.limit` or `fields.before`, `404` for an unknown id |
 | `GET /api/monitors/{id}/outages` | signed in | The outages, newest first, paged like `results` → `{"outages", "next"}`, each `{"id", "started_at", "ended_at", "message"}` (see [The monitor page](#the-monitor-page)) |
+| `GET /api/monitors/{id}/notifications` | signed in | The notifications of the monitor's events, newest first, paged like `results` → `{"notifications", "next"}`, each `{"id", "event", "channel": {"id", "name", "type"}, "status", "attempts", "created_at", "sent_at", "next_attempt_at", "last_error"}`. `status` is `pending` (not tried yet), `retrying` (failed, tried again at `next_attempt_at`), `sent` or `failed` (given up on); `last_error` is the latest failed try's, also after a retry succeeded |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
 A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "channel_ids", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token). `channel_ids` are the ids of the notification channels its alerts go to (see [Notifications](#notifications)).
@@ -469,7 +472,9 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 * **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status, a pause or resume in another tab included. A load that answers after a newer event keeps the event's check.
 * **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
 
-**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields and the check settings (interval, timeout, retries; a push monitor has no timeout). The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
+**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields, the check settings (interval, timeout, retries; a push monitor has no timeout) and the notification channels. The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
+
+**Notification channels** (`components/monitors/channels-field.tsx`) are one checkbox per channel from `GET /api/notifications/channels`, with its type icon and "Default" or "Off" badges. A new monitor starts with the default channels picked; an edit starts with the monitor's own. The editor sends `channel_ids`, except for a new monitor whose channel list didn't load: the backend then gives it the defaults, as the picker would have.
 
 **Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component, a short target (such as the URL) for the dashboard, and `pushed` for a type whose results are pushed rather than checked. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
 
@@ -482,8 +487,9 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 * **Response time chart.** The average response time of the chosen range (`components/ui/chart.tsx`, Recharts): every check for 24 hours, else one point per hourly or daily bucket. The line breaks wherever no check ran, so paused time shows as a gap: a 24-hour series breaks where two checks are more than two intervals apart, a bucketed one at every bucket without checks (`chartPoints()` in `lib/monitors.ts`).
 * **Last 90 days.** One bar per UTC day from the daily buckets of the `90d` stats, coloured like the dashboard's bar.
 * **Outages.** From `GET /api/monitors/{id}/outages`, newest first: each event that took the monitor `down` is an outage, and the next event of the monitor ends it, whatever it changed to (`up`, `paused`, …). Each row has its start, end ("Ongoing" while it lasts), duration and the check's message. "Show more" reads the next page.
+* **Notifications.** From `GET /api/monitors/{id}/notifications`, newest first: when each alert was queued, its event (down or back up), the channel, how its delivery went (queued, retrying with the next try, sent with the number of tries, or failed) and the last error. "Show more" reads the next page.
 * **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older".
-* **Live.** `monitor_state` sets the status and reads the first page of outages again, so a new outage appears at the top. `check_result` adds the check to the 24-hour chart and, while the first page of checks is shown, reads it again. A later page stays as it is. Every (re)connect of the event stream reads everything again.
+* **Live.** `monitor_state` sets the status and reads the first page of outages and notifications again, so a new outage and its alerts appear at the top. `notification_result` for this monitor reads the first page of notifications again, so a send shows as it ends. `check_result` adds the check to the 24-hour chart and, while the first page of checks is shown, reads it again. A later page stays as it is. Every (re)connect of the event stream reads everything again.
 
 ### The check engine
 
@@ -659,7 +665,7 @@ The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` a
 
 `GET /api/events` pushes changes to the browser over Server-Sent Events, so the dashboard updates the moment a check finishes, without polling. The route lives in `backend/internal/events`; the web app reads it with [`useLiveEvents()`](#web-app).
 
-* **One listener per backend.** `statusly serve` runs a hub that holds one Postgres connection and `LISTEN`s on `check_result`, `monitor_state` and `agent_state` (no sender yet; the agents will send it). It fans every notification out to the streams open on that backend. Postgres delivers a notification on commit, so a rolled-back change sends nothing, and every backend hears the changes made through the others.
+* **One listener per backend.** `statusly serve` runs a hub that holds one Postgres connection and `LISTEN`s on `check_result`, `monitor_state`, `notification_result` (see [the notification outbox](#the-notification-outbox)) and `agent_state` (no sender yet; the agents will send it). It fans every notification out to the streams open on that backend. Postgres delivers a notification on commit, so a rolled-back change sends nothing, and every backend hears the changes made through the others.
 * **Messages.** Each event is named after its channel and carries the channel's payload as `data` (see [the check engine](#the-check-engine)): `event: check_result` then `data: {"monitor_id": 7, ...}`. The stream opens with a `: connected` comment and gets a `: keep-alive` comment every 25 seconds, so Caddy, a Cloudflare tunnel (which drops a connection silent for 100 seconds) and the browser keep it open.
 * **No history.** A stream only carries what happens while it is open: read the current state when it opens. When the hub loses its listener, for example while Postgres restarts, it ends every stream, because they would miss events; it refuses new ones with `503` until it listens again (every 5 seconds). A stream more than 64 events behind is ended too, so one slow browser never holds up the others. In each case the browser reconnects and reads the state again.
 * **Ending.** A stream ends when the browser closes it, on shutdown, or at the next keep-alive once the session is gone (signed out, expired or disabled).
@@ -703,7 +709,7 @@ A notification channel is a place alerts go to, such as a webhook. The routes an
 | `PATCH /api/notifications/channels/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is → `{"channel"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
 | `DELETE /api/notifications/channels/{id}` | signed in, CSRF | Deletes the channel, its monitor links and its notifications → `204`; `404` for an unknown id |
 | `POST /api/notifications/channels/{id}/test` | signed in, CSRF | Sends a `test` message to the stored channel at once → `{"ok": true}` or `{"ok": false, "error"}`; `404` for an unknown id |
-| `POST /api/notifications/test` | signed in, CSRF | `{"type", "config"}`: sends a `test` message to a channel that isn't stored yet → `{"ok": true}`, `{"ok": false, "error"}`, or `{"ok": false, "error", "fields"}` for an invalid config |
+| `POST /api/notifications/test` | signed in, CSRF | `{"type", "config", "channel_id"}`: sends a `test` message to settings that aren't stored (yet) → `{"ok": true}`, `{"ok": false, "error"}`, or `{"ok": false, "error", "fields"}` for an invalid config. With `channel_id`, a secret left out of `config` is that channel's stored one, as on a `PATCH`, so an edit can be tested before it is saved; `404` for an unknown `channel_id` |
 
 A channel is `{"id", "name", "type", "config", "is_default", "enabled", "created_at", "updated_at"}`, with secrets in `config` masked.
 
@@ -713,14 +719,23 @@ The tables:
 | -- | -- |
 | `notification_channels` | The channels above, with secrets encrypted in `config`. |
 | `monitor_channels` | Which channels each monitor's alerts go to. |
-| `notifications` | The notification outbox and delivery log: one row per alert and channel, with `attempts`, `next_attempt_at`, `sent_at`, `sent_by` and `last_error`. |
+| `notifications` | The notification outbox and delivery log: one row per alert and channel, with `attempts`, `next_attempt_at`, `sent_at`, `sent_by` and `last_error`, and the `monitor_id` the alert is about (set to `NULL` when the monitor is deleted, so a queued alert is still sent). Indexed by monitor and time for the monitor page. |
 
 ### The notification outbox
 
 * **Queueing.** A status change inserts one row per linked, enabled channel in the same transaction as the change, and sends `NOTIFY notifications`. A change that rolls back sends nothing.
 * **The worker** runs in `statusly serve` on every backend, on `backend/internal/queue`. It claims a due row with `FOR UPDATE SKIP LOCKED` and a 2-minute lease, and wakes on `LISTEN notifications`.
 * **Retries.** A failed send records the error and waits 30 seconds, doubling each time up to 1 hour. After 10 attempts the worker gives up. A send that can't succeed, such as to a channel that was turned off, is given up on at once.
-* **The delivery log.** Sent and given-up rows stay, so they show what was delivered. The housekeeping job `prune_notifications` deletes them after `retention_raw_days`.
+* **The delivery log.** Sent and given-up rows stay, so they show what was delivered. The housekeeping job `prune_notifications` deletes them after `retention_raw_days`. The monitor page reads them with `GET /api/monitors/{id}/notifications` (see [Monitors](#monitors)).
+* **Live.** After each try the worker sends `NOTIFY notification_result` with `{"id", "monitor_id", "channel_id", "status"}`, `status` being `sent`, `retrying` or `failed`; [`GET /api/events`](#live-updates) passes it on. The outcome is stored first, so a failed `NOTIFY` is only logged.
+
+### The notifications page
+
+`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (such as the webhook's host), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
+
+**The channel dialog** (`components/notifications/channel-dialog.tsx`) has a type picker (new channels only), the name, the type's own fields, and the on and default switches. "Send test" checks the type's fields, then sends them with `POST /api/notifications/test` (with `channel_id` on an edit, so a saved secret left empty is used). A failed test shows the backend's error in a toast, and `fields` land on the matching fields. A saved secret is shown only as its mask: leave the field empty to keep it, or turn on "Remove the saved secret".
+
+**Channel types** are a registry in `components/notifications/types/`, like [monitor types](#the-dashboard): one file per type exports a `ChannelTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component and a short target for the list. To add a type, add its notifier in `backend/internal/notify`, its file here, list it in `CHANNEL_TYPES` (`types/index.ts`) and add its name and description under `ChannelTypes` in the message files.
 
 ### Webhooks
 

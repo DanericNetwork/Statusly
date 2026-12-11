@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Monitor } from "@/lib/monitors";
+import type { Channel } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
@@ -39,9 +40,23 @@ const STORED: Monitor = {
 
 type Call = { method: string; url: string; body: unknown };
 
+function channel(id: number, name: string, extra: Partial<Channel> = {}): Channel {
+  return {
+    id,
+    name,
+    type: "webhook",
+    config: { url: "https://hooks.example.com" },
+    is_default: false,
+    enabled: true,
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+    ...extra,
+  };
+}
+
 // The backend answers a write with `answer`, or echoes the body back as the
-// saved monitor.
-function mockBackend(answer?: { status: number; body: unknown }) {
+// saved monitor. The channel list is `channels`, or a 500 with null.
+function mockBackend(answer?: { status: number; body: unknown }, channels: Channel[] | null = []) {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -51,6 +66,7 @@ function mockBackend(answer?: { status: number; body: unknown }) {
       calls.push({ method, url, body });
       const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+      if (url === "/api/notifications/channels") return channels ? json(200, { channels }) : json(500, { error: "boom" });
       if (answer) return json(answer.status, answer.body);
       return json(method === "POST" ? 201 : 200, { monitor: { ...STORED, ...(body as object), id: 7 } });
     }),
@@ -110,6 +126,7 @@ describe("MonitorEditor", () => {
       timeout_seconds: 10,
       retries: 0,
       tags: ["prod", "eu"],
+      channel_ids: [],
     });
   });
 
@@ -162,6 +179,7 @@ describe("MonitorEditor", () => {
       timeout_seconds: 10,
       retries: 0,
       tags: [],
+      channel_ids: [],
     });
   });
 
@@ -259,6 +277,7 @@ describe("MonitorEditor", () => {
       timeout_seconds: 15,
       retries: 2,
       tags: ["prod"],
+      channel_ids: [],
     });
   });
 
@@ -290,6 +309,7 @@ describe("MonitorEditor", () => {
       timeout_seconds: 10,
       retries: 0,
       tags: [],
+      channel_ids: [],
     });
   });
 
@@ -319,6 +339,7 @@ describe("MonitorEditor", () => {
       timeout_seconds: 10,
       retries: 0,
       tags: [],
+      channel_ids: [],
     });
   });
 
@@ -342,6 +363,7 @@ describe("MonitorEditor", () => {
         calls.push({ method, url, body });
         const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
         if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+        if (url === "/api/notifications/channels") return json(200, { channels: [] });
         if (url === "/api/monitors/7/push-token") return json(200, { monitor: renewed });
         return json(200, { monitor: { ...pushed, ...(body as object) } });
       }),
@@ -370,5 +392,50 @@ describe("MonitorEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(writes(calls).at(-1)?.body).toEqual(expect.objectContaining({ interval_seconds: 30, timeout_seconds: 29 }));
+  });
+
+  it("picks the default channels for a new monitor and sends the picks", async () => {
+    const calls = mockBackend(undefined, [channel(1, "Ops", { is_default: true }), channel(2, "Pager", { enabled: false })]);
+    const { user, sheet } = renderEditor(null);
+
+    const ops = await within(sheet).findByRole("checkbox", { name: /^Ops/ });
+    const pager = within(sheet).getByRole("checkbox", { name: /^Pager/ });
+    expect(ops).toBeChecked();
+    expect(pager).not.toBeChecked();
+    expect(within(sheet).getByText("Off")).toBeInTheDocument();
+
+    await user.click(ops);
+    await user.click(pager);
+    await user.type(within(sheet).getByLabelText("Name"), "Website");
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ channel_ids: [2] });
+  });
+
+  it("shows an edited monitor's own channels, not the defaults", async () => {
+    const calls = mockBackend(undefined, [channel(1, "Ops", { is_default: true }), channel(2, "Pager")]);
+    const { user, sheet } = renderEditor({ ...STORED, channel_ids: [2] });
+
+    expect(await within(sheet).findByRole("checkbox", { name: /^Pager/ })).toBeChecked();
+    expect(within(sheet).getByRole("checkbox", { name: /^Ops/ })).not.toBeChecked();
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ channel_ids: [2] });
+  });
+
+  it("leaves the channels to the backend when the list doesn't load", async () => {
+    const calls = mockBackend(undefined, null);
+    const { user, sheet } = renderEditor(null);
+
+    expect(await within(sheet).findByText(/The channels couldn't be loaded/)).toBeInTheDocument();
+    await user.type(within(sheet).getByLabelText("Name"), "Website");
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).not.toHaveProperty("channel_ids");
   });
 });

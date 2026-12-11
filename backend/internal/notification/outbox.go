@@ -126,6 +126,7 @@ func (s *Service) sent(ctx context.Context, row store.ClaimNotificationRow) erro
 	}
 	s.log.InfoContext(ctx, "notification sent", "notification_id", row.ID, "channel_id", row.ChannelID,
 		"event", row.Event, "attempts", row.Attempts+1)
+	s.publish(ctx, row, StatusSent)
 	return nil
 }
 
@@ -136,14 +137,66 @@ func (s *Service) failed(ctx context.Context, row store.ClaimNotificationRow, se
 	msg := sendErr.Error()
 	log := s.log.With("notification_id", row.ID, "channel_id", row.ChannelID, "event", row.Event, "attempts", attempts, "error", msg)
 	params := store.RetryNotificationParams{ID: row.ID, LastError: &msg}
+	status := StatusFailed
 	if _, perm := errors.AsType[*permanentError](sendErr); perm || attempts >= MaxAttempts {
 		log.ErrorContext(ctx, "giving up on a notification")
 	} else {
 		next := now.Add(queue.Backoff(attempts, retryBase, retryLimit))
 		params.NextAttemptAt = &next
+		status = StatusRetrying
 		log.WarnContext(ctx, "sending a notification failed; will retry", "retry_at", next)
 	}
-	return s.q.RetryNotification(ctx, params)
+	if err := s.q.RetryNotification(ctx, params); err != nil {
+		return err
+	}
+	s.publish(ctx, row, status)
+	return nil
+}
+
+// The status of a notification: not tried yet, failed and due again, sent,
+// or failed and given up on.
+const (
+	StatusPending  = "pending"
+	StatusRetrying = "retrying"
+	StatusSent     = "sent"
+	StatusFailed   = "failed"
+)
+
+// Status says where a notification stands, from its outbox columns.
+func Status(attempts int32, nextAttemptAt, sentAt *time.Time) string {
+	switch {
+	case sentAt != nil:
+		return StatusSent
+	case nextAttemptAt == nil:
+		return StatusFailed
+	case attempts > 0:
+		return StatusRetrying
+	default:
+		return StatusPending
+	}
+}
+
+// ResultEvent is the payload of a notification_result event (GET
+// /api/events): a send ended with status sent, retrying or failed.
+// monitor_id is null for a monitor deleted since.
+type ResultEvent struct {
+	ID        int64  `json:"id"`
+	MonitorID *int64 `json:"monitor_id"`
+	ChannelID int64  `json:"channel_id"`
+	Status    string `json:"status"`
+}
+
+// publish tells the browsers how a send went, so the monitor page can show
+// it at once. The outcome is already stored, so a failure here is only
+// logged: failing the job would send the notification again.
+func (s *Service) publish(ctx context.Context, row store.ClaimNotificationRow, status string) {
+	payload, err := json.Marshal(ResultEvent{ID: row.ID, MonitorID: row.MonitorID, ChannelID: row.ChannelID, Status: status})
+	if err == nil {
+		err = s.q.NotifyNotificationResult(ctx, string(payload))
+	}
+	if err != nil {
+		s.log.WarnContext(ctx, "publishing a notification result failed", "notification_id", row.ID, "error", err)
+	}
 }
 
 // Prune deletes the sent notifications, and those given up on, that are

@@ -21,9 +21,19 @@ export type MonitorStateEvent = {
   message: string;
 };
 
+// A send of a notification ended: sent, failed and due again (retrying), or
+// given up on (failed). monitor_id is null for a monitor deleted since.
+export type NotificationResultEvent = {
+  id: number;
+  monitor_id: number | null;
+  channel_id: number;
+  status: "sent" | "retrying" | "failed";
+};
+
 export type LiveEvents = {
   check_result: CheckResultEvent;
   monitor_state: MonitorStateEvent;
+  notification_result: NotificationResultEvent;
 };
 
 export type LiveEventHandlers = {
@@ -35,7 +45,7 @@ export type LiveEventHandlers = {
   onOpen?: () => void;
 };
 
-const EVENT_NAMES = ["check_result", "monitor_state"] as const satisfies readonly (keyof LiveEvents)[];
+const EVENT_NAMES = ["check_result", "monitor_state", "notification_result"] as const satisfies readonly (keyof LiveEvents)[];
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 30_000;

@@ -139,10 +139,13 @@ func (s *Service) serveTestChannel(w http.ResponseWriter, r *http.Request, _ aut
 }
 
 // testInput is the body of POST /api/notifications/test: a channel that
-// isn't saved (yet).
+// isn't saved (yet), or the edited settings of a saved one. With
+// channel_id, a secret left out of the config is taken from that channel,
+// as on a save, so an edit can be tested before it is saved.
 type testInput struct {
-	Type   string          `json:"type"`
-	Config json.RawMessage `json:"config"`
+	Type      string          `json:"type"`
+	Config    json.RawMessage `json:"config"`
+	ChannelID *int64          `json:"channel_id"`
 }
 
 // serveTest sends the test message to an unsaved channel at once. Its
@@ -152,21 +155,41 @@ func (s *Service) serveTest(w http.ResponseWriter, r *http.Request, _ auth.User)
 	if !readJSON(w, r, &in) {
 		return
 	}
+	var prevType string
+	var prev json.RawMessage
+	if in.ChannelID != nil {
+		row, err := s.q.GetNotificationChannel(r.Context(), *in.ChannelID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = errNotFound
+		}
+		if s.writeFailure(w, r, err) {
+			return
+		}
+		prevType, prev = row.Type, row.Config
+	}
 	fields := s.validateConfig(in.Type, in.Config)
+	config := in.Config
 	if fields == nil {
-		// Sealing finds a mask sent as a secret; the sealed config itself
-		// isn't needed.
-		var err error
-		if _, fields, err = s.seal(in.Type, in.Config, "", nil); err != nil {
+		// Sealing finds a mask sent as a secret and fills in the kept ones;
+		// opening the result gives the config to send.
+		sealed, invalid, err := s.seal(in.Type, in.Config, prevType, prev)
+		if err != nil {
 			s.internalError(w, r, err)
 			return
+		}
+		fields = invalid
+		if fields == nil {
+			if config, err = s.open(in.Type, sealed); err != nil {
+				writeTest(w, fmt.Errorf("the stored secret %w", err))
+				return
+			}
 		}
 	}
 	if fields != nil {
 		writeJSON(w, http.StatusOK, testResult{Error: "Check the highlighted fields.", Fields: fields})
 		return
 	}
-	writeTest(w, s.sendTest(r.Context(), in.Type, in.Config))
+	writeTest(w, s.sendTest(r.Context(), in.Type, config))
 }
 
 func (s *Service) writeChannel(w http.ResponseWriter, status int, row store.NotificationChannel) {

@@ -22,7 +22,8 @@
     "monitors": "Monitoren",
     "admin": "Beheer",
     "settings": "Instellingen",
-    "users": "Gebruikers"
+    "users": "Gebruikers",
+    "notifications": "Meldingen"
   },
   "UserMenu": {
     "label": "Je account",
@@ -101,7 +102,12 @@
     "expectedIPv6": "Vul een IPv6-adres in, zoals 2001:db8::1.",
     "expectedHost": "Vul een hostnaam in, zoals mail.example.com.",
     "expectedTooLong": "Gebruik hoogstens 1000 tekens.",
-    "graceRange": "Gebruik 0 tot 86400 seconden."
+    "graceRange": "Gebruik 0 tot 86400 seconden.",
+    "channelNameRequired": "Vul een naam in.",
+    "channelNameTooLong": "Gebruik hoogstens 100 tekens.",
+    "channelTypeRequired": "Kies een soort kanaal.",
+    "secretTooLong": "Gebruik hoogstens 256 tekens.",
+    "tooManyChannels": "Kies hoogstens 50 kanalen."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -224,7 +230,27 @@
     "newer": "Nieuwer",
     "older": "Ouder",
     "page": "Pagina {page}",
-    "historyFailed": "Dit kon niet worden geladen."
+    "historyFailed": "Dit kon niet worden geladen.",
+    "notifications": "Meldingen",
+    "noNotifications": "Nog geen meldingen verstuurd.",
+    "time": "Tijd",
+    "event": "Gebeurtenis",
+    "channel": "Kanaal",
+    "delivery": "Bezorging",
+    "lastError": "Laatste fout",
+    "events": {
+      "monitor_down": "Storing",
+      "monitor_up": "Werkt weer"
+    },
+    "deliveryStatus": {
+      "pending": "In de wachtrij",
+      "retrying": "Wordt opnieuw geprobeerd",
+      "sent": "Verstuurd",
+      "failed": "Mislukt"
+    },
+    "sentAt": "{at}, {attempts, plural, one {bij de eerste poging} other {na # pogingen}}",
+    "nextTry": "{attempts, plural, one {# poging} other {# pogingen}}, volgende {at}",
+    "attempts": "{attempts, plural, =0 {Nog niet geprobeerd} one {# poging} other {# pogingen}}"
   },
   "MonitorTypes": {
     "http": {
@@ -276,7 +302,13 @@
     "saveFailed": "Het opslaan van de monitor lukte niet. Probeer het opnieuw.",
     "createdPush": "{name} is toegevoegd. Roep de push-URL aan om je te melden.",
     "pushIntervalDescription": "Hoe vaak de taak aanroept, 20 seconden tot een dag.",
-    "pushRetriesDescription": "Gemiste of down-meldingen op rij voordat de monitor een storing meldt."
+    "pushRetriesDescription": "Gemiste of down-meldingen op rij voordat de monitor een storing meldt.",
+    "notifications": "Meldingen",
+    "notificationsDescription": "De kanalen die een melding krijgen als deze monitor een storing heeft of weer werkt.",
+    "channelsFailed": "De kanalen konden niet worden geladen. Bij opslaan blijven de kanalen van de monitor zoals ze zijn.",
+    "noChannels": "Nog geen kanalen. <link>Voeg er een toe</link> om meldingen te krijgen.",
+    "channelDefault": "Standaard",
+    "channelOff": "Uit"
   },
   "HttpMonitor": {
     "url": "Te controleren URL",
@@ -603,5 +635,72 @@
     "tests": {
       "email": "Stuur jezelf een testmail"
     }
+  },
+  "ChannelTypes": {
+    "webhook": {
+      "name": "Algemene webhook",
+      "description": "Stuurt elke melding als JSON naar een URL."
+    }
+  },
+  "WebhookChannel": {
+    "url": "Adres (URL)",
+    "headers": "Headers (kopregels)",
+    "headersDescription": "Gaan mee met elk verzoek. Eén per regel, als Naam: waarde. Opgeslagen zoals ingevuld, dus niet geheim.",
+    "secret": "Ondertekeningsgeheim",
+    "secretDescription": "Optioneel. Ondertekent elke body in de header X-Statusly-Signature.",
+    "secretKept": "Er is een geheim opgeslagen ({mask}). Laat dit leeg om het te houden.",
+    "clearSecret": "Het opgeslagen geheim verwijderen"
+  },
+  "ChannelDialog": {
+    "createTitle": "Kanaal toevoegen",
+    "editTitle": "{name} bewerken",
+    "createDescription": "Een plek waar meldingen heen gaan. Koppel het aan monitoren in hun editor.",
+    "editDescription": "Wijzigingen gelden vanaf de volgende melding.",
+    "type": "Soort",
+    "name": "Naam",
+    "namePlaceholder": "Webhook van beheer",
+    "unknownType": "Kanalen van het type {type} kun je hier nog niet bewerken.",
+    "enabled": "Aan",
+    "enabledDescription": "Een kanaal dat uit staat, krijgt geen meldingen.",
+    "isDefault": "Standaard",
+    "isDefaultDescription": "Nieuwe monitoren krijgen dit kanaal.",
+    "test": "Test versturen",
+    "testSent": "Het testbericht is verstuurd.",
+    "testError": "Het testbericht is niet afgeleverd.",
+    "testFailed": "De test kon niet worden verstuurd. Probeer het opnieuw.",
+    "cancel": "Annuleren",
+    "create": "Kanaal toevoegen",
+    "save": "Opslaan",
+    "created": "{name} is toegevoegd.",
+    "saved": "{name} is opgeslagen.",
+    "saveFailed": "Het kanaal opslaan is niet gelukt. Probeer het opnieuw."
+  },
+  "Channels": {
+    "title": "Meldingen",
+    "description": "De kanalen waar meldingen heen gaan als een monitor een storing heeft of weer werkt.",
+    "add": "Kanaal toevoegen",
+    "empty": "Nog geen kanalen.",
+    "emptyDescription": "Voeg een kanaal toe en kies het in de editor van een monitor om de meldingen te krijgen.",
+    "loadFailed": "De kanalen konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "name": "Naam",
+    "type": "Soort",
+    "enabled": "Aan",
+    "actions": "Acties",
+    "default": "Standaard",
+    "enabledFor": "{name} krijgt meldingen",
+    "actionsFor": "Acties voor {name}",
+    "edit": "Bewerken",
+    "test": "Test versturen",
+    "delete": "Verwijderen",
+    "cancel": "Annuleren",
+    "enabledToast": "{name} krijgt weer meldingen.",
+    "disabledToast": "{name} staat uit en krijgt geen meldingen.",
+    "testSent": "Er is een testbericht naar {name} verstuurd.",
+    "testError": "Het testbericht naar {name} is niet afgeleverd.",
+    "deletedToast": "{name} is verwijderd.",
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "deleteTitle": "{name} verwijderen?",
+    "deleteDescription": "Monitoren sturen er geen meldingen meer heen, en de bezorggeschiedenis gaat mee. Dit kun je niet ongedaan maken."
   }
 }

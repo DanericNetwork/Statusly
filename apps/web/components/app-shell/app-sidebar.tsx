@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityIcon, SettingsIcon, UsersIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, BellIcon, SettingsIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -23,9 +23,12 @@ import type { Role } from "@/lib/auth";
 
 import { UserMenu } from "./user-menu";
 
-type Entry = { href: string; label: "monitors" | "settings" | "users"; icon: LucideIcon };
+type Entry = { href: string; label: "monitors" | "notifications" | "settings" | "users"; icon: LucideIcon };
 
-const MEMBER_ENTRIES: Entry[] = [{ href: "/monitors", label: "monitors", icon: ActivityIcon }];
+const MEMBER_ENTRIES: Entry[] = [
+  { href: "/monitors", label: "monitors", icon: ActivityIcon },
+  { href: "/notifications", label: "notifications", icon: BellIcon },
+];
 
 // Shown to admins only. The backend checks the role again on every call.
 const ADMIN_ENTRIES: Entry[] = [

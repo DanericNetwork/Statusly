@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { headersText, isHttpUrl, MAX_URL, parseHeaders } from "@/lib/http";
 import type { Monitor } from "@/lib/monitors";
 
 import { SelectField, SwitchField, TextareaField, TextInputField } from "../fields";
@@ -19,21 +20,7 @@ import type { MonitorTypeDef } from "./registry";
 
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 const OPS = ["equals", "contains"] as const;
-const MAX_URL = 2048;
 const DEFAULT_STATUSES = "200-299";
-
-// "Name: value" per line; blank lines are skipped.
-function parseHeaders(text: string): Record<string, string> | null {
-  const headers: Record<string, string> = {};
-  for (const line of text.split("\n")) {
-    if (line.trim() === "") continue;
-    const colon = line.indexOf(":");
-    const name = line.slice(0, colon).trim();
-    if (colon < 0 || name === "") return null;
-    headers[name] = line.slice(colon + 1).trim();
-  }
-  return headers;
-}
 
 function parseStatuses(text: string): string[] {
   return text.split(/[\s,]+/).filter(Boolean);
@@ -45,15 +32,6 @@ function validStatus(s: string): boolean {
   const lo = Number(m[1]);
   const hi = m[2] === undefined ? lo : Number(m[2]);
   return lo >= 100 && hi <= 599 && lo <= hi;
-}
-
-function isHttpUrl(s: string): boolean {
-  try {
-    const u = new URL(s);
-    return (u.protocol === "http:" || u.protocol === "https:") && u.host !== "";
-  } catch {
-    return false;
-  }
 }
 
 const configSchema = z.object({
@@ -102,9 +80,7 @@ function fromConfig(config: Record<string, unknown>): HttpConfig {
   return {
     url: text(config.url),
     method: (METHODS as readonly string[]).includes(method) ? (method as HttpConfig["method"]) : base.method,
-    headers: Object.entries(object(config.headers))
-      .map(([name, value]) => `${name}: ${text(value)}`)
-      .join("\n"),
+    headers: headersText(object(config.headers)),
     body: text(config.body),
     accepted_statuses: statuses ? statuses.join(", ") : base.accepted_statuses,
     follow_redirects: config.follow_redirects !== false,

@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
@@ -208,40 +207,22 @@ func redirectPolicy(follow bool) func(*http.Request, []*http.Request) error {
 // describe turns a request error into one short line.
 func describe(ctx context.Context, err error, limit time.Duration) string {
 	var loop *loopError
-	var dnsErr *net.DNSError
-	var netErr net.Error
 	switch {
 	case errors.As(err, &loop):
 		return loop.Error()
 	case errors.Is(err, errTooManyRedirects):
 		return errTooManyRedirects.Error()
-	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded),
-		errors.As(err, &netErr) && netErr.Timeout():
-		if limit <= 0 {
-			return "timed out"
-		}
-		return "timed out after " + roundLimit(limit).String()
-	case errors.Is(err, context.Canceled):
-		return "canceled"
+	}
+	if reason := check.TimeoutReason(ctx, err, limit); reason != "" {
+		return reason
 	}
 	if reason := tlsReason(err); reason != "" {
 		return "TLS: " + reason
 	}
-	switch {
-	case errors.As(err, &dnsErr):
-		if dnsErr.IsNotFound {
-			return "DNS: no such host " + dnsErr.Name
-		}
-		return "DNS: " + dnsErr.Err
-	case errors.Is(err, syscall.ECONNREFUSED):
-		return "connection refused"
-	case errors.Is(err, syscall.ECONNRESET):
-		return "connection reset"
-	case errors.Is(err, syscall.EHOSTUNREACH):
-		return "host unreachable"
-	case errors.Is(err, syscall.ENETUNREACH):
-		return "network unreachable"
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	if reason := check.NetReason(err); reason != "" {
+		return reason
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return "the server closed the connection without an answer"
 	}
 	// A *url.Error repeats the method and URL; the reason is enough.
@@ -249,15 +230,6 @@ func describe(ctx context.Context, err error, limit time.Duration) string {
 		err = inner
 	}
 	return err.Error()
-}
-
-// roundLimit rounds a timeout measured at the start of a check back to
-// the configured value: whole seconds, or milliseconds below a second.
-func roundLimit(d time.Duration) time.Duration {
-	if d >= time.Second {
-		return d.Round(time.Second)
-	}
-	return d.Round(time.Millisecond)
 }
 
 // tlsReason says what went wrong with TLS, or "" when err isn't about TLS.

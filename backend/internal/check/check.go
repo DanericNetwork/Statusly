@@ -7,14 +7,11 @@
 package check
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
-	"reflect"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -112,42 +109,6 @@ func (f FieldErrors) Error() string {
 		parts[i] = k + ": " + f[k]
 	}
 	return "invalid config: " + strings.Join(parts, "; ")
-}
-
-// DecodeConfig decodes a config into v, a pointer to the type's config
-// struct, and refuses unknown settings. A setting of the wrong kind is a
-// FieldErrors.
-func DecodeConfig(raw json.RawMessage, v any) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(v)
-	if err == nil {
-		return nil
-	}
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) && typeErr.Field != "" {
-		return FieldErrors{typeErr.Field: "Use " + kindName(typeErr.Type) + "."}
-	}
-	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		return fmt.Errorf("unknown setting %s", name)
-	}
-	return fmt.Errorf("check the settings: %w", err)
-}
-
-func kindName(t reflect.Type) string {
-	switch t.Kind() {
-	case reflect.String:
-		return "text"
-	case reflect.Bool:
-		return "true or false"
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return "a whole number"
-	case reflect.Slice:
-		return "a list"
-	default:
-		return "an object"
-	}
 }
 
 // Registry maps type names to their checkers. It is filled once at start

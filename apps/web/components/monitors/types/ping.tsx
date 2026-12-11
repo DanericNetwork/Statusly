@@ -18,19 +18,22 @@ const MAX_COUNT = 5;
 const MAX_HOST = 253;
 
 // A host name, or an IPv4 or IPv6 address; the backend has the last word.
+// A host with a port is invalid: ping has no port.
 function validHost(s: string): boolean {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return s.split(".").every((n) => Number(n) <= 255);
-  if (s.includes(":")) return /^[0-9a-f:.]+(%[\w.-]+)?$/i.test(s);
+  if (s.includes(":")) return /^[0-9a-f:.]+(%[\w.-]+)?$/i.test(s) && s.split(":").length > 2;
   const name = s.endsWith(".") ? s.slice(0, -1) : s;
-  return (
-    name !== "" &&
-    name.length <= MAX_HOST &&
-    name.split(".").every((label) => /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/i.test(label))
-  );
+  return name !== "" && name.split(".").every((label) => /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/i.test(label));
 }
 
 const configSchema = z.object({
-  host: z.string().trim().min(1, "hostRequired").refine(validHost, "hostInvalid"),
+  host: z
+    .string()
+    .trim()
+    .min(1, "hostRequired")
+    .max(MAX_HOST, "hostTooLong")
+    .refine((s) => !s.includes("/"), "hostWithPath")
+    .refine((s) => s.includes("/") || validHost(s), "hostInvalid"),
   count: z.number({ error: "numberRequired" }).int("wholeNumber").min(1, "pingCountRange").max(MAX_COUNT, "pingCountRange"),
 });
 

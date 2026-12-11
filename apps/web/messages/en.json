@@ -87,7 +87,11 @@
     "statusesRequired": "Accept at least one status code.",
     "statusesInvalid": "Use codes from 100 to 599, or ranges such as 200-299.",
     "hostRequired": "Enter a host name or IP address.",
-    "hostInvalid": "Enter only a host name or IP address, without http:// or a port.",
+    "hostInvalid": "Enter a host name, such as db.example.com, or an IP address.",
+    "hostTooLong": "Use at most 253 characters.",
+    "hostWithPath": "Enter only the host, without http:// or a path.",
+    "hostWithPort": "Put the port in the port field, not in the host.",
+    "portRange": "Enter a port from 1 to 65535.",
     "pingCountRange": "Send 1 to 5 packets."
   },
   "LinkRequest": {
@@ -218,6 +222,10 @@
       "name": "HTTP(S) request",
       "description": "Requests a URL and checks the answer."
     },
+    "tcp": {
+      "name": "TCP port",
+      "description": "Connects to a port, such as a database, SSH or mail server."
+    },
     "ping": {
       "name": "Ping (ICMP)",
       "description": "Pings a host and checks that it answers."
@@ -282,6 +290,11 @@
       "contains": "Contains"
     },
     "jsonValue": "Value"
+  },
+  "TcpMonitor": {
+    "host": "Host name or IP address",
+    "hostDescription": "Without the port: that goes in its own field.",
+    "port": "Port"
   },
   "PingMonitor": {
     "host": "Host name or IP address",

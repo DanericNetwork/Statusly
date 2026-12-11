@@ -62,7 +62,7 @@ type Config struct {
 // with one setting is a check.FieldErrors.
 func parse(raw json.RawMessage) (Config, error) {
 	var c Config
-	if err := check.DecodeConfig(raw, &c); err != nil {
+	if err := check.Decode(raw, &c); err != nil {
 		return c, err
 	}
 	fields := check.FieldErrors{}
@@ -83,44 +83,47 @@ func parse(raw json.RawMessage) (Config, error) {
 	return c, nil
 }
 
+// checkHost says what is wrong with a host, or "". The messages match the
+// tcp type's.
 func checkHost(host string) string {
 	switch {
 	case host == "":
 		return "Enter a host name or IP address."
-	case strings.Contains(host, "://"), strings.ContainsAny(host, "/:") && !isAddr(host):
-		return "Enter only the host, such as example.com or 192.0.2.1, without http:// or a port."
-	case isAddr(host), validHostname(host):
-		return ""
-	default:
-		return "Enter a valid host name or IP address, such as example.com or 192.0.2.1."
+	case strings.Contains(host, "/"):
+		return "Enter only the host, without http:// or a path."
+	case len(host) > maxHost:
+		return fmt.Sprintf("Use at most %d characters.", maxHost)
 	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ""
+	}
+	if _, port, err := net.SplitHostPort(host); err == nil && port != "" {
+		return "Enter only the host, without a port."
+	}
+	if !validName(host) {
+		return "Enter a host name, such as router.example.com, or an IP address."
+	}
+	return ""
 }
 
-func isAddr(host string) bool {
-	_, err := netip.ParseAddr(host)
-	return err == nil
-}
-
-// validHostname reports whether host is a DNS name: labels of 1 to 63
-// letters, digits, hyphens and underscores, at most 253 characters, with an
-// optional trailing dot.
-func validHostname(host string) bool {
-	host = strings.TrimSuffix(host, ".")
-	if host == "" || len(host) > maxHost {
+// validName reports whether s is a DNS name: dot-separated labels of 1 to
+// 63 letters, digits, hyphens and underscores, none starting or ending with
+// a hyphen. A trailing dot is allowed.
+func validName(s string) bool {
+	s = strings.TrimSuffix(s, ".")
+	if s == "" {
 		return false
 	}
-	for label := range strings.SplitSeq(host, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-		if strings.Trim(label, hostChars) != "" {
+	for label := range strings.SplitSeq(s, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' ||
+			strings.Trim(label, labelChars) != "" {
 			return false
 		}
 	}
 	return true
 }
 
-const hostChars = "-_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const labelChars = "-_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 // Checker pings hosts. It is safe for concurrent use: every check opens its
 // own socket.
@@ -187,13 +190,11 @@ func resolve(ctx context.Context, host string) (netip.Addr, error) {
 		return addr.Unmap(), nil
 	}
 	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	var dnsErr *net.DNSError
 	switch {
-	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
-		return netip.Addr{}, errors.New("DNS: no such host " + host)
-	case errors.As(err, &dnsErr):
-		return netip.Addr{}, errors.New("DNS: " + dnsErr.Err)
 	case err != nil:
+		if reason := check.NetReason(err); reason != "" {
+			return netip.Addr{}, errors.New(reason)
+		}
 		return netip.Addr{}, fmt.Errorf("DNS: %w", err)
 	case len(addrs) == 0:
 		return netip.Addr{}, errors.New("DNS: no address for " + host)
@@ -314,11 +315,8 @@ func match(b []byte, f family, token []byte, count int) (int, bool) {
 
 // describe turns a socket error into a few words.
 func describe(err error) string {
-	switch {
-	case errors.Is(err, syscall.ENETUNREACH):
-		return "network unreachable"
-	case errors.Is(err, syscall.EHOSTUNREACH):
-		return "host unreachable"
+	if reason := check.NetReason(err); reason != "" {
+		return reason
 	}
 	// A *net.OpError repeats the addresses; the reason is enough.
 	if sysErr, ok := errors.AsType[*os.SyscallError](err); ok {

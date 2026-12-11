@@ -87,7 +87,7 @@ var methods = []string{
 // with one setting is a check.FieldErrors.
 func parse(raw json.RawMessage) (Config, error) {
 	var c Config
-	if err := check.DecodeConfig(raw, &c); err != nil {
+	if err := check.Decode(raw, &c); err != nil {
 		return c, err
 	}
 

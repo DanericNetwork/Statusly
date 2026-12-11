@@ -52,6 +52,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
+  internal/check/tcpcheck/ the TCP port monitor type
   internal/check/pingcheck/ the ping (ICMP) monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
@@ -478,7 +479,7 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 
 `statusly serve` runs the check engine (`Worker` in `backend/internal/monitor`) on every backend. It checks each monitor's `master` location.
 
-* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type").
+* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type"). Checkers share a few helpers, so every type reads its config and words its failures the same way: `check.Decode` reads a config, refuses unknown settings and turns a setting of the wrong kind into a field error; `check.TimeoutReason` and `check.NetReason` give the messages for a timeout and for DNS and connection failures.
 * **Claiming.** The engine claims due `monitor_locations` rows of location `master`, as many as it has free slots (`check_concurrency`, read before every claim, so a change applies at once). The claim takes the rows with `FOR UPDATE SKIP LOCKED` and moves each `next_run_at` to the claim time plus the interval in the same statement. Two backends therefore never check a monitor twice, and a backend that dies mid-check delays that monitor by at most one interval. Paused monitors are never claimed.
 * **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
 * **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check.
@@ -527,6 +528,22 @@ Type `http` (`backend/internal/check/httpcheck`) requests a URL and checks the a
   | JSON | `JSON path "status" is "degraded", not "ok"`, `JSON path "tags" doesn't contain "eu"`, `JSON path "data.status" not found`, `body is not JSON`, `body is over 1 MB, too large for the JSON check` |
 
   An up result says `status 200`.
+
+### TCP monitors
+
+Type `tcp` (`backend/internal/check/tcpcheck`) checks that a host accepts connections on a port: a database, SSH, a mail server, a game server. It is up when the TCP connect succeeds. Both settings are required:
+
+| Setting | What it is |
+| -- | -- |
+| `host` | A host name (`db.example.com`) or an IP address (`192.0.2.10`, `2001:db8::1`, brackets allowed), without a port |
+| `port` | 1 to 65535 |
+
+* **The timeout** is the monitor's `timeout_seconds`, and bounds the DNS lookup and the connect together.
+* **Nothing is sent.** The check connects and closes the connection at once, so it never logs in or speaks the protocol.
+* **Latency** is the connect alone, without the DNS lookup. With IPv4 and IPv6 addresses the dialer tries them the usual way (Happy Eyeballs), and the latency is that of the address that answered.
+* **One line says why.** Failures read like the HTTP check's: `timed out after 10s`, `DNS: no such host db.example.invalid`, `connection refused`, `connection reset`, `host unreachable`, `network unreachable`. An up result says which address answered: `connected to 192.0.2.10:5432`.
+
+In the editor, the TCP type has a host and a port field; the dashboard shows the target as `host:port` (`[2001:db8::1]:22` for an IPv6 address).
 
 ### Ping monitors
 

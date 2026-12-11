@@ -9,6 +9,12 @@ Statusly runs on one server with docker compose: a Go backend, a Next.js web app
 
 ```text
 apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn/ui)
+  app/                 routes, root layout and the PWA manifest
+  components/          app components; components/ui/ comes from the shadcn CLI
+  lib/                 api.ts (fetch helper) and utils
+  test/                vitest setup and render helper
+  public/icons/        app icons
+  PRODUCT.md           who Statusly is for and what copy may claim
 backend/               Go module github.com/DanericNetwork/statusly/backend
   cmd/statusly/        the one binary: serve, migrate, healthcheck
   internal/server/     HTTP server, health probes, request log
@@ -53,6 +59,32 @@ Run `make help` to list every target.
 | Build the production images | `make images` |
 | Run what CI runs | `make check` |
 | Lint, typecheck, test or build the web app | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+
+## Web app
+
+`apps/web` is a Next.js 16 app (App Router, Turbopack, React 19) with Tailwind CSS 4 and shadcn/ui (style `radix-nova`, base colour neutral, `lucide` icons).
+
+> [!IMPORTANT]
+> Next.js 16 differs from older versions. Read the guides in `apps/web/node_modules/next/dist/docs/` before writing Next.js code. For example, middleware is now `proxy.ts`.
+
+| Task | Command |
+| -- | -- |
+| Start the dev server on http://localhost:3000 | `pnpm --filter web dev` |
+| Lint (ESLint with `eslint-config-next`) | `pnpm lint` |
+| Typecheck (`next typegen && tsc --noEmit`) | `pnpm typecheck` |
+| Run the tests once (vitest, jsdom, Testing Library) | `pnpm test` |
+| Run the tests on every change | `pnpm --filter web test:watch` |
+| Build `.next/standalone` | `pnpm --filter web build` |
+| Add a shadcn component | `pnpm dlx shadcn@latest add <name>` from `apps/web` |
+
+* **Components.** Add UI components with the shadcn CLI and commit what it writes to `components/ui/`. Don't hand-write what shadcn has.
+* **Root layout.** It mounts the theme provider (light, dark or system), the tooltip provider and the sonner `Toaster`. Show toasts with `toast()` from `sonner`.
+* **Cookies.** Only strictly necessary ones. The theme lives in `localStorage`, so no cookie banner is needed.
+* **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status and the body.
+* **Tests.** They sit next to the code as `*.test.ts(x)`. `renderWithProviders()` from `@/test/render` renders inside the same providers as the root layout and returns a `user` from `user-event`.
+* **Build.** `output: "standalone"` with `outputFileTracingRoot` at the repo root, because pnpm keeps `node_modules` there. The server is `.next/standalone/apps/web/server.js`; copy `.next/static` and `public` next to it.
+* **PWA.** `app/manifest.ts` and the icons in `public/icons/` make the app installable. The icon source is `app/icon.svg`, also the favicon.
+* **Copy.** Read `apps/web/PRODUCT.md` before writing UI text.
 
 ## Dev stack
 

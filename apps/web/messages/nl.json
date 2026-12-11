@@ -118,7 +118,12 @@
     "discordUsernameReserved": "Discord staat \"discord\" en \"clyde\" niet toe in de naam.",
     "discordRoleInvalid": "Vul de ID van de rol in: alleen cijfers.",
     "slackUrlRequired": "Vul de webhook-URL in.",
-    "slackUrlInvalid": "Vul een Slack-webhook-URL in, zoals https://hooks.slack.com/services/…"
+    "slackUrlInvalid": "Vul een Slack-webhook-URL in, zoals https://hooks.slack.com/services/…",
+    "telegramTokenRequired": "Vul het bot-token in.",
+    "telegramTokenInvalid": "Vul het token in dat @BotFather de bot gaf, zoals 123456789:AAH…",
+    "telegramChatRequired": "Vul de chat-ID in.",
+    "telegramChatInvalid": "Vul een chat-ID in, zoals -1001234567890, of de @gebruikersnaam van een kanaal.",
+    "telegramThreadInvalid": "Vul de ID van het topic in: alleen cijfers."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -660,6 +665,10 @@
       "name": "Slack-kanaal",
       "description": "Plaatst elke melding als bericht via een inkomende Slack-webhook."
     },
+    "telegram": {
+      "name": "Telegram-chat",
+      "description": "Stuurt elke melding als bericht van je Telegram-bot."
+    },
     "email": {
       "name": "E-mail",
       "description": "Mailt elke melding naar een of meer adressen.",
@@ -693,6 +702,17 @@
     "url": "Webhook-URL",
     "urlDescription": "Voeg in Slack de app Incoming Webhooks toe aan het kanaal en kopieer de webhook-URL. Hij wordt versleuteld opgeslagen.",
     "urlKept": "Er is een webhook-URL opgeslagen ({mask}). Laat dit leeg om hem te houden."
+  },
+  "TelegramChannel": {
+    "botToken": "Bot-token",
+    "botTokenDescription": "Stuur in Telegram /newbot naar @BotFather en volg de stappen. Je krijgt het token van de bot terug. Het wordt versleuteld opgeslagen.",
+    "botTokenKept": "Er is een bot-token opgeslagen ({mask}). Laat dit leeg om het te houden.",
+    "chatId": "Chat-ID",
+    "chatIdDescription": "Voeg de bot toe aan de groep, of maak hem beheerder van het kanaal, en stuur daar een bericht. Open dan https://api.telegram.org/botTOKEN/getUpdates met het token van de bot in plaats van TOKEN, en kopieer de id van de chat uit het antwoord. De ID van een groep begint met een minteken. Een openbaar kanaal kan ook met zijn @gebruikersnaam. Voor meldingen aan jezelf: begin een chat met de bot.",
+    "threadId": "Topic-ID",
+    "threadIdDescription": "Optioneel. Voor een groep met topics: de ID van het topic, het laatste getal in een link naar het topic.",
+    "silent": "Stil versturen",
+    "silentDescription": "Leden krijgen de meldingen zonder geluid."
   },
   "EmailChannel": {
     "to": "Ontvangers",

@@ -1,0 +1,8 @@
+{
+  "chat_id": "42",
+  "text": "<b>Web &lt;b&gt;&#34;&amp;&#34;&lt;/b&gt;</b>\nWeb &lt;b&gt;&#34;&amp;&#34;&lt;/b&gt; heeft een storing: &lt;script&gt;alert(1)&lt;/script&gt; &amp; co",
+  "parse_mode": "HTML",
+  "link_preview_options": {
+    "is_disabled": true
+  }
+}

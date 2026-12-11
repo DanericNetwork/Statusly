@@ -53,6 +53,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/notify/webhook/ the generic webhook channel type
   internal/notify/discord/ the Discord channel type
   internal/notify/slack/ the Slack channel type
+  internal/notify/telegram/ the Telegram channel type
   internal/notify/email/ the email channel type, sent through internal/mail
   internal/notification/ notification channels: the /api/notifications routes, the notification outbox and its
                        worker
@@ -698,11 +699,11 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 
 ## Notifications
 
-A notification channel is a place alerts go to, such as a webhook, a Discord channel or a Slack channel. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+A notification channel is a place alerts go to, such as a webhook, a Discord or Slack channel, or a Telegram chat. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
-* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack` and `email`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack`, `telegram` and `email`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
-* **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL.
+* **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL and Telegram its bot token.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
 * **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down.
 * **Messages** are in the site's `default_language` (nl, en or de) and link to `<public_url>/monitors/{id}`.
@@ -731,13 +732,13 @@ The tables:
 
 * **Queueing.** A status change inserts one row per linked, enabled channel in the same transaction as the change, and sends `NOTIFY notifications`. A change that rolls back sends nothing.
 * **The worker** runs in `statusly serve` on every backend, on `backend/internal/queue`. It claims a due row with `FOR UPDATE SKIP LOCKED` and a 2-minute lease, and wakes on `LISTEN notifications`.
-* **Retries.** A failed send records the error and waits 30 seconds, doubling each time up to 1 hour. A send that fails with a `notify.RetryAfterError`, such as a rate limit, waits at least the time it names, up to 1 hour. After 10 attempts the worker gives up. A send that can't succeed, such as to a channel that was turned off, is given up on at once.
+* **Retries.** A failed send records the error and waits 30 seconds, doubling each time up to 1 hour. A send that fails with a `notify.RetryAfterError`, such as a rate limit, waits at least the time it names, up to 1 hour. After 10 attempts the worker gives up. A send that can't succeed, such as to a channel that was turned off, is given up on at once. Channel types that a receiver rate-limits wait out a short limit themselves with `notify.RateLimit` (Discord, Slack and Telegram: up to 5 seconds, 3 requests in all) and return a `RetryAfterError` for a longer one.
 * **The delivery log.** Sent and given-up rows stay, so they show what was delivered. The housekeeping job `prune_notifications` deletes them after `retention_raw_days`. The monitor page reads them with `GET /api/monitors/{id}/notifications` (see [Monitors](#monitors)).
 * **Live.** After each try the worker sends `NOTIFY notification_result` with `{"id", "monitor_id", "channel_id", "status"}`, `status` being `sent`, `retrying` or `failed`; [`GET /api/events`](#live-updates) passes it on. The outcome is stored first, so a failed `NOTIFY` is only logged.
 
 ### The notifications page
 
-`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (the webhook's host, or a Discord or Slack channel's masked URL), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
+`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (the webhook's host, a Discord or Slack channel's masked URL, or a Telegram chat ID), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
 
 **The channel dialog** (`components/notifications/channel-dialog.tsx`) has a type picker (new channels only), the name, the type's own fields, and the on and default switches. The picker reads `GET /api/notifications/types` and turns off a type that isn't available, with the reason in place of its description (for email: an admin fills in the SMTP settings on the Email tab of `/admin/settings`). "Send test" checks the type's fields, then sends them with `POST /api/notifications/test` (with `channel_id` on an edit, so a saved secret left empty is used). A failed test shows the backend's error in a toast, and `fields` land on the matching fields. A saved secret is shown only as its mask: leave the field empty to keep it, or turn on "Remove the saved secret".
 
@@ -799,6 +800,23 @@ In the channel dialog the URL field starts empty on an edit and keeps the saved 
 Each message is a Block Kit message: a header with the status emoji (🔴 down, 🟢 up) and the monitor's name, the text (with the reason, or how long the monitor was down) as a section, how long the monitor was down as a context line (up only), and an "Open the monitor" button to its page when the site's public URL is set. A test is one section with 🔔 and its text. The labels are in the site's language. The blocks are plain text and the notification text is escaped, so a monitor name with `<!channel>` in it pings nobody. The payloads are pinned by golden files in `backend/internal/notify/slack/testdata/`; after a deliberate change, rewrite them with `go test ./internal/notify/slack -update`.
 
 A request may take 10 seconds, and redirects are not followed. A `429` is Slack's rate limit: a wait of up to 5 seconds (the `Retry-After` header, else 1 second) is waited out and the message sent again, up to 3 requests; a longer one fails the send, and [the outbox](#the-notification-outbox) tries again no sooner than Slack asked. Other errors show Slack's own answer, such as `status 404: no_service` for a removed webhook.
+
+### Telegram
+
+The `telegram` type sends every message to a Telegram chat with a bot, through the Bot API's `sendMessage`. Make the bot by sending `/newbot` to [@BotFather](https://t.me/BotFather) in Telegram; it answers with the bot's token. Then add the bot to the group (or make it an admin of the channel, which a bot needs to post there), or start a chat with it for alerts to yourself.
+
+| Setting | What it is |
+| -- | -- |
+| `bot_token` | Required. The token @BotFather gave, such as `123456789:AAH…`: the bot's id, a colon and 20 to 100 letters, digits, `_` or `-`. It lets anyone act as the bot, so it is a secret: stored encrypted and shown masked. |
+| `chat_id` | Required, a string. The chat's numeric ID (a group's or channel's is negative, such as `-1001234567890`), or a public channel's or group's `@username`. To find the ID, send a message in the chat, open `https://api.telegram.org/bot<token>/getUpdates` and copy the chat's `id`. |
+| `message_thread_id` | Optional. For a group with topics: the topic to post in, a whole number from 1 (the last number in a link to the topic). |
+| `silent` | Optional, `false` by default. Sends with `disable_notification`, so members get the message without a sound. |
+
+In the channel dialog the token field starts empty on an edit and keeps the saved token unless a new one is typed. The fields explain where the token and the chat ID come from.
+
+Each message is HTML (`parse_mode: HTML`): the monitor's name in bold, linked to its page, and the text (with the reason, or how long the monitor was down) on the next line. A test has only its text, linked to the site. Without a public URL there are no links. Names, reasons and URLs are HTML-escaped, so markup in a monitor's name shows as text. The name is clipped at 256 characters and the text at 3500, within Telegram's limit of 4096. Link previews are off. The payloads are pinned by golden files in `backend/internal/notify/telegram/testdata/` (rewrite them with `go test ./internal/notify/telegram -update`), and the error handling by saved Bot API answers in `testdata/answers/`.
+
+A request may take 10 seconds, and redirects are not followed. A `429` is Telegram's flood limit: a wait of up to 5 seconds (`parameters.retry_after`) is waited out and the message sent again, up to 3 requests; a longer one fails the send, and [the outbox](#the-notification-outbox) tries again no sooner than Telegram asked. Other errors show Telegram's own `description`, such as `status 401: Unauthorized` for a wrong token or `status 400: Bad Request: chat not found`. No error repeats the token.
 
 ### Email alerts
 

@@ -54,6 +54,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/notify/discord/ the Discord channel type
   internal/notify/slack/ the Slack channel type
   internal/notify/telegram/ the Telegram channel type
+  internal/notify/ntfy/ the ntfy channel type
+  internal/notify/gotify/ the Gotify channel type
   internal/notify/email/ the email channel type, sent through internal/mail
   internal/notify/webpush/ the web push channel type: RFC 8291 encryption and VAPID signing
   internal/push/       web push: the VAPID key, the devices of each user and the /api/push routes
@@ -702,9 +704,9 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 
 ## Notifications
 
-A notification channel is a place alerts go to, such as a webhook, a Discord or Slack channel, or a Telegram chat. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+A notification channel is a place alerts go to, such as a webhook, a Discord or Slack channel, a Telegram chat or an ntfy topic. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
-* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack`, `telegram`, `email` and `webpush`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack`, `telegram`, `ntfy`, `gotify`, `email` and `webpush`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
 * **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL and Telegram its bot token.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
@@ -741,7 +743,7 @@ The tables:
 
 ### The notifications page
 
-`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (the webhook's host, a Discord or Slack channel's masked URL, or a Telegram chat ID), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
+`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (the webhook's host, a Discord or Slack channel's masked URL, a Telegram chat ID, an ntfy channel's host and topic, or a Gotify server's host), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
 
 **The channel dialog** (`components/notifications/channel-dialog.tsx`) has a type picker (new channels only), the name, the type's own fields, and the on and default switches. The picker reads `GET /api/notifications/types` and turns off a type that isn't available, with the reason in place of its description (for email: an admin fills in the SMTP settings on the Email tab of `/admin/settings`). "Send test" checks the type's fields, then sends them with `POST /api/notifications/test` (with `channel_id` on an edit, so a saved secret left empty is used). A failed test shows the backend's error in a toast, and `fields` land on the matching fields. A saved secret is shown only as its mask: leave the field empty to keep it, or turn on "Remove the saved secret".
 
@@ -820,6 +822,36 @@ In the channel dialog the token field starts empty on an edit and keeps the save
 Each message is HTML (`parse_mode: HTML`): the monitor's name in bold, linked to its page, and the text (with the reason, or how long the monitor was down) on the next line. A test has only its text, linked to the site. Without a public URL there are no links. Names, reasons and URLs are HTML-escaped, so markup in a monitor's name shows as text. The name is clipped at 256 characters and the text at 3500, within Telegram's limit of 4096. Link previews are off. The payloads are pinned by golden files in `backend/internal/notify/telegram/testdata/` (rewrite them with `go test ./internal/notify/telegram -update`), and the error handling by saved Bot API answers in `testdata/answers/`.
 
 A request may take 10 seconds, and redirects are not followed. A `429` is Telegram's flood limit: a wait of up to 5 seconds (`parameters.retry_after`) is waited out and the message sent again, up to 3 requests; a longer one fails the send, and [the outbox](#the-notification-outbox) tries again no sooner than Telegram asked. Other errors show Telegram's own `description`, such as `status 401: Unauthorized` for a wrong token or `status 400: Bad Request: chat not found`. No error repeats the token.
+
+### ntfy
+
+The `ntfy` type publishes every message to a topic on an [ntfy](https://ntfy.sh) server: the public `ntfy.sh` or a self-hosted one. People get the alerts by subscribing to the topic in the ntfy app.
+
+| Setting | What it is |
+| -- | -- |
+| `server` | Optional. The server's `http://` or `https://` URL, at most 2048 characters, without credentials, a query or a fragment; a path is kept, for a server behind a proxy under one. Empty is `https://ntfy.sh`. |
+| `topic` | Required. 1 to 64 letters, digits, `-` and `_`, as ntfy allows. On a public server anyone who knows the topic can read it. |
+| `token` | Optional, at most 256 characters, without spaces. An access token (`tk_…`), sent as `Authorization: Bearer`. Stored encrypted and shown masked. |
+| `username`, `password` | Optional, instead of a token: sent with basic auth. The username has no colon and at most 128 characters; the password, at most 256 characters, is stored encrypted and shown masked. Each needs the other. |
+| `down_priority`, `up_priority` | Optional. The priority, `1` (min) to `5` (max), of a monitor going down (default `4`, high) and coming back up (default `3`, default). A test has `3`. |
+| `tags` | Optional. At most 20 tags of at most 40 characters, on every message. A tag that is an emoji's short code, such as `warning`, shows as that emoji. |
+| `click` | Optional. An `http://` or `https://` URL that a tap on the notification opens, instead of the monitor's page. |
+
+The message is published as JSON to the server's root: `{"topic", "title", "message", "priority", "tags", "click"}`. The title is the monitor's name (left out for a test), the message the text, and the tags start with `red_circle` for down or `green_circle` for up, then the configured ones. `click` is the setting, else the link to the monitor's page, and is left out when the site has no public URL. In the channel dialog the server starts as `https://ntfy.sh`, and the login is a choice of none, an access token or a username and password; choosing another removes the saved token or password.
+
+### Gotify
+
+The `gotify` type sends every message to a [Gotify](https://gotify.net) server as a message of one of its applications (in Gotify: Apps, Create Application, then copy its token).
+
+| Setting | What it is |
+| -- | -- |
+| `server` | Required. The server's `http://` or `https://` URL, at most 2048 characters, without credentials, a query or a fragment; a path is kept. |
+| `token` | Required, at most 256 characters, without spaces. The application's token, sent in the `X-Gotify-Key` header, never in the URL. Stored encrypted and shown masked. |
+| `down_priority`, `up_priority` | Optional. The priority, `0` to `10`, of a monitor going down (default `8`) and coming back up (default `5`). A test has `5`. Gotify's Android app shows a pop-up from 8 and makes a sound from 4. |
+
+The message is a `POST` to `<server>/message` with `{"title", "message", "priority", "extras"}`: the monitor's name as the title (left out for a test, so Gotify shows the application's name), the text as the message, and the link to the monitor's page in `extras` as `client::notification.click.url`, which the Android app opens on a tap; `extras` is left out when the site has no public URL.
+
+For both, a request may take 10 seconds and redirects are not followed. Any `2xx` answer counts as delivered; anything else fails and [the outbox](#the-notification-outbox) tries again. Errors show the server's own reason, such as `status 403: forbidden` from ntfy or `status 401: you need to provide a valid access token or user credentials to access this api` from Gotify. The payloads are pinned by golden files in `testdata/` of `backend/internal/notify/ntfy` and `backend/internal/notify/gotify`; after a deliberate change, rewrite them with `go test ./internal/notify/ntfy ./internal/notify/gotify -update`.
 
 ### Email alerts
 

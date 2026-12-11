@@ -124,7 +124,17 @@
     "telegramChatRequired": "Gib die Chat-ID ein.",
     "telegramChatInvalid": "Gib eine Chat-ID ein, etwa -1001234567890, oder den @Benutzernamen eines Kanals.",
     "telegramThreadInvalid": "Gib die ID des Themas ein: nur Ziffern.",
-    "tooManyPushUsers": "Wähle höchstens 100 Personen."
+    "tooManyPushUsers": "Wähle höchstens 100 Personen.",
+    "serverUrlInvalid": "Gib die URL des Servers ein, beginnend mit http:// oder https://, ohne Benutzername, Passwort, ? oder #.",
+    "tokenRequired": "Gib das Token ein.",
+    "tokenWithSpaces": "Gib das Token ohne Leerzeichen ein.",
+    "ntfyTopicRequired": "Gib ein Topic ein.",
+    "ntfyTopicInvalid": "Verwende höchstens 64 Buchstaben, Ziffern, - und _.",
+    "ntfyUsernameRequired": "Gib den Benutzernamen ein.",
+    "ntfyUsernameTooLong": "Verwende höchstens 128 Zeichen.",
+    "ntfyUsernameColon": "Verwende einen Benutzernamen ohne Doppelpunkt.",
+    "ntfyPasswordRequired": "Gib das Passwort ein.",
+    "gotifyPriorityRange": "Verwende 0 bis 10."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -694,6 +704,14 @@
       "name": "Telegram-Chat",
       "description": "Sendet jede Benachrichtigung als Nachricht deines Telegram-Bots."
     },
+    "ntfy": {
+      "name": "ntfy-Topic",
+      "description": "Veröffentlicht jede Benachrichtigung in einem Topic auf ntfy.sh oder deinem eigenen ntfy-Server."
+    },
+    "gotify": {
+      "name": "Gotify-Server",
+      "description": "Sendet jede Benachrichtigung als Nachricht einer App an deinen Gotify-Server."
+    },
     "email": {
       "name": "E-Mail",
       "description": "Sendet jede Benachrichtigung per Mail an eine oder mehrere Adressen.",
@@ -744,6 +762,43 @@
     "threadIdDescription": "Optional. Für eine Gruppe mit Themen: die ID des Themas, die letzte Zahl in einem Link zum Thema.",
     "silent": "Lautlos senden",
     "silentDescription": "Mitglieder bekommen die Benachrichtigungen ohne Ton."
+  },
+  "NtfyChannel": {
+    "server": "Server-URL",
+    "serverDescription": "https://ntfy.sh ist der öffentliche Server. Gib deinen eigenen ein, wenn du einen betreibst.",
+    "topic": "Topic",
+    "topicDescription": "Abonniere es in der ntfy-App. Auf einem öffentlichen Server kann jeder mitlesen, der das Topic kennt, wähle also eines, das schwer zu erraten ist.",
+    "auth": "Anmeldung",
+    "authNone": "Keine",
+    "authToken": "Zugriffstoken",
+    "authBasic": "Benutzername und Passwort",
+    "token": "Zugriffstoken",
+    "tokenDescription": "Erstellt unter Konto in der ntfy-Web-App oder mit ntfy token add. Es wird verschlüsselt gespeichert.",
+    "tokenKept": "Ein Token ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
+    "username": "Benutzername",
+    "password": "Passwort",
+    "passwordDescription": "Es wird verschlüsselt gespeichert.",
+    "passwordKept": "Ein Passwort ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
+    "downPriority": "Priorität bei einer Störung",
+    "upPriority": "Priorität, wenn ein Monitor wieder läuft",
+    "priority1": "1 – Minimal",
+    "priority2": "2 – Niedrig",
+    "priority3": "3 – Standard",
+    "priority4": "4 – Hoch",
+    "priority5": "5 – Maximal",
+    "tags": "Tags",
+    "tagsDescription": "Bei jeder Benachrichtigung, nach einem roten oder grünen Kreis für Störung und Behebung. Ein Tag, das der Kurzcode eines Emojis ist, etwa warning, erscheint als dieses Emoji. Drücke Enter oder tippe ein Komma, um eines hinzuzufügen.",
+    "click": "Klick-URL",
+    "clickDescription": "Optional. Wird beim Tippen auf die Benachrichtigung geöffnet. Leer öffnet die Seite des Monitors."
+  },
+  "GotifyChannel": {
+    "server": "Server-URL",
+    "token": "App-Token",
+    "tokenDescription": "Öffne in Gotify Apps, lege eine Anwendung an und kopiere ihr Token. Es wird verschlüsselt gespeichert.",
+    "tokenKept": "Ein App-Token ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
+    "downPriority": "Priorität bei einer Störung",
+    "upPriority": "Priorität, wenn ein Monitor wieder läuft",
+    "priorityDescription": "0 bis 10. Ab 8 zeigt die Gotify-App ein Pop-up, ab 4 macht sie einen Ton."
   },
   "EmailChannel": {
     "to": "Empfänger",

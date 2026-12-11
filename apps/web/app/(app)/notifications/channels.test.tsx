@@ -368,6 +368,117 @@ describe("Channels", () => {
     expect(writes(calls)[0].body).toHaveProperty("config", { chat_id: "@statusly_ops" });
   });
 
+  it("adds an ntfy channel with a token, a priority and tags", async () => {
+    const calls = mockBackend([]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /^ntfy/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "Phones");
+    expect(within(dialog).getByLabelText("Server URL")).toHaveValue("https://ntfy.sh");
+
+    // A topic is required, and a token once the login asks for one.
+    await user.type(within(dialog).getByLabelText("Topic"), "status/alerts");
+    await user.selectOptions(within(dialog).getByLabelText("Login"), "token");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Use at most 64 letters, digits, - and _.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the token.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(dialog).getByLabelText("Topic"));
+    await user.type(within(dialog).getByLabelText("Topic"), "status-alerts");
+    await user.type(within(dialog).getByLabelText("Access token"), "tk_abc123");
+    await user.selectOptions(within(dialog).getByLabelText("Priority when a monitor goes down"), "5");
+    await user.type(within(dialog).getByLabelText("Tags"), "prod{Enter}");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toEqual({
+      name: "Phones",
+      type: "ntfy",
+      config: { server: "https://ntfy.sh", topic: "status-alerts", token: "tk_abc123", down_priority: 5, up_priority: 3, tags: ["prod"] },
+      is_default: false,
+      enabled: true,
+    });
+  });
+
+  it("switches an ntfy channel from its saved token to a username and password", async () => {
+    const phones: Channel = {
+      ...OPS,
+      id: 4,
+      name: "Phones",
+      type: "ntfy",
+      config: { server: "https://ntfy.example.com", topic: "alerts", token: "…abcd", down_priority: 4, up_priority: 3 },
+    };
+    const calls = mockBackend([phones]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("Phones")).closest("tr")).toHaveTextContent("ntfy.example.com/alerts");
+    await user.click(screen.getByRole("button", { name: "Actions for Phones" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Phones" });
+    expect(within(dialog).getByLabelText("Login")).toHaveValue("token");
+    expect(within(dialog).getByText("A token is saved (…abcd). Leave this empty to keep it.")).toBeInTheDocument();
+
+    await user.selectOptions(within(dialog).getByLabelText("Login"), "basic");
+    await user.type(within(dialog).getByLabelText("Username"), "ops");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Enter the password.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Password"), "s3cret");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    // The saved token is removed, as the channel logs in another way now.
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4" });
+    expect(writes(calls)[0].body).toHaveProperty("config", {
+      server: "https://ntfy.example.com",
+      topic: "alerts",
+      token: "",
+      username: "ops",
+      password: "s3cret",
+      down_priority: 4,
+      up_priority: 3,
+    });
+  });
+
+  it("adds a Gotify channel", async () => {
+    const calls = mockBackend([]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /^Gotify/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "Home server");
+
+    // The token belongs in its own field, not in the server's URL.
+    await user.type(within(dialog).getByLabelText("Server URL"), "https://gotify.example.com/?token=AbC");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText(/Enter the server's URL/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the token.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(dialog).getByLabelText("Server URL"));
+    await user.type(within(dialog).getByLabelText("Server URL"), "https://gotify.example.com");
+    await user.type(within(dialog).getByLabelText("App token"), "gtfya.Qm9ndXNUb2tlbg");
+    await user.clear(within(dialog).getByLabelText("Priority when a monitor goes down"));
+    await user.type(within(dialog).getByLabelText("Priority when a monitor goes down"), "11");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Use 0 to 10.")).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText("Priority when a monitor goes down"));
+    await user.type(within(dialog).getByLabelText("Priority when a monitor goes down"), "10");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toEqual({
+      name: "Home server",
+      type: "gotify",
+      config: { server: "https://gotify.example.com", token: "gtfya.Qm9ndXNUb2tlbg", down_priority: 10, up_priority: 5 },
+      is_default: false,
+      enabled: true,
+    });
+  });
+
   it("deletes a channel after asking", async () => {
     const calls = mockBackend([OPS]);
     const { user } = renderWithProviders(<Channels />);

@@ -1,0 +1,12 @@
+{
+  "title": "API",
+  "message": "API is up again. It was down for 2 minutes 5 seconds.",
+  "priority": 0,
+  "extras": {
+    "client::notification": {
+      "click": {
+        "url": "https://status.example.com/monitors/7"
+      }
+    }
+  }
+}

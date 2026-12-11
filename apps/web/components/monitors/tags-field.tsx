@@ -10,9 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
-// The monitor's tags as chips. Enter, a comma or leaving the input adds what
-// was typed; Backspace in an empty input takes the last tag off. `known`
-// tags are offered as suggestions.
+// Tags as chips, such as a monitor's or an ntfy channel's. Enter, a comma or
+// leaving the input adds what was typed; Backspace in an empty input takes
+// the last tag off. `known` tags are offered as suggestions.
 export function TagsField({ name, label, description, known }: { name: string; label: string; description: string; known: readonly string[] }) {
   const t = useTranslations("MonitorEditor");
   const { control } = useFormContext();

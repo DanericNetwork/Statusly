@@ -1,0 +1,11 @@
+{
+  "message": "This is a test notification from Statusly. The channel works.",
+  "priority": 5,
+  "extras": {
+    "client::notification": {
+      "click": {
+        "url": "https://status.example.com"
+      }
+    }
+  }
+}

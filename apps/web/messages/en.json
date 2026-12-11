@@ -124,7 +124,17 @@
     "telegramChatRequired": "Enter the chat ID.",
     "telegramChatInvalid": "Enter a chat ID, such as -1001234567890, or a channel's @username.",
     "telegramThreadInvalid": "Enter the topic's ID: digits only.",
-    "tooManyPushUsers": "Pick at most 100 people."
+    "tooManyPushUsers": "Pick at most 100 people.",
+    "serverUrlInvalid": "Enter the server's URL, starting with http:// or https://, without a username, password, ? or #.",
+    "tokenRequired": "Enter the token.",
+    "tokenWithSpaces": "Enter the token without spaces.",
+    "ntfyTopicRequired": "Enter a topic.",
+    "ntfyTopicInvalid": "Use at most 64 letters, digits, - and _.",
+    "ntfyUsernameRequired": "Enter the username.",
+    "ntfyUsernameTooLong": "Use at most 128 characters.",
+    "ntfyUsernameColon": "Use a username without colons.",
+    "ntfyPasswordRequired": "Enter the password.",
+    "gotifyPriorityRange": "Use 0 to 10."
   },
   "LinkRequest": {
     "email": "Email",
@@ -694,6 +704,14 @@
       "name": "Telegram chat",
       "description": "Sends each alert as a message from your Telegram bot."
     },
+    "ntfy": {
+      "name": "ntfy topic",
+      "description": "Publishes each alert to a topic on ntfy.sh or your own ntfy server."
+    },
+    "gotify": {
+      "name": "Gotify server",
+      "description": "Sends each alert to your Gotify server as an app's message."
+    },
     "email": {
       "name": "Email",
       "description": "Mails each alert to one or more addresses.",
@@ -744,6 +762,43 @@
     "threadIdDescription": "Optional. For a group with topics: the topic's ID, the last number in a link to the topic.",
     "silent": "Send silently",
     "silentDescription": "Members get the alerts without a sound."
+  },
+  "NtfyChannel": {
+    "server": "Server URL",
+    "serverDescription": "https://ntfy.sh is the public server. Enter your own if you host one.",
+    "topic": "Topic",
+    "topicDescription": "Subscribe to it in the ntfy app. On a public server anyone who knows the topic can read it, so pick one that is hard to guess.",
+    "auth": "Login",
+    "authNone": "None",
+    "authToken": "Access token",
+    "authBasic": "Username and password",
+    "token": "Access token",
+    "tokenDescription": "Made under Account in the ntfy web app, or with ntfy token add. It is stored encrypted.",
+    "tokenKept": "A token is saved ({mask}). Leave this empty to keep it.",
+    "username": "Username",
+    "password": "Password",
+    "passwordDescription": "It is stored encrypted.",
+    "passwordKept": "A password is saved ({mask}). Leave this empty to keep it.",
+    "downPriority": "Priority when a monitor goes down",
+    "upPriority": "Priority when a monitor is back up",
+    "priority1": "1 – Min",
+    "priority2": "2 – Low",
+    "priority3": "3 – Default",
+    "priority4": "4 – High",
+    "priority5": "5 – Max",
+    "tags": "Tags",
+    "tagsDescription": "Added to every alert, after a red or green circle for down and up. A tag that is an emoji's short code, such as warning, shows as that emoji. Press Enter or type a comma to add one.",
+    "click": "Click URL",
+    "clickDescription": "Optional. Opened when the notification is tapped. Empty opens the monitor's page."
+  },
+  "GotifyChannel": {
+    "server": "Server URL",
+    "token": "App token",
+    "tokenDescription": "In Gotify, open Apps, create an application and copy its token. It is stored encrypted.",
+    "tokenKept": "An app token is saved ({mask}). Leave this empty to keep it.",
+    "downPriority": "Priority when a monitor goes down",
+    "upPriority": "Priority when a monitor is back up",
+    "priorityDescription": "0 to 10. From 8 the Gotify app shows a pop-up, from 4 it makes a sound."
   },
   "EmailChannel": {
     "to": "Recipients",

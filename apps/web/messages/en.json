@@ -91,7 +91,8 @@
     "hostTooLong": "Use at most 253 characters.",
     "hostWithPath": "Enter only the host, without http:// or a path.",
     "hostWithPort": "Put the port in the port field, not in the host.",
-    "portRange": "Enter a port from 1 to 65535."
+    "portRange": "Enter a port from 1 to 65535.",
+    "pingCountRange": "Send 1 to 5 packets."
   },
   "LinkRequest": {
     "email": "Email",
@@ -224,6 +225,10 @@
     "tcp": {
       "name": "TCP port",
       "description": "Connects to a port, such as a database, SSH or mail server."
+    },
+    "ping": {
+      "name": "Ping (ICMP)",
+      "description": "Pings a host and checks that it answers."
     }
   },
   "MonitorEditor": {
@@ -290,6 +295,12 @@
     "host": "Host name or IP address",
     "hostDescription": "Without the port: that goes in its own field.",
     "port": "Port"
+  },
+  "PingMonitor": {
+    "host": "Host name or IP address",
+    "hostDescription": "Such as router.example.com or 192.0.2.1.",
+    "count": "Packets",
+    "countDescription": "1 to 5, sent 200 ms apart. Up when at least one reply comes back within the timeout."
   },
   "Settings": {
     "title": "Settings",

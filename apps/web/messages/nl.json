@@ -91,7 +91,8 @@
     "hostTooLong": "Gebruik hoogstens 253 tekens.",
     "hostWithPath": "Vul alleen de host in, zonder http:// of een pad.",
     "hostWithPort": "Zet de poort in het poortveld, niet in de host.",
-    "portRange": "Vul een poort van 1 tot 65535 in."
+    "portRange": "Vul een poort van 1 tot 65535 in.",
+    "pingCountRange": "Verstuur 1 tot 5 pakketten."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -224,6 +225,10 @@
     "tcp": {
       "name": "TCP-poort",
       "description": "Maakt verbinding met een poort, zoals van een database, SSH of mailserver."
+    },
+    "ping": {
+      "name": "Ping-controle (ICMP)",
+      "description": "Pingt een host en controleert of die antwoordt."
     }
   },
   "MonitorEditor": {
@@ -290,6 +295,12 @@
     "host": "Hostnaam of IP-adres",
     "hostDescription": "Zonder de poort: die heeft een eigen veld.",
     "port": "Poort"
+  },
+  "PingMonitor": {
+    "host": "Hostnaam of IP-adres",
+    "hostDescription": "Zoals router.example.com of 192.0.2.1.",
+    "count": "Pakketten",
+    "countDescription": "1 tot 5, met 200 ms ertussen. Werkt als er binnen de time-out minstens één antwoord terugkomt."
   },
   "Settings": {
     "title": "Instellingen",

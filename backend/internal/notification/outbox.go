@@ -56,6 +56,26 @@ func QueueMonitorEvent(ctx context.Context, q *store.Queries, monitorID int64, e
 	return q.NotifyNotifications(ctx)
 }
 
+// QueueChannelsEvent queues ev once for every enabled channel linked to
+// any of the monitors, about none of them, such as a maintenance window
+// starting. Pass the Queries of the transaction that records the change.
+func QueueChannelsEvent(ctx context.Context, q *store.Queries, monitorIDs []int64, ev notify.Event) error {
+	payload, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	n, err := q.QueueChannelNotifications(ctx, store.QueueChannelNotificationsParams{
+		MonitorIds: monitorIDs, Event: string(ev.Kind), Payload: payload, Now: ev.At,
+	})
+	if err != nil {
+		return fmt.Errorf("queue notifications: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	return q.NotifyNotifications(ctx)
+}
+
 // permanentError is a send that can't succeed by trying again, such as one
 // to a channel that was turned off. It is given up on at once.
 type permanentError struct{ err error }

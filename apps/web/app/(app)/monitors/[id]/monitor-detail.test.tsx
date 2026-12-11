@@ -62,7 +62,16 @@ function stats(range: StatsRange): Stats {
 }
 
 function result(id: number, extra: Partial<CheckResult> = {}): CheckResult {
-  return { id, checked_at: "2026-12-01T10:00:00Z", status: "up", latency_ms: 100 + id, message: "status 200", source: "master", ...extra };
+  return {
+    id,
+    checked_at: "2026-12-01T10:00:00Z",
+    status: "up",
+    latency_ms: 100 + id,
+    maintenance: false,
+    message: "status 200",
+    source: "master",
+    ...extra,
+  };
 }
 
 function delivery(id: number, extra: Partial<Delivery> = {}): Delivery {
@@ -89,7 +98,7 @@ function mockBackend(monitor: Monitor | null = WEBSITE) {
   const calls: Call[] = [];
   const data = {
     outages: [{ id: 5, started_at: "2026-12-01T08:00:00Z", ended_at: "2026-12-01T08:05:30Z", message: "status 503" }] as Outage[],
-    results: [result(3), result(2, { status: "down", latency_ms: null, message: "connection refused" }), result(1)],
+    results: [result(3, { maintenance: true }), result(2, { status: "down", latency_ms: null, message: "connection refused" }), result(1)],
     notifications: [delivery(1)],
   };
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -159,6 +168,7 @@ describe("MonitorDetail", () => {
     expect(within(results).getAllByRole("row")).toHaveLength(3);
     expect(within(results).getByText("103 ms")).toBeInTheDocument();
     expect(within(results).getByText("connection refused")).toBeInTheDocument();
+    expect(within(within(results).getAllByRole("row")[1]).getByText("Maintenance")).toBeInTheDocument();
   });
 
   it("switches the chart between ranges", async () => {

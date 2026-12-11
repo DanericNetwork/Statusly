@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { StatusDot } from "@/components/monitors/status-dot";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -74,6 +75,7 @@ export function Results({ monitorId, reload }: { monitorId: number; reload: numb
                   <span className="flex items-center gap-2">
                     <StatusDot status={r.status} />
                     {tm(`status.${r.status}`)}
+                    {r.maintenance && <MaintenanceBadge />}
                   </span>
                 </TableCell>
                 <TableCell className="text-right font-mono text-xs tabular-nums">

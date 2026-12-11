@@ -440,6 +440,36 @@ func (q *Queries) PruneNotifications(ctx context.Context, before time.Time) (int
 	return result.RowsAffected(), nil
 }
 
+const queueChannelNotifications = `-- name: QueueChannelNotifications :execrows
+INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
+SELECT DISTINCT mc.channel_id, $1::text, $2::jsonb, $3::timestamptz, $3::timestamptz
+FROM monitor_channels mc
+JOIN notification_channels c ON c.id = mc.channel_id
+WHERE mc.monitor_id = ANY($4::bigint[]) AND c.enabled
+`
+
+type QueueChannelNotificationsParams struct {
+	Event      string
+	Payload    []byte
+	Now        time.Time
+	MonitorIds []int64
+}
+
+// One notification per enabled channel linked to any of the monitors,
+// about none of them, such as the start of a maintenance window.
+func (q *Queries) QueueChannelNotifications(ctx context.Context, arg QueueChannelNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueChannelNotifications,
+		arg.Event,
+		arg.Payload,
+		arg.Now,
+		arg.MonitorIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const queueMonitorNotifications = `-- name: QueueMonitorNotifications :execrows
 INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, created_at)
 SELECT mc.channel_id, mc.monitor_id, $1, $2::jsonb, $3::timestamptz, $3::timestamptz

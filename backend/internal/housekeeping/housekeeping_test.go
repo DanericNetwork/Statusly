@@ -119,9 +119,13 @@ func TestJobOutcomeIsRecorded(t *testing.T) {
 		}
 	}
 
-	// The lock is released after each job, panic or not.
+	// The lock is released after each job, panic or not. pg_locks covers
+	// the whole server, where tests of other packages take their own.
 	var held int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'").Scan(&held); err != nil || held != 0 {
+	err := pool.QueryRow(t.Context(), `
+		SELECT count(*) FROM pg_locks
+		WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&held)
+	if err != nil || held != 0 {
 		t.Errorf("advisory locks held = %d, %v", held, err)
 	}
 }

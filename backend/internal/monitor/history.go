@@ -22,14 +22,16 @@ const (
 )
 
 // Result is one check in GET /api/monitors/{id}/results. latency_ms is null
-// when the check measured none.
+// when the check measured none. maintenance is set on a check that ran
+// while its monitor was in maintenance, which doesn't count toward uptime.
 type Result struct {
-	ID        int64     `json:"id"`
-	CheckedAt time.Time `json:"checked_at"`
-	Status    string    `json:"status"`
-	LatencyMs *int32    `json:"latency_ms"`
-	Message   string    `json:"message"`
-	Source    string    `json:"source"`
+	ID          int64     `json:"id"`
+	CheckedAt   time.Time `json:"checked_at"`
+	Status      string    `json:"status"`
+	LatencyMs   *int32    `json:"latency_ms"`
+	Message     string    `json:"message"`
+	Source      string    `json:"source"`
+	Maintenance bool      `json:"maintenance"`
 }
 
 // Outage is one stretch of down time in GET /api/monitors/{id}/outages:
@@ -156,7 +158,7 @@ func (s *Service) serveResults(w http.ResponseWriter, r *http.Request, _ auth.Us
 	for i, row := range rows {
 		results[i] = Result{
 			ID: row.ID, CheckedAt: row.CheckedAt.UTC(), Status: row.Status, LatencyMs: row.LatencyMs,
-			Message: row.Message, Source: row.Source,
+			Message: row.Message, Source: row.Source, Maintenance: row.Maintenance,
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "next": next})

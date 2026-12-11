@@ -18,13 +18,14 @@ type AuthToken struct {
 }
 
 type CheckResult struct {
-	ID        int64
-	MonitorID int64
-	CheckedAt time.Time
-	Status    string
-	LatencyMs *int32
-	Message   string
-	Source    string
+	ID          int64
+	MonitorID   int64
+	CheckedAt   time.Time
+	Status      string
+	LatencyMs   *int32
+	Message     string
+	Source      string
+	Maintenance bool
 }
 
 type CheckRollup struct {
@@ -83,6 +84,30 @@ type LoginAttempt struct {
 	Email       string
 	Ip          *netip.Addr
 	AttemptedAt time.Time
+}
+
+type MaintenanceMonitor struct {
+	WindowID  int64
+	MonitorID *int64
+	Location  *string
+}
+
+type MaintenanceWindow struct {
+	ID              int64
+	Title           string
+	Description     string
+	Recurrence      string
+	StartsAt        time.Time
+	DurationMinutes int32
+	Weekdays        []int32
+	DayOfMonth      *int32
+	TimeZone        string
+	Enabled         bool
+	Notify          bool
+	RunningSince    *time.Time
+	EndedOccurrence *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type Monitor struct {

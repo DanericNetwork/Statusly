@@ -248,17 +248,18 @@ func (q *Queries) GetMonitorLocationForUpdate(ctx context.Context, arg GetMonito
 }
 
 const insertCheckResult = `-- name: InsertCheckResult :exec
-INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertCheckResultParams struct {
-	MonitorID int64
-	CheckedAt time.Time
-	Status    string
-	LatencyMs *int32
-	Message   string
-	Source    string
+	MonitorID   int64
+	CheckedAt   time.Time
+	Status      string
+	LatencyMs   *int32
+	Message     string
+	Source      string
+	Maintenance bool
 }
 
 func (q *Queries) InsertCheckResult(ctx context.Context, arg InsertCheckResultParams) error {
@@ -269,6 +270,7 @@ func (q *Queries) InsertCheckResult(ctx context.Context, arg InsertCheckResultPa
 		arg.LatencyMs,
 		arg.Message,
 		arg.Source,
+		arg.Maintenance,
 	)
 	return err
 }
@@ -295,6 +297,50 @@ func (q *Queries) InsertMonitorEvent(ctx context.Context, arg InsertMonitorEvent
 		arg.Message,
 	)
 	return err
+}
+
+const listLatestLocationResults = `-- name: ListLatestLocationResults :many
+SELECT l.location, r.status AS result_status, r.message AS result_message
+FROM monitor_locations l
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = $1
+ORDER BY l.location
+`
+
+type ListLatestLocationResultsRow struct {
+	Location      string
+	ResultStatus  *string
+	ResultMessage *string
+}
+
+// Each location of a monitor with its newest result, if any, for a monitor
+// leaving maintenance. The lateral walks the (monitor_id, checked_at)
+// index back from the newest result; with one location it reads one row.
+func (q *Queries) ListLatestLocationResults(ctx context.Context, monitorID int64) ([]ListLatestLocationResultsRow, error) {
+	rows, err := q.db.Query(ctx, listLatestLocationResults, monitorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLatestLocationResultsRow
+	for rows.Next() {
+		var i ListLatestLocationResultsRow
+		if err := rows.Scan(&i.Location, &i.ResultStatus, &i.ResultMessage); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMonitorLocationStates = `-- name: ListMonitorLocationStates :many

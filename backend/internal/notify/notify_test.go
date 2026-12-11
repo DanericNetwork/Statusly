@@ -14,6 +14,9 @@ func TestRenderText(t *testing.T) {
 	downReason := Event{Kind: MonitorDown, At: at, Monitor: api, Reason: "status 500"}
 	up := Event{Kind: MonitorUp, At: at, Monitor: api, DowntimeSeconds: 2*3600 + 5*60}
 	test := Event{Kind: Test, At: at}
+	work := &Maintenance{ID: 3, Title: "Database upgrade"}
+	started := Event{Kind: MaintenanceStarted, At: at, Maintenance: work}
+	ended := Event{Kind: MaintenanceEnded, At: at, Maintenance: work}
 
 	tests := []struct {
 		language string
@@ -33,6 +36,12 @@ func TestRenderText(t *testing.T) {
 		{"de", downReason, "down", "API hat eine Störung: status 500"},
 		{"de", up, "up", "API ist wieder erreichbar. Die Störung dauerte 2 Stunden 5 Minuten."},
 		{"de", test, "", "Dies ist eine Testbenachrichtigung von Acme Status. Der Kanal funktioniert."},
+		{"en", started, "", "Maintenance started: Database upgrade."},
+		{"en", ended, "", "Maintenance ended: Database upgrade."},
+		{"nl", started, "", "Onderhoud begonnen: Database upgrade."},
+		{"nl", ended, "", "Onderhoud afgelopen: Database upgrade."},
+		{"de", started, "", "Wartung begonnen: Database upgrade."},
+		{"de", ended, "", "Wartung beendet: Database upgrade."},
 		{"fr", downReason, "down", "API is down: status 500"},
 		{"", up, "up", "API is up again. It was down for 2 hours 5 minutes."},
 	}
@@ -97,24 +106,31 @@ func TestRenderURL(t *testing.T) {
 		name      string
 		publicURL string
 		monitor   *Monitor
-		want      string
+		// maintenance names a maintenance window instead of a monitor.
+		maintenance bool
+		want        string
 		// linkText labels the link; only a monitor's page gets one.
 		linkText string
 	}{
-		{"monitor", "https://status.example.com", api, "https://status.example.com/monitors/7", "Open the monitor"},
-		{"monitor, trailing slash", "https://status.example.com/", api, "https://status.example.com/monitors/7", "Open the monitor"},
-		{"monitor, sub path", "https://example.com/status/", api, "https://example.com/status/monitors/7", "Open the monitor"},
-		{"monitor, no public URL", "", api, "", ""},
-		{"test event", "https://status.example.com/", nil, "https://status.example.com/", ""},
-		{"test event, no public URL", "", nil, "", ""},
+		{"monitor", "https://status.example.com", api, false, "https://status.example.com/monitors/7", "Open the monitor"},
+		{"monitor, trailing slash", "https://status.example.com/", api, false, "https://status.example.com/monitors/7", "Open the monitor"},
+		{"monitor, sub path", "https://example.com/status/", api, false, "https://example.com/status/monitors/7", "Open the monitor"},
+		{"monitor, no public URL", "", api, false, "", ""},
+		{"test event", "https://status.example.com/", nil, false, "https://status.example.com/", ""},
+		{"test event, no public URL", "", nil, false, "", ""},
+		{"maintenance", "https://example.com/status/", nil, true, "https://example.com/status/maintenance", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kind := MonitorDown
-			if tt.monitor == nil {
-				kind = Test
+			ev := Event{Kind: MonitorDown, At: at, Monitor: tt.monitor}
+			switch {
+			case tt.maintenance:
+				ev.Kind, ev.Maintenance = MaintenanceStarted, &Maintenance{ID: 3, Title: "Work"}
+			case tt.monitor == nil:
+				ev.Kind = Test
 			}
-			msg := Render(Event{Kind: kind, At: at, Monitor: tt.monitor}, Site{Name: "Acme", Language: "en", PublicURL: tt.publicURL})
+			kind := ev.Kind
+			msg := Render(ev, Site{Name: "Acme", Language: "en", PublicURL: tt.publicURL})
 			if msg.URL != tt.want {
 				t.Errorf("URL %q, want %q", msg.URL, tt.want)
 			}

@@ -11,7 +11,7 @@ import (
 )
 
 const listCheckResultsPage = `-- name: ListCheckResultsPage :many
-SELECT id, checked_at, status, latency_ms, message, source
+SELECT id, checked_at, status, latency_ms, message, source, maintenance
 FROM check_results
 WHERE monitor_id = $1
   AND ($2::timestamptz IS NULL
@@ -28,12 +28,13 @@ type ListCheckResultsPageParams struct {
 }
 
 type ListCheckResultsPageRow struct {
-	ID        int64
-	CheckedAt time.Time
-	Status    string
-	LatencyMs *int32
-	Message   string
-	Source    string
+	ID          int64
+	CheckedAt   time.Time
+	Status      string
+	LatencyMs   *int32
+	Message     string
+	Source      string
+	Maintenance bool
 }
 
 // One monitor's results, newest first, a page at a time: the page after
@@ -61,6 +62,7 @@ func (q *Queries) ListCheckResultsPage(ctx context.Context, arg ListCheckResults
 			&i.LatencyMs,
 			&i.Message,
 			&i.Source,
+			&i.Maintenance,
 		); err != nil {
 			return nil, err
 		}

@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { MonitorEditor } from "@/components/monitors/monitor-editor";
 import { StatusDot } from "@/components/monitors/status-dot";
 import { MONITOR_TYPES, monitorType, useTypeText } from "@/components/monitors/types";
@@ -58,7 +59,7 @@ type State =
   | { kind: "failed" }
   | { kind: "ready"; monitors: Monitor[]; checks: Record<number, Checks> };
 
-const STATUSES: readonly MonitorStatus[] = ["up", "down", "pending", "paused"];
+const STATUSES: readonly MonitorStatus[] = ["up", "down", "pending", "maintenance", "paused"];
 const ALL = "";
 
 // The newer of two checks. A load that started before a live event may
@@ -125,7 +126,11 @@ export function Monitors() {
         const last: LastCheck = { checked_at: e.checked_at, status: e.status, latency_ms: e.latency_ms, message: e.message };
         return {
           ...s,
-          checks: { ...s.checks, [e.monitor_id]: { last: newer(was.last, last), bar: countCheck(was.bar, e.checked_at, e.status === "up") } },
+          checks: {
+            ...s.checks,
+            // A check during maintenance doesn't count toward uptime.
+            [e.monitor_id]: { last: newer(was.last, last), bar: e.maintenance ? was.bar : countCheck(was.bar, e.checked_at, e.status === "up") },
+          },
         };
       });
     },
@@ -455,9 +460,12 @@ function MonitorTable({ monitors, checks, onEdit, onTogglePause, onDelete }: Tab
                   <div className="flex min-w-0 items-center gap-3">
                     <StatusDot status={monitor.status} label={t(`status.${monitor.status}`)} pulse />
                     <div className="flex min-w-0 flex-col">
-                      <Link href={`/monitors/${monitor.id}`} className="truncate font-medium hover:underline">
-                        {monitor.name}
-                      </Link>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Link href={`/monitors/${monitor.id}`} className="truncate font-medium hover:underline">
+                          {monitor.name}
+                        </Link>
+                        {monitor.status === "maintenance" && <MaintenanceBadge />}
+                      </span>
                       {target && <span className="truncate font-mono text-xs text-muted-foreground">{target}</span>}
                     </div>
                   </div>

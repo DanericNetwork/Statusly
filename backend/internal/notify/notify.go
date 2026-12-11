@@ -33,6 +33,10 @@ const (
 	MonitorUp Kind = "monitor_up"
 	// Test: someone pressed a channel's test button.
 	Test Kind = "test"
+	// MaintenanceStarted: a maintenance window that asks for it started.
+	MaintenanceStarted Kind = "maintenance_started"
+	// MaintenanceEnded: such a window ended.
+	MaintenanceEnded Kind = "maintenance_ended"
 )
 
 // Event is what happened. It is stored in the notifications outbox as
@@ -43,6 +47,8 @@ type Event struct {
 	At   time.Time `json:"at"`
 	// Monitor is the monitor the event is about, if any.
 	Monitor *Monitor `json:"monitor,omitempty"`
+	// Maintenance is the maintenance window the event is about, if any.
+	Maintenance *Maintenance `json:"maintenance,omitempty"`
 	// Reason says why a monitor went down: its last check's message.
 	Reason string `json:"reason,omitempty"`
 	// DowntimeSeconds is how long a monitor that came back up was down.
@@ -55,10 +61,17 @@ type Monitor struct {
 	Name string `json:"name"`
 }
 
+// Maintenance names the maintenance window of an event.
+type Maintenance struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
 // Message is an event rendered for people, ready for a channel.
 type Message struct {
-	Event   Kind
-	Monitor *Monitor
+	Event       Kind
+	Monitor     *Monitor
+	Maintenance *Maintenance
 	// Status is the monitor's new status ("down" or "up"), or "" for an
 	// event that isn't about a monitor.
 	Status string
@@ -68,8 +81,9 @@ type Message struct {
 	Reason   string
 	Downtime time.Duration
 	Time     time.Time
-	// URL links to the monitor's page, or to the site. It is "" when the
-	// site's public URL is not set.
+	// URL links to the monitor's page, the maintenance page for a
+	// maintenance window, or the site. It is "" when the site's public URL
+	// is not set.
 	URL string
 	// DowntimeText says how long a monitor that came back up was down,
 	// such as "Downtime: 2 hours 5 minutes"; "" for other events.
@@ -92,12 +106,13 @@ type Site struct {
 func Render(ev Event, site Site) Message {
 	t := textsFor(site.Language)
 	msg := Message{
-		Event:    ev.Kind,
-		Monitor:  ev.Monitor,
-		Reason:   ev.Reason,
-		Downtime: time.Duration(ev.DowntimeSeconds) * time.Second,
-		Time:     ev.At,
-		URL:      link(site.PublicURL, ev.Monitor),
+		Event:       ev.Kind,
+		Monitor:     ev.Monitor,
+		Maintenance: ev.Maintenance,
+		Reason:      ev.Reason,
+		Downtime:    time.Duration(ev.DowntimeSeconds) * time.Second,
+		Time:        ev.At,
+		URL:         link(site.PublicURL, ev),
 	}
 	name := ""
 	if ev.Monitor != nil {
@@ -117,6 +132,15 @@ func Render(ev Event, site Site) Message {
 		msg.DowntimeText = fmt.Sprintf(t.downtime, t.duration(msg.Downtime))
 	case Test:
 		msg.Text = fmt.Sprintf(t.test, site.Name)
+	case MaintenanceStarted, MaintenanceEnded:
+		title, text := "", t.maintenanceStarted
+		if ev.Maintenance != nil {
+			title = ev.Maintenance.Title
+		}
+		if ev.Kind == MaintenanceEnded {
+			text = t.maintenanceEnded
+		}
+		msg.Text = fmt.Sprintf(text, title)
 	default:
 		msg.Text = string(ev.Kind)
 	}
@@ -126,15 +150,22 @@ func Render(ev Event, site Site) Message {
 	return msg
 }
 
-// link is the page of the event's monitor, or the site without one.
-func link(publicURL string, m *Monitor) string {
+// link is the page of the event's monitor, the maintenance page for a
+// maintenance window, or the site.
+func link(publicURL string, ev Event) string {
 	if publicURL == "" {
 		return ""
 	}
-	if m == nil {
+	var u string
+	var err error
+	switch {
+	case ev.Monitor != nil:
+		u, err = url.JoinPath(publicURL, "monitors", strconv.FormatInt(ev.Monitor.ID, 10))
+	case ev.Maintenance != nil:
+		u, err = url.JoinPath(publicURL, "maintenance")
+	default:
 		return publicURL
 	}
-	u, err := url.JoinPath(publicURL, "monitors", strconv.FormatInt(m.ID, 10))
 	if err != nil {
 		return publicURL
 	}

@@ -71,6 +71,12 @@ func TestSendBody(t *testing.T) {
 			msg:  notify.Message{Event: notify.Test, Text: "Test from Statusly", Time: at},
 			want: `{"event":"test","monitor":null,"message":"Test from Statusly","time":"2026-01-02T03:04:05Z"}`,
 		},
+		{
+			name: "maintenance",
+			msg: notify.Message{Event: notify.MaintenanceStarted, Maintenance: &notify.Maintenance{ID: 3, Title: "Upgrade"},
+				Text: "Maintenance started: Upgrade.", Time: at, URL: "https://s.example/maintenance"},
+			want: `{"event":"maintenance_started","monitor":null,"maintenance":{"id":3,"title":"Upgrade"},"message":"Maintenance started: Upgrade.","time":"2026-01-02T03:04:05Z","url":"https://s.example/maintenance"}`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -8,7 +8,9 @@ import { z } from "zod";
 import { request } from "./api";
 import { change } from "./session";
 
-export type MonitorStatus = "pending" | "up" | "down" | "paused";
+// "maintenance": a maintenance window covers the monitor. Its checks still
+// run, but don't alert or count as down time.
+export type MonitorStatus = "pending" | "up" | "down" | "paused" | "maintenance";
 
 // A monitor as the API returns it. Intervals and timeouts are in seconds;
 // secrets in config are masked. A push monitor has its push token and the
@@ -99,12 +101,14 @@ export type Stats = {
   series: StatsPoint[];
 };
 
-// One raw check in GET /api/monitors/{id}/results.
+// One raw check in GET /api/monitors/{id}/results. `maintenance`: it was
+// checked during a maintenance window.
 export type CheckResult = {
   id: number;
   checked_at: string;
   status: "up" | "down";
   latency_ms: number | null;
+  maintenance: boolean;
   message: string;
   source: string;
 };

@@ -43,7 +43,8 @@ Makefile               backend tasks, dev stack, checks and images
 * Go 1.26 or newer.
 * PostgreSQL 16, for the backend and for the database tests.
 * [golangci-lint](https://golangci-lint.run) v2, for `make lint` and `make fmt`.
-* Docker with the compose plugin, for the dev stack.
+* [ShellCheck](https://www.shellcheck.net), for `make check`.
+* Docker with the compose plugin, for the dev stack and `make check`.
 
 ## Common tasks
 
@@ -58,6 +59,7 @@ Run `make help` to list every target.
 | Format the Go code | `make fmt` |
 | Tidy `go.mod` | `make tidy` |
 | Generate the store code | `make sqlc` |
+| Check that the store code is up to date | `make sqlc-diff` |
 | Apply migrations | `make migrate` |
 | Start the dev stack | `make dev` |
 | Stop the dev stack | `make dev-down` |
@@ -65,6 +67,7 @@ Run `make help` to list every target.
 | Reset the dev stack and its data | `make dev-reset` |
 | Build the production images | `make images` |
 | Run what CI runs | `make check` |
+| Run one CI job | `make check-scripts`, `make check-config`, `make check-backend`, `make check-web` |
 | Lint, typecheck, test or build the web app | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 
 ## Web app
@@ -144,7 +147,25 @@ The `Caddyfile` serves both the dev stack and production, so it holds no dev-onl
 
 ### Checks
 
-`make check` runs exactly what CI runs: shellcheck on every `*.sh` file, golangci-lint, the Go tests, `pnpm lint`, `pnpm typecheck` and `pnpm test`. It runs on the host, so it needs the tools from [Requirements](#requirements), Node 24 included, and `pnpm install`.
+`make check` runs exactly what CI runs. It runs on the host, so it needs the tools from [Requirements](#requirements), Node 24 included, and `pnpm install`. CI runs one job per target:
+
+| Target | CI job | What it checks |
+| -- | -- | -- |
+| `make check-scripts` | Scripts and config | shellcheck on every `*.sh` file |
+| `make check-config` | Scripts and config | `docker compose config --quiet` on every compose file, with dummy values for the required settings, and `caddy validate` on the `Caddyfile` with and without `SITE_ADDRESS` |
+| `make check-backend` | Backend | golangci-lint, `sqlc diff` (fails when the store code is out of date) and the Go tests |
+| `make check-web` | Web | `pnpm lint`, `pnpm typecheck` and `pnpm test` |
+
+Without `TEST_DATABASE_URL`, `make check` skips the database tests. Set it as in [Database tests](#database-tests) to run them, as CI does.
+
+## CI
+
+`.github/workflows/ci.yml` runs every check. It never runs on a push or a pull request: run it by hand, or let a release run it.
+
+* **By hand.** In GitHub, open Actions, pick **CI**, then **Run workflow**. Or run `gh workflow run ci.yml --ref main`, then `gh run watch`.
+* **From a release.** `release.yml` (added with the production images) calls it with `workflow_call` before it builds any image.
+* **Jobs.** Each job runs one `make check-*` target, so CI and `make check` can't drift apart. The Backend job runs the tests against a Postgres 16 service container through `TEST_DATABASE_URL`. The Web job installs with `pnpm install --frozen-lockfile`, so a stale `pnpm-lock.yaml` fails it.
+* **Versions.** Go comes from `backend/go.mod`, Node from `.nvmrc` and pnpm from `package.json`. golangci-lint is pinned in the workflow.
 
 ## Production images
 

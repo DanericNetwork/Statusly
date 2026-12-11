@@ -218,9 +218,15 @@ export function Monitors() {
       onOpenChange={setEditorOpen}
       monitor={editing?.monitor ?? null}
       knownTags={knownTags}
-      onSaved={(monitor) => {
+      onSaved={(monitor, created) => {
         put(monitor);
-        setEditorOpen(false);
+        // A new push monitor stays open, now as stored, to show its push URL.
+        if (created && monitorType(monitor.type)?.pushed) setEditing({ monitor });
+        else setEditorOpen(false);
+      }}
+      onChanged={(monitor) => {
+        put(monitor);
+        setEditing({ monitor });
       }}
     />
   );

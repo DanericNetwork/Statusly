@@ -31,6 +31,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/dnscheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pingcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/tcpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
@@ -181,7 +182,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	checks.Register(tcpcheck.Type, tcpcheck.New())
 	checks.Register(pingcheck.Type, pingcheck.New())
 	checks.Register(dnscheck.Type, dnscheck.New())
-	monitors := monitor.New(pool, checks, box, logger)
+	checks.Register(pushcheck.Type, pushcheck.New())
+	monitors := monitor.New(pool, checks, box, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
 	hub := events.New(pool, logger)
 
 	// Background work stops with ctx; serve waits for it before closing

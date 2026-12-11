@@ -188,6 +188,7 @@ func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRo
 
 	var res check.Result
 	c, known := w.s.checks.Lookup(row.Type)
+	_, pushed := c.(check.Pushed)
 	config, err := w.s.open(row.Type, row.Config)
 	switch {
 	case !known:
@@ -204,22 +205,29 @@ func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRo
 		return
 	}
 
+	// A missed push measured nothing, so it has no latency.
+	var latency *int32
+	if !pushed {
+		ms := int32(min(res.Latency.Milliseconds(), math.MaxInt32)) //nolint:gosec // bounded by min
+		latency = &ms
+	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
-	if err := w.record(rctx, row.MonitorID, at, res); err != nil {
+	if err := w.record(rctx, row.MonitorID, at, res, latency, pushed); err != nil {
 		log.ErrorContext(ctx, "recording a check result failed", "error", err)
 		return
 	}
 	log.DebugContext(ctx, "checked", "status", res.Status, "latency_ms", res.Latency.Milliseconds())
 }
 
-// resultNotice is the payload of NOTIFY check_result.
+// resultNotice is the payload of NOTIFY check_result. LatencyMs is null
+// when the result measured none, such as a push without a ping.
 type resultNotice struct {
 	MonitorID int64        `json:"monitor_id"`
 	Location  string       `json:"location"`
 	CheckedAt time.Time    `json:"checked_at"`
 	Status    check.Status `json:"status"`
-	LatencyMs int32        `json:"latency_ms"`
+	LatencyMs *int32       `json:"latency_ms"`
 	Message   string       `json:"message"`
 }
 
@@ -232,12 +240,11 @@ type stateNotice struct {
 	Message   string    `json:"message"`
 }
 
-// record writes one result of the master location: the result, the
-// location's new state and the monitor's status derived from its
-// locations, with an event and NOTIFY monitor_state when that changes. A
-// monitor deleted or paused while it was checked keeps nothing.
-func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.Result) error {
-	latency := int32(min(res.Latency.Milliseconds(), math.MaxInt32)) //nolint:gosec // bounded by min
+// record writes one result of the master location, claimed at at. A
+// monitor deleted or paused while it was checked keeps nothing. Neither
+// does a missed push (pushed) when a push came in since the claim: the
+// push moved the next run past the one the claim set, and it stands.
+func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.Result, latency *int32, pushed bool) error {
 	return w.s.inTx(ctx, func(q *store.Queries) error {
 		// The monitor first, then its location: the order the monitor
 		// routes lock them in.
@@ -255,45 +262,59 @@ func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.R
 		if err != nil {
 			return err
 		}
-
-		err = q.InsertCheckResult(ctx, store.InsertCheckResultParams{
-			MonitorID: id, CheckedAt: at, Status: string(res.Status), LatencyMs: &latency,
-			Message: res.Message, Source: LocationMaster,
-		})
-		if err != nil {
-			return err
-		}
-		next, _ := state.Next(state.Location{State: state.State(loc.Status), Failures: int(loc.Failures)}, int(m.Retries), res.Status)
-		err = q.SetMonitorLocationState(ctx, store.SetMonitorLocationStateParams{
-			MonitorID: id, Location: LocationMaster, Status: string(next.State),
-			Failures: int32(min(next.Failures, math.MaxInt32)), //nolint:gosec // bounded by min
-		})
-		if err != nil {
-			return err
-		}
-		if err := notifyJSON(ctx, q.NotifyCheckResult, resultNotice{
-			MonitorID: id, Location: LocationMaster, CheckedAt: at, Status: res.Status, LatencyMs: latency, Message: res.Message,
-		}); err != nil {
-			return err
-		}
-
-		locations, err := q.ListMonitorLocationStates(ctx, id)
-		if err != nil {
-			return err
-		}
-		states := make([]state.State, len(locations))
-		for i, s := range locations {
-			states[i] = state.State(s)
-		}
-		overall := string(state.Overall(states))
-		if overall == m.Status {
+		// Postgres keeps microseconds, so allow for rounding.
+		claimed := at.Add(time.Duration(m.IntervalSeconds) * time.Second)
+		if pushed && loc.NextRunAt.After(claimed.Add(time.Millisecond)) {
 			return nil
 		}
-		if err := q.SetMonitorStatus(ctx, store.SetMonitorStatusParams{ID: id, Status: overall, Now: at}); err != nil {
-			return err
-		}
-		return recordChange(ctx, q, id, m.Status, overall, at, res.Message)
+		return w.s.apply(ctx, q, m, loc, at, res.Status, res.Message, latency)
 	})
+}
+
+// apply writes one result of a locked monitor's locked location, in q's
+// transaction: the result, the location's new state and the monitor's
+// status derived from its locations, with an event and NOTIFY
+// monitor_state when that changes.
+func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, loc store.MonitorLocation,
+	at time.Time, status check.Status, message string, latency *int32,
+) error {
+	err := q.InsertCheckResult(ctx, store.InsertCheckResultParams{
+		MonitorID: m.ID, CheckedAt: at, Status: string(status), LatencyMs: latency,
+		Message: message, Source: loc.Location,
+	})
+	if err != nil {
+		return err
+	}
+	next, _ := state.Next(state.Location{State: state.State(loc.Status), Failures: int(loc.Failures)}, int(m.Retries), status)
+	err = q.SetMonitorLocationState(ctx, store.SetMonitorLocationStateParams{
+		MonitorID: m.ID, Location: loc.Location, Status: string(next.State),
+		Failures: int32(min(next.Failures, math.MaxInt32)), //nolint:gosec // bounded by min
+	})
+	if err != nil {
+		return err
+	}
+	if err := notifyJSON(ctx, q.NotifyCheckResult, resultNotice{
+		MonitorID: m.ID, Location: loc.Location, CheckedAt: at, Status: status, LatencyMs: latency, Message: message,
+	}); err != nil {
+		return err
+	}
+
+	locations, err := q.ListMonitorLocationStates(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	states := make([]state.State, len(locations))
+	for i, s := range locations {
+		states[i] = state.State(s)
+	}
+	overall := string(state.Overall(states))
+	if overall == m.Status {
+		return nil
+	}
+	if err := q.SetMonitorStatus(ctx, store.SetMonitorStatusParams{ID: m.ID, Status: overall, Now: at}); err != nil {
+		return err
+	}
+	return recordChange(ctx, q, m.ID, m.Status, overall, at, message)
 }
 
 // recordChange writes a change of a monitor's status to monitor_events and

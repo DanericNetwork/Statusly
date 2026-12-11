@@ -45,16 +45,19 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
   internal/setup/      first-run setup: the setup token, the gate and the wizard API
   internal/clientip/   the visitor's address behind Caddy, for rate limits
+  internal/ratelimit/  in-memory rate limits per key (golang.org/x/time/rate), for the push route
   internal/mail/       email over SMTP: templates, the outbox and its worker
   internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
-  internal/monitor/    monitors: data model, the /api/monitors routes, the check engine and uptime stats
+  internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine and
+                       uptime stats
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
   internal/check/tcpcheck/ the TCP port monitor type
   internal/check/pingcheck/ the ping (ICMP) monitor type
   internal/check/dnscheck/ the DNS record monitor type
+  internal/check/pushcheck/ the push (heartbeat) monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -432,18 +435,20 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `DELETE /api/monitors/{id}` | signed in, CSRF | Deletes the monitor with its results and events → `204`; `404` for an unknown id |
 | `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
+| `POST /api/monitors/{id}/push-token` | signed in, CSRF | A push monitor's new push token; the old URL stops working at once → `{"monitor"}`; `409` (`"code": "not_push_monitor"`) for another type, `404` for an unknown id |
+| `GET`, `POST /api/push/{token}` | anyone with the token | Records a push (see [Push monitors](#push-monitors)) → `{"ok": true}`; `404` for an unknown token, `400` for a bad query, `429` over a rate limit |
 | `GET /api/monitors/{id}/stats` | signed in | `?range=24h`, `7d`, `30d` or `90d` (default `24h`) → uptime, average latency and a series for charts (see [Uptime stats](#uptime-stats)); `400` with `fields.range` for another range, `404` for an unknown id |
 | `GET /api/monitors/{id}/results` | signed in | The raw results, newest first, a page at a time: `?limit=` (1 to 100, default 25) and `?before=` (the `next` of the previous page) → `{"results", "next"}`, each result `{"id", "checked_at", "status", "latency_ms", "message", "source"}`; `next` is `null` on the last page. `400` with `fields.limit` or `fields.before`, `404` for an unknown id |
 | `GET /api/monitors/{id}/outages` | signed in | The outages, newest first, paged like `results` → `{"outages", "next"}`, each `{"id", "started_at", "ended_at", "message"}` (see [The monitor page](#the-monitor-page)) |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
-A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`.
+A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token).
 
 The tables:
 
 | Table | What it holds |
 | -- | -- |
-| `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint). |
+| `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint). A push monitor's token is in `push_token`, encrypted with `crypt.Box` (context `monitor_push_token`) so the editor can show it, and its SHA-256 in `push_token_hash` (unique), which a push is looked up by. |
 | `monitor_locations` | Where a monitor runs from: `master` (the backend itself) or an agent's id, each with its own `next_run_at`, status and run of failed checks (`failures`). For now every monitor has one row, `master`, due at once when the monitor is created. |
 | `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message` and the `source` location. Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
 | `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
@@ -460,9 +465,9 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 * **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status, a pause or resume in another tab included. A load that answers after a newer event keeps the event's check.
 * **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
 
-**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields and the check settings (interval, timeout, retries). The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
+**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields and the check settings (interval, timeout, retries; a push monitor has no timeout). The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
 
-**Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component and a short target (such as the URL) for the dashboard. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
+**Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component, a short target (such as the URL) for the dashboard, and `pushed` for a type whose results are pushed rather than checked. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
 
 ### The monitor page
 
@@ -489,7 +494,7 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 
   | Channel | When | Payload |
   | -- | -- | -- |
-  | `check_result` | Every result | `{"monitor_id", "location", "checked_at", "status", "latency_ms", "message"}` |
+  | `check_result` | Every result | `{"monitor_id", "location", "checked_at", "status", "latency_ms", "message"}`; `latency_ms` is `null` when the result measured none (a push without `ping`, a missed push) |
   | `monitor_state` | The monitor's status changes | `{"monitor_id", "from", "to", "at", "message"}` |
 
 * **Shutdown.** On SIGTERM the engine stops claiming. Running checks get 20 seconds to finish and are recorded. A check still running after that is canceled and not recorded, since it says nothing about the target; its monitor is checked again one interval after the claim, on this backend or another.
@@ -594,6 +599,33 @@ Type `dns` (`backend/internal/check/dnscheck`) looks up one record type of a dom
   | The server fails | `DNS: server misbehaving` (`SERVFAIL`, `REFUSED`) |
 
 * **Tests** run the checker against a stub DNS server on `127.0.0.1` (`dnscheck_test.go`) that answers from a small zone, NXDOMAIN and SERVFAIL included.
+
+### Push monitors
+
+Type `push` (`backend/internal/check/pushcheck`) is a heartbeat, for cron jobs, backups and services behind a firewall: they call a URL, and the monitor goes down when the calls stop. Its one setting:
+
+| Setting | Default | What it does |
+| -- | -- | -- |
+| `grace_seconds` | `60` | 0 to 86400: how late a push may be, after the interval, before it counts as missed |
+
+* **The push URL** is `PUBLIC_URL/api/push/{token}`. Each push monitor gets a random token (`rand.Text`, 26 characters) when it is created or becomes a push monitor; it loses it when it changes to another type. `POST /api/monitors/{id}/push-token` makes a new one, and the old URL answers `404` at once.
+* **A push** is `GET` or `POST /api/push/{token}` with an optional query: `status` (`up`, the default, or `down`), `msg` (the result's message, cut to 200 characters; a down push without one says "The push reported down.") and `ping` (a latency in milliseconds, 0 or more). The body is ignored. It needs no session or CSRF token, and the [setup gate](#first-run-setup) keeps it closed until setup is finished. An unknown token answers `404`, a bad `status` or `ping` `400`. A paused monitor keeps nothing, but the push still answers `200`, so a job doesn't fail while its monitor is paused.
+* **Each push** is recorded like a check, in the same transaction: a `check_results` row (latency from `ping`, else none), the [state machine](#the-check-engine) and `check_result`/`monitor_state` notifications. So `status=down` turns the monitor down at once, or after its `retries` like any failed check. Then it moves the monitor's `next_run_at` to the interval plus the grace from now.
+* **Missed pushes.** The check engine claims a push monitor only once its `next_run_at` passes without a push, and records a down result, "No push arrived in time.", without a latency. A cron job that calls every minute keeps the monitor up; once the calls stop, it goes down at the interval plus the grace after the last one. Each missed push counts as a failed check, so with `retries` it goes down that many intervals later. The claim moves `next_run_at` one interval on, so a silent job adds one missed push per interval until the calls resume. A push that comes in while a missed push is being recorded wins: the missed push keeps nothing.
+* **Not down before it could be called.** A new or resumed push monitor, or one that just became a push monitor, is first due at the interval plus the grace, not at once.
+* **Rate limits** (`internal/ratelimit`, in memory per backend): 100 pushes at once per client IP, then 10 a second, taken before the token is looked up, so guessing tokens is slow; and 10 at once per monitor, then one every 2 seconds. Past a limit the push answers `429` (`"code": "too_many_requests"`) with `Retry-After`.
+* **The editor** shows the grace and, once the monitor is saved, the push URL with copy buttons and `curl` and cron examples, and a button that makes a new URL (after a confirmation). Adding a push monitor keeps the editor open on it, so its URL is there to copy.
+
+Examples:
+
+```sh
+# Report up after a job.
+curl -fsS -m 10 --retry 3 -o /dev/null "https://status.example.com/api/push/TOKEN"
+# Report a failure.
+curl -fsS -m 10 --retry 3 -o /dev/null "https://status.example.com/api/push/TOKEN?status=down&msg=Backup%20failed"
+# Cron: report after every successful run.
+* * * * * /usr/local/bin/backup.sh && curl -fsS -m 10 --retry 3 -o /dev/null "https://status.example.com/api/push/TOKEN"
+```
 
 ### Uptime stats
 

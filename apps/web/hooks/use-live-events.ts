@@ -8,7 +8,8 @@ export type CheckResultEvent = {
   location: string;
   checked_at: string;
   status: "up" | "down";
-  latency_ms: number;
+  // Null when the check measured none, such as a push without a ping.
+  latency_ms: number | null;
   message: string;
 };
 

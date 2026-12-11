@@ -13,7 +13,8 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
-// Routes returns the /api/monitors routes: signed in, with CSRF on writes.
+// Routes returns the /api/monitors routes, signed in with CSRF on writes,
+// and the push route, which needs neither: its token is the key.
 func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 	member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handler {
 		return a.RequireUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
@@ -22,17 +23,20 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		})
 	}
 	return map[string]http.Handler{
-		"GET /api/monitors":              member(s.serveList),
-		"GET /api/monitors/summary":      member(s.serveSummary),
-		"POST /api/monitors":             member(s.serveCreate),
-		"GET /api/monitors/{id}":         member(s.serveGet),
-		"GET /api/monitors/{id}/stats":   member(s.serveStats),
-		"GET /api/monitors/{id}/results": member(s.serveResults),
-		"GET /api/monitors/{id}/outages": member(s.serveOutages),
-		"PATCH /api/monitors/{id}":       member(s.serveUpdate),
-		"DELETE /api/monitors/{id}":      member(s.serveDelete),
-		"POST /api/monitors/{id}/pause":  member(s.change(s.pause)),
-		"POST /api/monitors/{id}/resume": member(s.change(s.resume)),
+		"GET /api/monitors":                  member(s.serveList),
+		"GET /api/monitors/summary":          member(s.serveSummary),
+		"POST /api/monitors":                 member(s.serveCreate),
+		"GET /api/monitors/{id}":             member(s.serveGet),
+		"GET /api/monitors/{id}/stats":       member(s.serveStats),
+		"GET /api/monitors/{id}/results":     member(s.serveResults),
+		"GET /api/monitors/{id}/outages":     member(s.serveOutages),
+		"PATCH /api/monitors/{id}":           member(s.serveUpdate),
+		"DELETE /api/monitors/{id}":          member(s.serveDelete),
+		"POST /api/monitors/{id}/pause":      member(s.change(s.pause)),
+		"POST /api/monitors/{id}/resume":     member(s.change(s.resume)),
+		"POST /api/monitors/{id}/push-token": member(s.change(s.regeneratePushToken)),
+		"GET /api/push/{token}":              http.HandlerFunc(s.servePush),
+		"POST /api/push/{token}":             http.HandlerFunc(s.servePush),
 	}
 }
 
@@ -155,6 +159,8 @@ func (s *Service) writeFailure(w http.ResponseWriter, r *http.Request, err error
 		writeInvalid(w, inv.fields)
 	case errors.Is(err, errNotFound):
 		writeNotFound(w)
+	case errors.Is(err, errNotPushed):
+		writeError(w, http.StatusConflict, apiError{Error: "Only push monitors have a push token.", Code: "not_push_monitor"})
 	default:
 		s.internalError(w, r, err)
 	}

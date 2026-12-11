@@ -16,6 +16,10 @@ export type MonitorTypeDef<C extends Record<string, unknown> = Record<string, un
   // The backend's type name, such as "http".
   type: string;
   icon: LucideIcon;
+  // Set for a type whose results are pushed to the monitor's push URL (the
+  // backend's check.Pushed) rather than checked. Its monitors have a push
+  // token, and the editor hides the timeout, which doesn't apply to them.
+  pushed?: boolean;
   configSchema: z.ZodType<C>;
   // The form's config for a new monitor.
   newConfig(): C;
@@ -28,8 +32,9 @@ export type MonitorTypeDef<C extends Record<string, unknown> = Record<string, un
   // "config.<setting>" paths of the form.
   configFields: readonly string[];
   // The type's form fields, under "config." in the form. monitor is the one
-  // being edited, or null for a new one.
-  Fields: ComponentType<{ monitor: Monitor | null }>;
+  // being edited, or null for a new one. onMonitorChange takes a monitor
+  // changed outside the form, such as by a new push token.
+  Fields: ComponentType<{ monitor: Monitor | null; onMonitorChange: (monitor: Monitor) => void }>;
   // What the monitor checks, in a few words, such as its URL.
   target(config: Record<string, unknown>): string;
 };

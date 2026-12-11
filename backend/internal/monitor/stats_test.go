@@ -45,6 +45,34 @@ func (e *env) stats(m Monitor, rng string) Stats {
 	return st
 }
 
+func (e *env) summary() []Summary {
+	e.t.Helper()
+	got := e.do(http.MethodGet, "/api/monitors/summary", nil)
+	want(e.t, got, http.StatusOK)
+	raw, _ := json.Marshal(got.body["monitors"])
+	var summary []Summary
+	if err := json.Unmarshal(raw, &summary); err != nil {
+		e.t.Fatalf("summary %s: %v", raw, err)
+	}
+	return summary
+}
+
+// checkBar fails unless bar has the 24 hours up to the one holding now,
+// with the checks and up of want, by hour, and none in the other hours.
+func checkBar(t *testing.T, bar []Bar, now time.Time, want map[time.Time][2]int32) {
+	t.Helper()
+	if len(bar) != 24 {
+		t.Fatalf("%d hours in the bar, want 24: %+v", len(bar), bar)
+	}
+	from := now.Truncate(time.Hour).Add(-23 * time.Hour)
+	for i, b := range bar {
+		w := want[from.Add(time.Duration(i)*time.Hour)]
+		if !b.At.Equal(from.Add(time.Duration(i)*time.Hour)) || b.Checks != w[0] || b.Up != w[1] {
+			t.Errorf("hour %d is %+v, want %d checks and %d up at %v", i, b, w[0], w[1], from.Add(time.Duration(i)*time.Hour))
+		}
+	}
+}
+
 func (e *env) count(table string) int {
 	e.t.Helper()
 	var n int
@@ -138,25 +166,60 @@ func TestStatsMatchHandComputed(t *testing.T) {
 		t.Errorf("raw point %+v", p)
 	}
 
-	// The summary shows the same uptime as the stats of 24h and 30d.
+	// The summary shows the same uptime as the stats of 24h and 30d, the
+	// newest result, and the checks of each of the last 24 hours.
 	other := e.monitorWith("unchecked", nil)
-	got := e.do(http.MethodGet, "/api/monitors/summary", nil)
-	want(t, got, http.StatusOK)
-	raw, _ := json.Marshal(got.body["monitors"])
-	var summary []Summary
-	if err := json.Unmarshal(raw, &summary); err != nil {
-		t.Fatal(err)
-	}
+	summary := e.summary()
 	if len(summary) != 2 {
-		t.Fatalf("summary %s", raw)
+		t.Fatalf("summary %+v", summary)
 	}
 	s := summary[0] // by name: "seeded", then "unchecked"
 	if s.ID != m.ID || s.Status != StatusPending || !near(s.Uptime24h, 100*4.0/6) || !near(s.Uptime30d, 100*6.0/9) {
-		t.Errorf("summary %s", raw)
+		t.Errorf("summary %+v", s)
 	}
-	if s := summary[1]; s.ID != other.ID || s.Uptime24h != nil || s.Uptime30d != nil {
-		t.Errorf("unchecked monitor %s", raw)
+	if l := s.LastCheck; l == nil || !l.CheckedAt.Equal(at(12, 1, 11, 40)) || l.Status != "up" || l.LatencyMs == nil || *l.LatencyMs != 400 {
+		t.Errorf("last check %+v, want the up one at 11:40", l)
 	}
+	// 11:00 yesterday is just before the bar's first hour.
+	checkBar(t, s.UptimeBar, e.now, map[time.Time][2]int32{
+		at(11, 30, 13, 0): {2, 1},
+		at(12, 1, 11, 0):  {4, 3},
+	})
+	if s := summary[1]; s.ID != other.ID || s.Uptime24h != nil || s.Uptime30d != nil || s.LastCheck != nil {
+		t.Errorf("unchecked monitor %+v", s)
+	}
+	checkBar(t, summary[1].UptimeBar, e.now, nil)
+}
+
+// The summary's last check is read from the results, so it shows a check
+// before the rollups do; the bar waits for the next build.
+func TestSummaryLastCheckIsLive(t *testing.T) {
+	e := newEnv(t) // 12:00
+	e.signIn()
+	m := e.monitorWith("live", nil)
+	if s := e.summary()[0]; s.LastCheck != nil || len(s.UptimeBar) != 24 {
+		t.Errorf("before any result: %+v", s)
+	}
+	e.now = e.now.Add(30 * time.Minute)
+	e.seed(m.ID, e.now.Add(-20*time.Minute), "up", 10)
+	e.buildRollups()
+
+	at := e.now.Add(-time.Minute)
+	err := store.New(e.pool).InsertCheckResult(t.Context(), store.InsertCheckResultParams{
+		MonitorID: m.ID, CheckedAt: at, Status: "down", Message: "connection refused", Source: LocationMaster,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := e.summary()[0]
+	if l := s.LastCheck; l == nil || !l.CheckedAt.Equal(at) || l.Status != "down" || l.LatencyMs != nil || l.Message != "connection refused" {
+		t.Errorf("last check %+v, want the down one", l)
+	}
+	twelve := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	checkBar(t, s.UptimeBar, e.now, map[time.Time][2]int32{twelve: {1, 1}})
+
+	e.buildRollups()
+	checkBar(t, e.summary()[0].UptimeBar, e.now, map[time.Time][2]int32{twelve: {2, 1}})
 }
 
 // Paused time has no checks, so it counts as neither up nor down.

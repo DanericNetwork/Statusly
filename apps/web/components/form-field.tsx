@@ -16,10 +16,10 @@ import { Input } from "@/components/ui/input";
 import { fieldErrors } from "@/lib/api";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 
-// Schema messages are keys under "AuthErrors"; messages the backend sent in
+// Schema messages are keys under "FormErrors"; messages the backend sent in
 // `fields` arrive as text with the type "server" and are shown as they are.
 export function useErrorText() {
-  const t = useTranslations("AuthErrors");
+  const t = useTranslations("FormErrors");
   // The keys come from the schemas at run time, so they can't be typed.
   const has = t.has as (key: string) => boolean;
   const translate = t as unknown as (key: string, values: Record<string, number>) => string;

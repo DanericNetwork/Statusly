@@ -1,42 +1,11 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FakeEventSource } from "@/test/fake-event-source";
+
 import { retryDelay, useLiveEvents } from "./use-live-events";
 
-// A stand-in for the browser's EventSource that the tests drive by hand.
-class FakeEventSource extends EventTarget {
-  static all: FakeEventSource[] = [];
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  closed = false;
-
-  constructor(readonly url: string) {
-    super();
-    FakeEventSource.all.push(this);
-  }
-
-  close() {
-    this.closed = true;
-  }
-
-  open() {
-    this.onopen?.();
-  }
-
-  fail() {
-    this.onerror?.();
-  }
-
-  send(name: string, data: string) {
-    this.dispatchEvent(new MessageEvent(name, { data }));
-  }
-}
-
-function latest(): FakeEventSource {
-  const source = FakeEventSource.all.at(-1);
-  if (!source) throw new Error("no EventSource opened");
-  return source;
-}
+const latest = () => FakeEventSource.latest();
 
 beforeEach(() => {
   FakeEventSource.all = [];

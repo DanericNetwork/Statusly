@@ -71,8 +71,12 @@ WHERE monitor_id = sqlc.arg(monitor_id) AND checked_at > sqlc.arg(since)
 ORDER BY checked_at;
 
 -- name: MonitorSummary :many
--- Every monitor with its status and its checks over two windows: the
--- hourly buckets from hours_since on and the daily ones from days_since on.
+-- Every monitor with its status, its newest result, and its checks over two
+-- windows: the hourly buckets from hours_since on and the daily ones from
+-- days_since on. The newest result is one lookup per monitor on its
+-- (monitor_id, checked_at) index, never a scan of all results. The lateral
+-- finds only its id and check_results is joined on that, because sqlc
+-- reads a left-joined table's columns as nullable but not a subquery's.
 SELECT
     m.id,
     m.name,
@@ -81,7 +85,11 @@ SELECT
     coalesce(h.checks, 0)::bigint AS hour_checks,
     coalesce(h.up, 0)::bigint AS hour_up,
     coalesce(d.checks, 0)::bigint AS day_checks,
-    coalesce(d.up, 0)::bigint AS day_up
+    coalesce(d.up, 0)::bigint AS day_up,
+    l.checked_at AS last_checked_at,
+    l.status AS last_status,
+    l.latency_ms AS last_latency_ms,
+    l.message AS last_message
 FROM monitors m
 LEFT JOIN (
     SELECT c.monitor_id, sum(c.checks) AS checks, sum(c.up) AS up
@@ -95,4 +103,20 @@ LEFT JOIN (
     WHERE c.period = 'day' AND c.bucket_start >= sqlc.arg(days_since)
     GROUP BY c.monitor_id
 ) d ON d.monitor_id = m.id
+LEFT JOIN LATERAL (
+    SELECT r.id
+    FROM check_results r
+    WHERE r.monitor_id = m.id
+    ORDER BY r.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results l ON l.id = newest.id
 ORDER BY lower(m.name), m.id;
+
+-- name: ListHourlyRollupsSince :many
+-- Every monitor's hourly buckets from since on, for the summary's uptime
+-- bar: the (period, bucket_start) index covers it.
+SELECT monitor_id, bucket_start, checks, up
+FROM check_rollups
+WHERE period = 'hour' AND bucket_start >= sqlc.arg(since)
+ORDER BY monitor_id, bucket_start;

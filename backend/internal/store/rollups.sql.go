@@ -148,6 +148,47 @@ func (q *Queries) ListCheckRollups(ctx context.Context, arg ListCheckRollupsPara
 	return items, nil
 }
 
+const listHourlyRollupsSince = `-- name: ListHourlyRollupsSince :many
+SELECT monitor_id, bucket_start, checks, up
+FROM check_rollups
+WHERE period = 'hour' AND bucket_start >= $1
+ORDER BY monitor_id, bucket_start
+`
+
+type ListHourlyRollupsSinceRow struct {
+	MonitorID   int64
+	BucketStart time.Time
+	Checks      int32
+	Up          int32
+}
+
+// Every monitor's hourly buckets from since on, for the summary's uptime
+// bar: the (period, bucket_start) index covers it.
+func (q *Queries) ListHourlyRollupsSince(ctx context.Context, since time.Time) ([]ListHourlyRollupsSinceRow, error) {
+	rows, err := q.db.Query(ctx, listHourlyRollupsSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHourlyRollupsSinceRow
+	for rows.Next() {
+		var i ListHourlyRollupsSinceRow
+		if err := rows.Scan(
+			&i.MonitorID,
+			&i.BucketStart,
+			&i.Checks,
+			&i.Up,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const maxMonitorTimeout = `-- name: MaxMonitorTimeout :one
 SELECT coalesce(max(timeout_seconds), 0)::integer AS timeout_seconds FROM monitors
 `
@@ -170,7 +211,11 @@ SELECT
     coalesce(h.checks, 0)::bigint AS hour_checks,
     coalesce(h.up, 0)::bigint AS hour_up,
     coalesce(d.checks, 0)::bigint AS day_checks,
-    coalesce(d.up, 0)::bigint AS day_up
+    coalesce(d.up, 0)::bigint AS day_up,
+    l.checked_at AS last_checked_at,
+    l.status AS last_status,
+    l.latency_ms AS last_latency_ms,
+    l.message AS last_message
 FROM monitors m
 LEFT JOIN (
     SELECT c.monitor_id, sum(c.checks) AS checks, sum(c.up) AS up
@@ -184,6 +229,14 @@ LEFT JOIN (
     WHERE c.period = 'day' AND c.bucket_start >= $2
     GROUP BY c.monitor_id
 ) d ON d.monitor_id = m.id
+LEFT JOIN LATERAL (
+    SELECT r.id
+    FROM check_results r
+    WHERE r.monitor_id = m.id
+    ORDER BY r.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results l ON l.id = newest.id
 ORDER BY lower(m.name), m.id
 `
 
@@ -193,18 +246,26 @@ type MonitorSummaryParams struct {
 }
 
 type MonitorSummaryRow struct {
-	ID          int64
-	Name        string
-	Status      string
-	StatusSince time.Time
-	HourChecks  int64
-	HourUp      int64
-	DayChecks   int64
-	DayUp       int64
+	ID            int64
+	Name          string
+	Status        string
+	StatusSince   time.Time
+	HourChecks    int64
+	HourUp        int64
+	DayChecks     int64
+	DayUp         int64
+	LastCheckedAt *time.Time
+	LastStatus    *string
+	LastLatencyMs *int32
+	LastMessage   *string
 }
 
-// Every monitor with its status and its checks over two windows: the
-// hourly buckets from hours_since on and the daily ones from days_since on.
+// Every monitor with its status, its newest result, and its checks over two
+// windows: the hourly buckets from hours_since on and the daily ones from
+// days_since on. The newest result is one lookup per monitor on its
+// (monitor_id, checked_at) index, never a scan of all results. The lateral
+// finds only its id and check_results is joined on that, because sqlc
+// reads a left-joined table's columns as nullable but not a subquery's.
 func (q *Queries) MonitorSummary(ctx context.Context, arg MonitorSummaryParams) ([]MonitorSummaryRow, error) {
 	rows, err := q.db.Query(ctx, monitorSummary, arg.HoursSince, arg.DaysSince)
 	if err != nil {
@@ -223,6 +284,10 @@ func (q *Queries) MonitorSummary(ctx context.Context, arg MonitorSummaryParams) 
 			&i.HourUp,
 			&i.DayChecks,
 			&i.DayUp,
+			&i.LastCheckedAt,
+			&i.LastStatus,
+			&i.LastLatencyMs,
+			&i.LastMessage,
 		); err != nil {
 			return nil, err
 		}

@@ -174,16 +174,51 @@ func (s *Service) serveStats(w http.ResponseWriter, r *http.Request, _ auth.User
 
 // Summary is one monitor in GET /api/monitors/summary.
 type Summary struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Status      string    `json:"status"`
-	StatusSince time.Time `json:"status_since"`
-	Uptime24h   *float64  `json:"uptime_24h"`
-	Uptime30d   *float64  `json:"uptime_30d"`
+	ID          int64      `json:"id"`
+	Name        string     `json:"name"`
+	Status      string     `json:"status"`
+	StatusSince time.Time  `json:"status_since"`
+	Uptime24h   *float64   `json:"uptime_24h"`
+	Uptime30d   *float64   `json:"uptime_30d"`
+	LastCheck   *LastCheck `json:"last_check"`
+	UptimeBar   []Bar      `json:"uptime_bar"`
+}
+
+// LastCheck is a monitor's newest result. It is read from check_results,
+// not the rollups, so a check shows as soon as it is recorded. It is null
+// until the monitor has a result.
+type LastCheck struct {
+	CheckedAt time.Time `json:"checked_at"`
+	Status    string    `json:"status"`
+	LatencyMs *int32    `json:"latency_ms"`
+	Message   string    `json:"message"`
+}
+
+// Bar is one hour of a summary's uptime bar, from the hourly rollups. An
+// hour without a rollup, such as paused time or one before the monitor
+// existed, has no checks, so every bar has all its hours.
+type Bar struct {
+	At     time.Time `json:"at"`
+	Checks int32     `json:"checks"`
+	Up     int32     `json:"up"`
+}
+
+// barHours is how many hours an uptime bar has: the current one and those
+// before it.
+const barHours = 24
+
+// newBar is an uptime bar of barHours empty hours from from on.
+func newBar(from time.Time) []Bar {
+	bar := make([]Bar, barHours)
+	for i := range bar {
+		bar[i].At = from.Add(time.Duration(i) * time.Hour)
+	}
+	return bar
 }
 
 // serveSummary answers every monitor's status with its 24-hour and 30-day
-// uptime, read in one query, as the stats of those ranges compute them.
+// uptime, read in one query, as the stats of those ranges compute them,
+// and its newest result and hourly uptime bar for the dashboard.
 func (s *Service) serveSummary(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	now := s.now()
 	h, d := ranges["24h"], ranges["30d"]
@@ -195,13 +230,38 @@ func (s *Service) serveSummary(w http.ResponseWriter, r *http.Request, _ auth.Us
 		s.internalError(w, r, fmt.Errorf("monitor summary: %w", err))
 		return
 	}
+	barFrom := bucketStart(now, PeriodHour).Add(-(barHours - 1) * time.Hour)
+	hours, err := s.q.ListHourlyRollupsSince(r.Context(), barFrom)
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list hourly rollups: %w", err))
+		return
+	}
+
 	out := make([]Summary, len(rows))
+	bars := make(map[int64][]Bar, len(rows))
 	for i, row := range rows {
 		out[i] = Summary{
 			ID: row.ID, Name: row.Name, Status: row.Status, StatusSince: row.StatusSince,
 			Uptime24h: uptime(row.HourUp, row.HourChecks),
 			Uptime30d: uptime(row.DayUp, row.DayChecks),
+			UptimeBar: newBar(barFrom),
 		}
+		if row.LastCheckedAt != nil {
+			out[i].LastCheck = &LastCheck{
+				CheckedAt: row.LastCheckedAt.UTC(), Status: *row.LastStatus,
+				LatencyMs: row.LastLatencyMs, Message: *row.LastMessage,
+			}
+		}
+		bars[row.ID] = out[i].UptimeBar
+	}
+	// A monitor created between the two queries has rollups but no row.
+	for _, hour := range hours {
+		bar, ok := bars[hour.MonitorID]
+		at := int(hour.BucketStart.Sub(barFrom) / time.Hour)
+		if !ok || at < 0 || at >= barHours {
+			continue
+		}
+		bar[at].Checks, bar[at].Up = hour.Checks, hour.Up
 	}
 	writeJSON(w, http.StatusOK, map[string][]Summary{"monitors": out})
 }

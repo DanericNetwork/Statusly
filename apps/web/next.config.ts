@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "../.."),
   cacheComponents: true,
   partialPrefetching: true,
+  // The monitors dashboard is the home page.
+  async redirects() {
+    return [{ source: "/", destination: "/monitors", permanent: false }];
+  },
   turbopack: {
     rules: {
       "*.css": {

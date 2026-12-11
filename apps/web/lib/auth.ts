@@ -1,5 +1,5 @@
 // Accounts and sessions: the typed client for /api/auth and the form schemas.
-// Schema messages are keys under "AuthErrors" in the message files.
+// Schema messages are keys under "FormErrors" in the message files.
 
 import { z } from "zod";
 

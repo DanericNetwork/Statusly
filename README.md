@@ -19,6 +19,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     app-shell/         sidebar, top bar, user menu and the session context
     auth/              the sign-in form, the form that asks for a link by mail and the frame around
                        signed-out pages
+    monitors/          the monitor editor, its fields, and one file per monitor type in types/
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
@@ -26,10 +27,11 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
-                       admin-users.ts (admin users client), settings.ts (settings to form values and back)
+                       admin-users.ts (admin users client), settings.ts (settings to form values and back),
+                       monitors.ts (monitors client)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
   messages/            UI copy in nl.json, en.json and de.json
-  test/                vitest setup and render helper
+  test/                vitest setup, render helper and a fake EventSource
   public/icons/        app icons
   PRODUCT.md           who Statusly is for and what copy may claim
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
@@ -123,7 +125,7 @@ Run `make help` to list every target.
 * **Live updates.** `useLiveEvents({ check_result, monitor_state, onOpen })` from `hooks/use-live-events.ts` keeps `GET /api/events` open while the component is mounted and calls the matching handler with each event's parsed data. `onOpen` runs on every (re)connect: read the current state there, because events sent while the stream was down are not sent again. After an error it closes the stream and reconnects after 1 s, doubling up to 30 s (half of each wait is random), and starts over at 1 s once a stream opens.
 * **App shell.** Signed-in pages go in `app/(app)/`. Its layout renders `AppShell`, which reads the session in the browser with `GET /api/auth/me` (the server never renders signed-in data) and shows the sign-in form in place of the page while signed out. It checks again when the tab becomes visible, so a session ended elsewhere (for example by a password change) shows the sign-in form. Read the user with `useSession()`; wrap admin pages in `AdminOnly`. Sidebar entries live in `components/app-shell/app-sidebar.tsx`; admin entries show to admins only.
 * **Instant navigation.** Every page in `app/(app)/` exports `instant = false`: the shell renders it only once the browser knows the session, so Next.js can't validate it.
-* **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `AuthErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
+* **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `FormErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
 * **Tests.** They sit next to the code as `*.test.ts(x)`. `renderWithProviders()` from `@/test/render` renders inside the same providers as the root layout and returns a `user` from `user-event`.
 * **Build.** `output: "standalone"` with `outputFileTracingRoot` at the repo root, because pnpm keeps `node_modules` there. The server is `.next/standalone/apps/web/server.js`; copy `.next/static` and `public` next to it.
 * **PWA.** `app/manifest.ts` and the icons in `public/icons/` make the app installable. The icon source is `app/icon.svg`, also the favicon.
@@ -425,7 +427,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `GET /api/monitors/{id}/stats` | signed in | `?range=24h`, `7d`, `30d` or `90d` (default `24h`) → uptime, average latency and a series for charts (see [Uptime stats](#uptime-stats)); `400` with `fields.range` for another range, `404` for an unknown id |
-| `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d"}`, read in one query for the dashboard |
+| `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
 A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`.
 
@@ -440,6 +442,19 @@ The tables:
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
 Deleting a monitor deletes its locations, results, rollups and events with it.
+
+### The dashboard
+
+`/monitors` in the web app (`app/(app)/monitors/`) is the home page: `/` redirects there (`redirects()` in `next.config.ts`).
+
+* **What it shows.** Every monitor, grouped by tag (a monitor shows under each of its tags, untagged ones last; without any tags it is one list), with its status dot, name, target, type, last latency and the last 24 hours as one bar per hour with the share of checks that were up. Search matches the name, the target and the tags; the status chips, the tag and the type filter narrow the list. A new install shows an empty state with an "Add monitor" button.
+* **How it loads.** `GET /api/monitors` and `GET /api/monitors/summary` together, again on every (re)connect of the event stream, and again when an event names a monitor the page doesn't know (one added in another tab).
+* **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status. A load that answers after a newer event keeps the event's check.
+* **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
+
+**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields and the check settings (interval, timeout, retries). The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
+
+**Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component and a short target (such as the URL) for the dashboard. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
 
 ### The check engine
 
@@ -514,7 +529,10 @@ The answer of `GET /api/monitors/{id}/stats`:
 | `latency_avg_ms` | Average latency of the checks that measured one; `null` without any |
 | `series` | Oldest first: `{"at", "checks", "up", "latency_avg_ms", "latency_min_ms", "latency_max_ms", "latency_p95_ms"}`. A raw point is one result: `checks` is 1, `up` 1 or 0, and all four latencies are its own |
 
-The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` and `30d` compute `uptime`.
+The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` and `30d` compute `uptime`. Its other two fields are for the dashboard:
+
+* **`last_check`.** The monitor's newest result, `{"checked_at", "status", "latency_ms", "message"}`, or `null` without results. It is read from `check_results`, so it is live: it shows a check as soon as it is written. `latency_ms` is `null` when the check measured none.
+* **`uptime_bar`.** Always 24 hours, oldest first: the UTC hour that holds now and the 23 before it. Each hour is `{"at", "checks", "up"}`, `at` being its start, from the hourly rollups. An hour without checks has `checks` and `up` of 0. Like the other rollup totals, it trails the checks by up to 5 minutes.
 
 ## Live updates
 

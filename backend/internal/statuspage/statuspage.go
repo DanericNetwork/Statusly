@@ -67,8 +67,8 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 // the app wherever status pages end up being served.
 var reservedSlugs = map[string]bool{
 	"account": true, "admin": true, "api": true, "app": true, "assets": true, "favicon": true,
-	"healthz": true, "icons": true, "login": true, "logout": true, "maintenance": true, "manifest": true,
-	"monitors": true, "new": true, "notifications": true, "readyz": true, "reset-password": true, "robots": true,
+	"healthz": true, "icons": true, "incidents": true, "login": true, "logout": true, "maintenance": true,
+	"manifest": true, "monitors": true, "new": true, "notifications": true, "readyz": true, "reset-password": true, "robots": true,
 	"settings": true, "setup": true, "signup": true, "sitemap": true, "static": true, "status": true,
 	"status-pages": true, "sw": true, "users": true,
 }

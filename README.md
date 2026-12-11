@@ -35,6 +35,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        admin-users.ts (admin users client), settings.ts (settings to form values and back),
                        monitors.ts (monitors client), notifications.ts (notification channels client),
                        status-pages.ts (status pages client), public-status.ts (a status page's public data),
+                       incidents.ts (incidents client),
                        maintenance.ts (maintenance windows client),
                        http.ts (URL and header helpers for forms), backend.ts (BACKEND_URL for server code)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup;
@@ -72,6 +73,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine and
                        uptime stats
   internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos and favicons
+  internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
@@ -482,7 +484,7 @@ The tables:
 | `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
-Deleting a monitor deletes its locations, results, rollups, events and channel links with it, and removes it from every [status page](#status-pages).
+Deleting a monitor deletes its locations, results, rollups, events and channel links with it, and removes it from every [status page](#status-pages) and [incident](#incidents).
 
 ### The dashboard
 
@@ -507,7 +509,7 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 * **Uptime.** One tile per range (`24h`, `7d`, `30d`, `90d`) with its uptime and average response time, from `GET /api/monitors/{id}/stats`; all four are read when the page loads.
 * **Response time chart.** The average response time of the chosen range (`components/ui/chart.tsx`, Recharts): every check for 24 hours, else one point per hourly or daily bucket. The line breaks wherever no check ran, so paused time shows as a gap: a 24-hour series breaks where two checks are more than two intervals apart, a bucketed one at every bucket without checks (`chartPoints()` in `lib/monitors.ts`).
 * **Last 90 days.** One bar per UTC day from the daily buckets of the `90d` stats, coloured like the dashboard's bar.
-* **Outages.** From `GET /api/monitors/{id}/outages`, newest first: each event that took the monitor `down` is an outage, and the next event of the monitor ends it, whatever it changed to (`up`, `paused`, …). Each row has its start, end ("Ongoing" while it lasts), duration and the check's message. "Show more" reads the next page.
+* **Outages.** From `GET /api/monitors/{id}/outages`, newest first: each event that took the monitor `down` is an outage, and the next event of the monitor ends it, whatever it changed to (`up`, `paused`, …). Each row has its start, end ("Ongoing" while it lasts), duration, the check's message and "Create incident" (see [Incidents](#the-incidents-pages)). "Show more" reads the next page.
 * **Notifications.** From `GET /api/monitors/{id}/notifications`, newest first: when each alert was queued, its event (down or back up), the channel, how its delivery went (queued, retrying with the next try, sent with the number of tries, or failed) and the last error. "Show more" reads the next page.
 * **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older". A check taken during maintenance has a "Maintenance" badge.
 * **Live.** `monitor_state` sets the status and reads the first page of outages and notifications again, so a new outage and its alerts appear at the top. `notification_result` for this monitor reads the first page of notifications again, so a send shows as it ends. `check_result` adds the check to the 24-hour chart and, while the first page of checks is shown, reads it again. A later page stays as it is. Every (re)connect of the event stream reads everything again.
@@ -925,7 +927,7 @@ A status page is a public page that shows a selection of monitors, in groups. Th
 | `POST /api/status-pages` | signed in, CSRF | `{"slug", "title", "description", "style", "accent_color", "theme", "show_uptime", "show_response_times", "history_days", "footer_text", "published", "noindex"}`; `slug` and `title` are required → `201 {"status_page"}`; `422` with `fields` |
 | `GET /api/status-pages/{id}` | signed in | `{"status_page", "groups"}`; `404` for an unknown id |
 | `PATCH /api/status-pages/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is → `{"status_page"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
-| `DELETE /api/status-pages/{id}` | signed in, CSRF | Deletes the page with its layout and images → `204`; `404` for an unknown id |
+| `DELETE /api/status-pages/{id}` | signed in, CSRF | Deletes the page with its layout and images, and removes it from every [incident](#incidents) → `204`; `404` for an unknown id |
 | `PUT /api/status-pages/{id}/layout` | signed in, CSRF | `{"groups": [{"name", "monitors": [{"monitor_id", "display_name"}]}]}`, in order; `[]` removes every group → `{"groups"}`; `400` without `groups`, `422` with `fields` (`groups.<i>.monitors.<j>.monitor_id` for an unknown monitor or one already on the page), `404` for an unknown id |
 | `GET /api/status-pages/{id}/logo` | signed in | The logo as stored, with its `Content-Type`; `404` for an unknown id or a page without one |
 | `PUT /api/status-pages/{id}/logo` | signed in, CSRF | The image file as the body → `{"status_page"}`; `422` with `fields.logo`, `404` for an unknown id |
@@ -978,6 +980,47 @@ Save sends what changed: the settings with `PATCH`, the layout with `PUT …/lay
 * **The `bars` style** shows each group with one row per monitor: its status, uptime and (when shown) average response time, and a bar per day of history. Pointing at a day, or tapping it, shows its date and checks; screen readers get the uptime of the whole bar.
 * **The `list` style** is for pages with many monitors: one short row per monitor with its status dot, name and (when shown) uptime over the last 30 days, whatever the page's history.
 * **The `cards` style** shows each group as a grid of tiles: the monitor's name, status, uptime over the page's history and, when response times are shown, a sparkline of each day's average response time in the accent colour with the overall average under it. Days without one break the line. The grid follows the width it gets (one, two or three columns), so the editor's preview shows it as the public page would at that width.
+
+## Incidents
+
+An incident tells visitors what's going on during an outage: a title, an impact, the monitors it affects, the status pages that show it and a timeline of updates. The routes live in `backend/internal/incident`. Like monitors, incidents are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+
+People write incidents by hand. Statusly never opens one on its own: a monitor that goes down stays a monitor event (an outage on the monitor page) until someone opens an incident for it.
+
+* **Impact** is `none`, `minor`, `major` or `critical`. A new incident needs one; there is no default.
+* **Status** is `investigating`, `identified`, `monitoring` or `resolved`, and always the status of the newest update. Posting an update with status `resolved` resolves the incident and sets `resolved_at` to when it was posted; a later update with another status reopens it and clears `resolved_at`. Editing or deleting the newest update moves the incident with it. There is no other way to change the status, so the timeline is the record.
+* **Updates.** Each has a status, a `message` in Markdown (1 to 10000 characters, trimmed), its author and when it was posted. The web app renders messages as Markdown without raw HTML: `<script>` shows as text. An update keeps its place and author when it is edited. An incident always has at least one update: the message it was opened with is the first, and deleting the only one answers `409` with `"code": "last_update"` (delete the incident instead).
+* **Started.** `started_at` is when the trouble began: now by default, set earlier when the incident is opened late. It can't be more than a minute in the future.
+* **Links.** `monitor_ids` (at most 200) are the affected monitors, `status_page_ids` (at most 200) the pages that show the incident. Repeats are dropped. Deleting a monitor or a status page removes its links and keeps the incident. The public pages don't show incidents yet.
+* **Concurrency.** Every write locks the incident row, so two updates posted at once don't interleave, and the linked monitors and pages are locked with `FOR KEY SHARE`, so none can be deleted halfway.
+
+| Route | Access | What it does |
+| -- | -- | -- |
+| `GET /api/incidents` | signed in | `{"incidents"}`: open ones first, the latest to start on top, then resolved ones, the latest to be resolved on top. Each has its `monitors` (`id`, `name`) and `status_pages` (`id`, `title`, `slug`), without updates |
+| `POST /api/incidents` | signed in, CSRF | `{"title", "impact", "message", "status", "started_at", "monitor_ids", "status_page_ids"}`; `title`, `impact` and `message` are required, `status` defaults to `investigating`. The message is the first update → `201 {"incident"}` with its `updates`; `422` with `fields` |
+| `GET /api/incidents/{id}` | signed in | `{"incident"}` with its `updates`, oldest first, each with `author` (`id`, `email`); `404` for an unknown id |
+| `PATCH /api/incidents/{id}` | signed in, CSRF | Any of `title`, `impact`, `started_at`, `monitor_ids` and `status_page_ids`; a missing one stays as it is, a list replaces the links → `{"incident"}`; `400` without any field, `422` with `fields` (also for `status` or `message`: post an update instead), `404` for an unknown id |
+| `DELETE /api/incidents/{id}` | signed in, CSRF | Deletes the incident with its updates and links → `204`; `404` for an unknown id |
+| `POST /api/incidents/{id}/updates` | signed in, CSRF | `{"status", "message"}`, both required → `201 {"incident"}`; `422` with `fields`, `404` for an unknown id |
+| `PATCH /api/incidents/{id}/updates/{updateId}` | signed in, CSRF | Any of `status` and `message` → `{"incident"}`; `400` without any field, `422` with `fields`, `404` for an unknown id or an update of another incident |
+| `DELETE /api/incidents/{id}/updates/{updateId}` | signed in, CSRF | → `{"incident"}`; `409` with `"code": "last_update"` for the only update, `404` as above |
+
+| Table | What it holds |
+| -- | -- |
+| `incidents` | `title`, `impact`, `status`, `started_at` and `resolved_at` (set exactly while `resolved`, checked by the table). |
+| `incident_updates` | The timeline: `status`, `message`, `author_id` (set to `NULL` should the account go) and when it was posted and last edited. Indexed by incident and time. |
+| `incident_monitors` | The affected monitors; goes with the incident or the monitor. |
+| `incident_status_pages` | The status pages that show the incident; goes with the incident or the page. |
+
+### The incidents pages
+
+`/incidents` in the web app (`app/(app)/incidents/`) lists open incidents and then resolved ones, in the API's order, each with its title, the affected monitors, impact, status, and when it started and was resolved. "Create incident" opens the create dialog (`components/incidents/create-incident-dialog.tsx`): title, impact (minor by default), the first message, an optional start time (now when left empty), and checkboxes for the affected monitors and the status pages. It then opens the new incident. The sidebar link is "Incidents".
+
+**The incident page** (`/incidents/[id]`) shows the title, status and impact, when it started and was resolved, and links to the affected monitors and status pages. Edit changes the title, impact, start and links (`PATCH`, only what changed); the status isn't there, because it follows the updates. Delete asks first. Under "Post an update" a status (the current one to start with) and a message go on the timeline, which shows the newest update first, each with its status, message, author and time. Each update can be edited in place or deleted; deleting the only one shows why it can't go.
+
+**Markdown.** Messages render with `react-markdown` (`components/incidents/markdown.tsx`) and its defaults: no `rehype-raw`, so raw HTML such as `<script>` shows as text, and its URL check drops links such as `javascript:`.
+
+**From an outage.** Each outage on the [monitor page](#the-monitor-page) has "Create incident", which opens the same dialog with that monitor ticked and the outage's start as the start time.
 
 ## Maintenance windows
 

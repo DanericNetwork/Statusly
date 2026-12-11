@@ -48,6 +48,37 @@ type HousekeepingRun struct {
 	Error      *string
 }
 
+type Incident struct {
+	ID         int64
+	Title      string
+	Impact     string
+	Status     string
+	StartedAt  time.Time
+	ResolvedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type IncidentMonitor struct {
+	IncidentID int64
+	MonitorID  int64
+}
+
+type IncidentStatusPage struct {
+	IncidentID   int64
+	StatusPageID int64
+}
+
+type IncidentUpdate struct {
+	ID         int64
+	IncidentID int64
+	Status     string
+	Message    string
+	AuthorID   *int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type LoginAttempt struct {
 	ID          int64
 	Email       string

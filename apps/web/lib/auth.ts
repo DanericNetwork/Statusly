@@ -57,9 +57,20 @@ export const passwordChangeSchema = z
   })
   .refine((v) => v.password === v.password_confirm, { message: "passwordsDiffer", path: ["password_confirm"] });
 
+export const emailOnlySchema = z.object({ email });
+
+export const passwordResetSchema = z
+  .object({
+    password: newPassword,
+    password_confirm: z.string(),
+  })
+  .refine((v) => v.password === v.password_confirm, { message: "passwordsDiffer", path: ["password_confirm"] });
+
 export type SignIn = z.infer<typeof signInSchema>;
 export type SignUp = z.infer<typeof signUpSchema>;
 export type PasswordChange = z.infer<typeof passwordChangeSchema>;
+export type EmailOnly = z.infer<typeof emailOnlySchema>;
+export type PasswordReset = z.infer<typeof passwordResetSchema>;
 
 // The signed-in user, or null when signed out.
 export async function getMe(): Promise<User | null> {
@@ -91,6 +102,31 @@ export async function signOut(): Promise<void> {
 export async function changePassword(input: Omit<PasswordChange, "password_confirm">): Promise<User> {
   const body = { current_password: input.current_password, password: input.password };
   return (await change<{ user: User }>("POST", "/api/auth/password", body)).user;
+}
+
+// Sign-in links and password resets, offered while options.email_links is
+// true. A request answers 202 whether or not the account exists.
+export async function requestLoginLink(input: EmailOnly): Promise<void> {
+  await change("POST", "/api/auth/login-link", input);
+}
+
+export async function signInWithLink(token: string): Promise<User> {
+  return (await change<{ user: User }>("POST", "/api/auth/login-link/use", { token })).user;
+}
+
+export async function requestPasswordReset(input: EmailOnly): Promise<void> {
+  await change("POST", "/api/auth/password-reset", input);
+}
+
+// Sets the new password, ends every session of the account and signs this
+// browser in.
+export async function resetPassword(token: string, password: string): Promise<User> {
+  return (await change<{ user: User }>("POST", "/api/auth/password-reset/use", { token, password })).user;
+}
+
+// The token from a link's fragment (#token=…), or "" when there is none.
+export function tokenFromHash(hash: string): string {
+  return new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "";
 }
 
 // Whole minutes until a throttled sign-in may try again, from Retry-After.

@@ -1,0 +1,17 @@
+{{define "subject"}}Bei {{.Site.Name}} anmelden{{end}}
+
+{{define "text" -}}
+Öffne diesen Link, um dich bei {{.Site.Name}} anzumelden:
+
+{{.Data.URL}}
+
+Der Link funktioniert einmal, {{.Data.Minutes}} Minuten lang.
+Wenn du ihn nicht angefordert hast, ignoriere diese Mail: Ohne den Link kann sich niemand anmelden.
+{{- end}}
+
+{{define "html" -}}
+<p style="margin:0 0 16px">Öffne diesen Link, um dich bei {{.Site.Name}} anzumelden:</p>
+<p style="margin:0 0 16px"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#171717;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600">Anmelden</a></p>
+<p style="margin:0 0 16px">Der Link funktioniert einmal, {{.Data.Minutes}} Minuten lang. Wenn du ihn nicht angefordert hast, ignoriere diese Mail: Ohne den Link kann sich niemand anmelden.</p>
+<p style="margin:0;color:#737373;font-size:13px">Wenn die Schaltfläche nicht funktioniert, kopiere diesen Link in deinen Browser:<br><a href="{{.Data.URL}}" style="color:#737373;word-break:break-all">{{.Data.URL}}</a></p>
+{{- end}}

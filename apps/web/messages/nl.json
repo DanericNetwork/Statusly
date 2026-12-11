@@ -42,7 +42,9 @@
     "invalidCredentials": "Verkeerd e-mailadres of wachtwoord.",
     "tooManyAttempts": "Te veel inlogpogingen. Probeer het over {minutes, plural, one {# minuut} other {# minuten}} opnieuw.",
     "failed": "Inloggen is niet gelukt. Probeer het opnieuw.",
-    "noAccount": "Nog geen account? <link>Registreer je</link>"
+    "noAccount": "Nog geen account? <link>Registreer je</link>",
+    "forgotPassword": "Wachtwoord vergeten?",
+    "emailLink": "Mail me een inloglink"
   },
   "SignUp": {
     "title": "Account maken",
@@ -66,6 +68,43 @@
     "passwordsDiffer": "De wachtwoorden zijn niet gelijk.",
     "wrongPassword": "Dit is niet je huidige wachtwoord.",
     "emailTaken": "Er bestaat al een account met dit e-mailadres."
+  },
+  "LinkRequest": {
+    "email": "E-mail",
+    "login": {
+      "title": "Inloggen met een link",
+      "description": "Vul je e-mailadres in en je krijgt een link die je inlogt.",
+      "submit": "Inloglink versturen"
+    },
+    "reset": {
+      "title": "Wachtwoord herstellen",
+      "description": "Vul je e-mailadres in en je krijgt een link om een nieuw wachtwoord te kiezen.",
+      "submit": "Herstellink versturen"
+    },
+    "sentTitle": "Kijk in je mail",
+    "sent": "Als {email} hier een account heeft, is er een link onderweg. Die werkt één keer, 15 minuten lang.",
+    "off": "E-mail is niet ingesteld op deze Statusly, dus er kunnen geen links worden verstuurd. Vraag een beheerder om een tijdelijk wachtwoord.",
+    "failed": "De link versturen is niet gelukt. Probeer het opnieuw.",
+    "back": "Terug naar <link>inloggen</link>"
+  },
+  "LoginLink": {
+    "title": "Inloggen met een link",
+    "description": "Klik op de knop om in deze browser in te loggen. De link werkt één keer.",
+    "submit": "Inloggen",
+    "submitting": "Bezig met inloggen…",
+    "invalid": "Deze link is verlopen of al gebruikt. Vraag hieronder een nieuwe aan.",
+    "failed": "Inloggen is niet gelukt. Probeer het opnieuw."
+  },
+  "PasswordReset": {
+    "title": "Kies een nieuw wachtwoord",
+    "description": "Hiermee word je in elke andere browser uitgelogd.",
+    "password": "Nieuw wachtwoord",
+    "passwordHint": "Minstens {min} tekens.",
+    "confirmPassword": "Nieuw wachtwoord nogmaals",
+    "submit": "Wachtwoord instellen",
+    "done": "Wachtwoord gewijzigd. Je bent ingelogd.",
+    "invalid": "Deze link is verlopen of al gebruikt. Vraag hieronder een nieuwe aan.",
+    "failed": "Het wachtwoord wijzigen is niet gelukt. Probeer het opnieuw."
   },
   "Monitors": {
     "title": "Monitoren",

@@ -150,7 +150,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		SignupOpen: func() bool { return settings.Get(cfg, settings.SignupOpen) },
 		SiteName:   func() string { return settings.Get(cfg, settings.SiteName) },
 		Secure:     func() bool { return strings.HasPrefix(settings.Get(cfg, settings.PublicURL), "https://") },
-		EmailLinks: mailer.Configured,
+		PublicURL:  func() string { return settings.Get(cfg, settings.PublicURL) },
+		Mail:       mailer,
 		Logger:     logger,
 	})
 	su, err := setup.Open(ctx, pool, box, getenv, setup.Config{
@@ -173,6 +174,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	defer background.Wait()
 	hk := housekeeping.New(pool, logger,
 		housekeeping.Job{Name: "prune_login_attempts", Every: time.Hour, Run: a.PruneLoginAttempts},
+		housekeeping.Job{Name: "prune_auth_tokens", Every: time.Hour, Run: a.PruneAuthTokens},
 	)
 	background.Go(func() { hk.Run(ctx) })
 	background.Go(func() { mailer.Worker().Run(ctx) })

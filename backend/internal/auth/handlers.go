@@ -20,12 +20,16 @@ const maxEmailLength = 254
 // Routes returns the /api/auth routes.
 func (a *Auth) Routes() map[string]http.Handler {
 	return map[string]http.Handler{
-		"GET /api/auth/csrf":    http.HandlerFunc(a.serveCSRF),
-		"GET /api/auth/me":      http.HandlerFunc(a.serveMe),
-		"GET /api/auth/options": http.HandlerFunc(a.serveOptions),
-		"POST /api/auth/signup": a.RequireCSRF(http.HandlerFunc(a.serveSignup)),
-		"POST /api/auth/login":  a.RequireCSRF(http.HandlerFunc(a.serveLogin)),
-		"POST /api/auth/logout": a.RequireCSRF(http.HandlerFunc(a.serveLogout)),
+		"GET /api/auth/csrf":                http.HandlerFunc(a.serveCSRF),
+		"GET /api/auth/me":                  http.HandlerFunc(a.serveMe),
+		"GET /api/auth/options":             http.HandlerFunc(a.serveOptions),
+		"POST /api/auth/signup":             a.RequireCSRF(http.HandlerFunc(a.serveSignup)),
+		"POST /api/auth/login":              a.RequireCSRF(http.HandlerFunc(a.serveLogin)),
+		"POST /api/auth/login-link":         a.RequireCSRF(http.HandlerFunc(a.serveLoginLinkRequest)),
+		"POST /api/auth/login-link/use":     a.RequireCSRF(http.HandlerFunc(a.serveLoginLinkUse)),
+		"POST /api/auth/password-reset":     a.RequireCSRF(http.HandlerFunc(a.servePasswordResetRequest)),
+		"POST /api/auth/password-reset/use": a.RequireCSRF(http.HandlerFunc(a.servePasswordResetUse)),
+		"POST /api/auth/logout":             a.RequireCSRF(http.HandlerFunc(a.serveLogout)),
 		"POST /api/auth/password": a.RequireUser(func(w http.ResponseWriter, r *http.Request, u User) {
 			a.RequireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				a.servePassword(w, r, u)
@@ -58,7 +62,7 @@ func (a *Auth) serveCSRF(w http.ResponseWriter, r *http.Request) {
 
 func (a *Auth) serveOptions(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"email_links": a.cfg.EmailLinks(),
+		"email_links": a.emailLinks(),
 		"signup_open": a.cfg.SignupOpen(),
 		"site_name":   a.cfg.SiteName(),
 	})
@@ -227,7 +231,7 @@ type passwordChange struct {
 }
 
 // servePassword changes the user's password, ends every session of the
-// user, this one included, and answers with a new session.
+// user, this one included, voids open links and answers with a new session.
 func (a *Auth) servePassword(w http.ResponseWriter, r *http.Request, u User) {
 	var in passwordChange
 	if !readJSON(w, r, &in) {
@@ -265,8 +269,8 @@ func (a *Auth) servePassword(w http.ResponseWriter, r *http.Request, u User) {
 		if err := q.SetUserPassword(r.Context(), store.SetUserPasswordParams{ID: u.ID, PasswordHash: hash}); err != nil {
 			return fmt.Errorf("set password: %w", err)
 		}
-		if err := q.DeleteUserSessions(r.Context(), u.ID); err != nil {
-			return fmt.Errorf("end sessions: %w", err)
+		if err := endAccess(r.Context(), q, u.ID); err != nil {
+			return err
 		}
 		var err error
 		token, err = a.createSession(r.Context(), q, r, u.ID)

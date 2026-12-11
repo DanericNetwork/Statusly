@@ -134,7 +134,8 @@ type userChange struct {
 
 // serveUpdateUser changes an account's role or turns it off and on.
 // Sessions read the user on every request, so a role change applies to open
-// sessions at once. Disabling also ends every session of the account.
+// sessions at once. Disabling also ends every session of the account and
+// voids its open links.
 func (a *Auth) serveUpdateUser(w http.ResponseWriter, r *http.Request, actor User) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -174,8 +175,8 @@ func (a *Auth) serveUpdateUser(w http.ResponseWriter, r *http.Request, actor Use
 			return fmt.Errorf("update user: %w", err)
 		}
 		if in.Disabled != nil && *in.Disabled {
-			if err := q.DeleteUserSessions(r.Context(), id); err != nil {
-				return fmt.Errorf("end sessions: %w", err)
+			if err := endAccess(r.Context(), q, id); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -187,8 +188,8 @@ func (a *Auth) serveUpdateUser(w http.ResponseWriter, r *http.Request, actor Use
 }
 
 // serveResetPassword gives an account a new temporary password, which the
-// answer carries once, and ends every session of the account, as a password
-// change does.
+// answer carries once, ends every session of the account and voids its open
+// links, as a password change does.
 func (a *Auth) serveResetPassword(w http.ResponseWriter, r *http.Request, actor User) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -220,10 +221,7 @@ func (a *Auth) serveResetPassword(w http.ResponseWriter, r *http.Request, actor 
 		if err := q.SetUserPassword(r.Context(), store.SetUserPasswordParams{ID: id, PasswordHash: hash}); err != nil {
 			return fmt.Errorf("set password: %w", err)
 		}
-		if err := q.DeleteUserSessions(r.Context(), id); err != nil {
-			return fmt.Errorf("end sessions: %w", err)
-		}
-		return nil
+		return endAccess(r.Context(), q, id)
 	})
 	if a.writeTxError(w, r, err) {
 		return

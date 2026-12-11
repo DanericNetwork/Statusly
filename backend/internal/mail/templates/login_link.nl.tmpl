@@ -1,0 +1,17 @@
+{{define "subject"}}Inloggen bij {{.Site.Name}}{{end}}
+
+{{define "text" -}}
+Open deze link om in te loggen bij {{.Site.Name}}:
+
+{{.Data.URL}}
+
+De link werkt één keer, {{.Data.Minutes}} minuten lang.
+Heb je hier niet om gevraagd? Negeer deze mail dan: zonder de link kan niemand inloggen.
+{{- end}}
+
+{{define "html" -}}
+<p style="margin:0 0 16px">Open deze link om in te loggen bij {{.Site.Name}}:</p>
+<p style="margin:0 0 16px"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#171717;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600">Inloggen</a></p>
+<p style="margin:0 0 16px">De link werkt één keer, {{.Data.Minutes}} minuten lang. Heb je hier niet om gevraagd? Negeer deze mail dan: zonder de link kan niemand inloggen.</p>
+<p style="margin:0;color:#737373;font-size:13px">Werkt de knop niet? Kopieer dan deze link naar je browser:<br><a href="{{.Data.URL}}" style="color:#737373;word-break:break-all">{{.Data.URL}}</a></p>
+{{- end}}

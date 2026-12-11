@@ -16,7 +16,7 @@ import { getOptions, retryAfterMinutes, signIn, signInSchema, type SignIn, type 
 
 export function SignInForm({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   const t = useTranslations("SignIn");
-  const [signupOpen, setSignupOpen] = useState(false);
+  const [options, setOptions] = useState({ signupOpen: false, emailLinks: false });
   const form = useForm<SignIn>({
     resolver: zodResolver(signInSchema),
     defaultValues: { email: "", password: "" },
@@ -24,8 +24,8 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (user: User) => void })
 
   useEffect(() => {
     getOptions()
-      .then((options) => setSignupOpen(options.signup_open))
-      .catch(() => setSignupOpen(false));
+      .then((o) => setOptions({ signupOpen: o.signup_open, emailLinks: o.email_links }))
+      .catch(() => setOptions({ signupOpen: false, emailLinks: false }));
   }, []);
 
   async function submit(values: SignIn) {
@@ -57,18 +57,33 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (user: User) => void })
         <form onSubmit={form.handleSubmit(submit)} noValidate>
           <FieldGroup>
             <TextField control={form.control} name="email" type="email" label={t("email")} autoComplete="email" />
-            <TextField
-              control={form.control}
-              name="password"
-              type="password"
-              label={t("password")}
-              autoComplete="current-password"
-            />
+            <div className="flex flex-col gap-2">
+              <TextField
+                control={form.control}
+                name="password"
+                type="password"
+                label={t("password")}
+                autoComplete="current-password"
+              />
+              {options.emailLinks && (
+                <Link
+                  href="/reset-password"
+                  className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  {t("forgotPassword")}
+                </Link>
+              )}
+            </div>
             {rootError && <FieldError>{rootError}</FieldError>}
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? t("submitting") : t("submit")}
             </Button>
-            {signupOpen && (
+            {options.emailLinks && (
+              <Button variant="outline" asChild>
+                <Link href="/login/link">{t("emailLink")}</Link>
+              </Button>
+            )}
+            {options.signupOpen && (
               <p className="text-center text-sm text-muted-foreground">
                 {t.rich("noAccount", {
                   link: (chunks) => (

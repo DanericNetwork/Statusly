@@ -42,7 +42,9 @@
     "invalidCredentials": "Falsche E-Mail-Adresse oder falsches Passwort.",
     "tooManyAttempts": "Zu viele Anmeldeversuche. Versuch es in {minutes, plural, one {# Minute} other {# Minuten}} erneut.",
     "failed": "Anmelden hat nicht geklappt. Versuch es erneut.",
-    "noAccount": "Noch kein Konto? <link>Registrieren</link>"
+    "noAccount": "Noch kein Konto? <link>Registrieren</link>",
+    "forgotPassword": "Passwort vergessen?",
+    "emailLink": "Anmeldelink per E-Mail senden"
   },
   "SignUp": {
     "title": "Konto erstellen",
@@ -66,6 +68,43 @@
     "passwordsDiffer": "Die Passwörter stimmen nicht überein.",
     "wrongPassword": "Das ist nicht dein aktuelles Passwort.",
     "emailTaken": "Es gibt schon ein Konto mit dieser E-Mail-Adresse."
+  },
+  "LinkRequest": {
+    "email": "E-Mail",
+    "login": {
+      "title": "Mit einem Link anmelden",
+      "description": "Gib deine E-Mail-Adresse ein, und du bekommst einen Link, der dich anmeldet.",
+      "submit": "Anmeldelink senden"
+    },
+    "reset": {
+      "title": "Passwort zurücksetzen",
+      "description": "Gib deine E-Mail-Adresse ein, und du bekommst einen Link, um ein neues Passwort zu wählen.",
+      "submit": "Link zum Zurücksetzen senden"
+    },
+    "sentTitle": "Schau in dein Postfach",
+    "sent": "Wenn {email} hier ein Konto hat, ist ein Link unterwegs. Er funktioniert einmal, 15 Minuten lang.",
+    "off": "E-Mail ist auf diesem Statusly nicht eingerichtet, daher können keine Links gesendet werden. Frag einen Admin nach einem temporären Passwort.",
+    "failed": "Der Link konnte nicht gesendet werden. Versuch es erneut.",
+    "back": "Zurück zur <link>Anmeldung</link>"
+  },
+  "LoginLink": {
+    "title": "Mit einem Link anmelden",
+    "description": "Klicke auf die Schaltfläche, um dich in diesem Browser anzumelden. Der Link funktioniert einmal.",
+    "submit": "Anmelden",
+    "submitting": "Anmeldung läuft…",
+    "invalid": "Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere unten einen neuen an.",
+    "failed": "Anmelden hat nicht geklappt. Versuch es erneut."
+  },
+  "PasswordReset": {
+    "title": "Neues Passwort wählen",
+    "description": "Damit wirst du in allen anderen Browsern abgemeldet.",
+    "password": "Neues Passwort",
+    "passwordHint": "Mindestens {min} Zeichen.",
+    "confirmPassword": "Neues Passwort wiederholen",
+    "submit": "Passwort festlegen",
+    "done": "Passwort geändert. Du bist angemeldet.",
+    "invalid": "Dieser Link ist abgelaufen oder wurde schon benutzt. Fordere unten einen neuen an.",
+    "failed": "Das Passwort konnte nicht geändert werden. Versuch es erneut."
   },
   "Monitors": {
     "title": "Monitore",

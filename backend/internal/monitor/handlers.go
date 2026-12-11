@@ -23,20 +23,21 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		})
 	}
 	return map[string]http.Handler{
-		"GET /api/monitors":                  member(s.serveList),
-		"GET /api/monitors/summary":          member(s.serveSummary),
-		"POST /api/monitors":                 member(s.serveCreate),
-		"GET /api/monitors/{id}":             member(s.serveGet),
-		"GET /api/monitors/{id}/stats":       member(s.serveStats),
-		"GET /api/monitors/{id}/results":     member(s.serveResults),
-		"GET /api/monitors/{id}/outages":     member(s.serveOutages),
-		"PATCH /api/monitors/{id}":           member(s.serveUpdate),
-		"DELETE /api/monitors/{id}":          member(s.serveDelete),
-		"POST /api/monitors/{id}/pause":      member(s.change(s.pause)),
-		"POST /api/monitors/{id}/resume":     member(s.change(s.resume)),
-		"POST /api/monitors/{id}/push-token": member(s.change(s.regeneratePushToken)),
-		"GET /api/push/{token}":              http.HandlerFunc(s.servePush),
-		"POST /api/push/{token}":             http.HandlerFunc(s.servePush),
+		"GET /api/monitors":                    member(s.serveList),
+		"GET /api/monitors/summary":            member(s.serveSummary),
+		"POST /api/monitors":                   member(s.serveCreate),
+		"GET /api/monitors/{id}":               member(s.serveGet),
+		"GET /api/monitors/{id}/stats":         member(s.serveStats),
+		"GET /api/monitors/{id}/results":       member(s.serveResults),
+		"GET /api/monitors/{id}/outages":       member(s.serveOutages),
+		"GET /api/monitors/{id}/notifications": member(s.serveNotifications),
+		"PATCH /api/monitors/{id}":             member(s.serveUpdate),
+		"DELETE /api/monitors/{id}":            member(s.serveDelete),
+		"POST /api/monitors/{id}/pause":        member(s.change(s.pause)),
+		"POST /api/monitors/{id}/resume":       member(s.change(s.resume)),
+		"POST /api/monitors/{id}/push-token":   member(s.change(s.regeneratePushToken)),
+		"GET /api/push/{token}":                http.HandlerFunc(s.servePush),
+		"POST /api/push/{token}":               http.HandlerFunc(s.servePush),
 	}
 }
 

@@ -148,6 +148,59 @@ func TestAlertsOnDownAndUp(t *testing.T) {
 	}
 }
 
+// The monitor page's delivery log: each notification of the monitor's
+// events with its channel and how its sends went, newest first.
+func TestMonitorNotifications(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	h := newHook(t)
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(broken.Close)
+	ok := e.channel("Hook", h.srv.URL, false, true)
+	bad := e.channel("Broken", broken.URL, false, true)
+	m := e.monitorWith("api", map[string]any{"channel_ids": []int64{ok, bad}})
+	other := e.monitorWith("other", map[string]any{"channel_ids": []int64{ok}})
+
+	e.checker.answer = func(context.Context, string) check.Result {
+		return check.Result{Status: check.Down, Message: "connection refused"}
+	}
+	e.drain()
+	e.sendAlerts()
+
+	type page struct {
+		Notifications []Delivery `json:"notifications"`
+		Next          *string    `json:"next"`
+	}
+	got := e.do(http.MethodGet, path(m, "/notifications"), nil)
+	want(t, got, http.StatusOK)
+	p := decodeAs[page](t, got)
+	if len(p.Notifications) != 2 || p.Next != nil {
+		t.Fatalf("notifications %+v, want 2 on one page", p)
+	}
+	byChannel := map[int64]Delivery{}
+	for _, d := range p.Notifications {
+		byChannel[d.Channel.ID] = d
+	}
+	if d := byChannel[ok]; d.Event != "monitor_down" || d.Status != notification.StatusSent || d.Attempts != 1 ||
+		d.SentAt == nil || d.LastError != nil || d.Channel.Name != "Hook" || d.Channel.Type != "webhook" {
+		t.Errorf("sent notification %+v", d)
+	}
+	if d := byChannel[bad]; d.Status != notification.StatusRetrying || d.Attempts != 1 || d.SentAt != nil ||
+		d.NextAttemptAt == nil || d.LastError == nil || *d.LastError != "status 502" {
+		t.Errorf("failed notification %+v, want retrying with the error", d)
+	}
+
+	got = e.do(http.MethodGet, path(other, "/notifications?limit=1"), nil)
+	want(t, got, http.StatusOK)
+	if p := decodeAs[page](t, got); len(p.Notifications) != 1 || p.Notifications[0].Channel.ID != ok || p.Next != nil {
+		t.Errorf("other monitor's notifications %+v, want its own one", p)
+	}
+
+	want(t, e.do(http.MethodGet, fmt.Sprintf("/api/monitors/%d/notifications", other.ID+100), nil), http.StatusNotFound)
+}
+
 // A new monitor without channel_ids gets the default channels; channel_ids
 // replaces the links and must name channels that exist.
 func TestMonitorChannels(t *testing.T) {

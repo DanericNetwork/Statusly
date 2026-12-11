@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -40,6 +41,28 @@ type Outage struct {
 	StartedAt time.Time  `json:"started_at"`
 	EndedAt   *time.Time `json:"ended_at"`
 	Message   string     `json:"message"`
+}
+
+// Delivery is one notification in GET /api/monitors/{id}/notifications:
+// an event of the monitor sent to one channel. Status is pending, retrying,
+// sent or failed (given up on); last_error is the latest failed try's.
+type Delivery struct {
+	ID            int64           `json:"id"`
+	Event         string          `json:"event"`
+	Channel       DeliveryChannel `json:"channel"`
+	Status        string          `json:"status"`
+	Attempts      int32           `json:"attempts"`
+	CreatedAt     time.Time       `json:"created_at"`
+	SentAt        *time.Time      `json:"sent_at"`
+	NextAttemptAt *time.Time      `json:"next_attempt_at"`
+	LastError     *string         `json:"last_error"`
+}
+
+// DeliveryChannel names the channel of a Delivery.
+type DeliveryChannel struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // page is where a page of history starts and how long it is. A nil at is
@@ -170,4 +193,51 @@ func (s *Service) serveOutages(w http.ResponseWriter, r *http.Request, _ auth.Us
 		outages[i] = o
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"outages": outages, "next": next})
+}
+
+// serveNotifications answers the notifications of one monitor's events,
+// newest first, a page at a time, like serveResults.
+func (s *Service) serveNotifications(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, p, ok := s.history(w, r)
+	if !ok {
+		return
+	}
+	rows, err := s.q.ListMonitorNotificationsPage(r.Context(), store.ListMonitorNotificationsPageParams{
+		MonitorID: id, BeforeAt: p.at, BeforeID: p.id, MaxRows: p.limit + 1,
+	})
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list notifications: %w", err))
+		return
+	}
+	var next *string
+	if len(rows) > int(p.limit) {
+		rows = rows[:p.limit]
+		last := rows[len(rows)-1]
+		c := cursor(last.CreatedAt, last.ID)
+		next = &c
+	}
+	deliveries := make([]Delivery, len(rows))
+	for i, row := range rows {
+		deliveries[i] = Delivery{
+			ID:            row.ID,
+			Event:         row.Event,
+			Channel:       DeliveryChannel{ID: row.ChannelID, Name: row.ChannelName, Type: row.ChannelType},
+			Status:        notification.Status(row.Attempts, row.NextAttemptAt, row.SentAt),
+			Attempts:      row.Attempts,
+			CreatedAt:     row.CreatedAt.UTC(),
+			SentAt:        utc(row.SentAt),
+			NextAttemptAt: utc(row.NextAttemptAt),
+			LastError:     row.LastError,
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"notifications": deliveries, "next": next})
+}
+
+// utc returns t in UTC, or nil.
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }

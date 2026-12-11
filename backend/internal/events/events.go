@@ -31,7 +31,7 @@ import (
 // channels are the NOTIFY channels a stream carries. In the stream, the
 // event name is the channel and the data is its payload, a JSON object.
 // agent_state has no sender yet; the agents will send it.
-var channels = []string{"check_result", "monitor_state", "agent_state"}
+var channels = []string{"check_result", "monitor_state", "notification_result", "agent_state"}
 
 const (
 	// keepAlive is how often a stream gets a comment line, so Caddy, a

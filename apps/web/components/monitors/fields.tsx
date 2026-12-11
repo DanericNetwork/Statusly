@@ -10,10 +10,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
-// The fields of the monitor editor. They read the form from context, so a
-// monitor type's fields component needs no props to place them. `name` is a
-// dotted path such as "config.url": the same path the backend uses for its
-// field errors, so those land on the matching field.
+// The fields of the monitor editor and the notification channel dialog.
+// They read the form from context, so a type's fields component needs no
+// props to place them. `name` is a dotted path such as "config.url": the
+// same path the backend uses for its field errors, so those land on the
+// matching field.
 
 type Common = { name: string; label: string; description?: string };
 

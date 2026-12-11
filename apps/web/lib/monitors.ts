@@ -57,7 +57,8 @@ export type MonitorSummary = {
   uptime_bar: UptimeHour[];
 };
 
-// A POST body, and a PATCH body with every field set.
+// A POST body, and a PATCH body with every field set. Without channel_ids,
+// a new monitor gets the default channels and an edit keeps its channels.
 export type MonitorInput = {
   name: string;
   type: string;
@@ -66,6 +67,7 @@ export type MonitorInput = {
   timeout_seconds: number;
   retries: number;
   tags: string[];
+  channel_ids?: number[];
 };
 
 export type StatsRange = "24h" | "7d" | "30d" | "90d";
@@ -130,6 +132,7 @@ export const MAX_RETRIES = 10;
 const MAX_NAME_LENGTH = 100;
 const MAX_TAGS = 20;
 const MAX_TAG_LENGTH = 40;
+const MAX_CHANNELS = 50;
 
 const wholeNumber = () => z.number({ error: "numberRequired" }).int("wholeNumber");
 
@@ -142,6 +145,7 @@ export const monitorBaseSchema = z.object({
   timeout_seconds: wholeNumber().min(1, "timeoutTooShort"),
   retries: wholeNumber().min(0, "retriesRange").max(MAX_RETRIES, "retriesRange"),
   tags: z.array(z.string().max(MAX_TAG_LENGTH, "tagTooLong")).max(MAX_TAGS, "tooManyTags"),
+  channel_ids: z.array(z.number().int()).max(MAX_CHANNELS, "tooManyChannels"),
 });
 
 // The backend refuses a timeout that isn't shorter than the interval.

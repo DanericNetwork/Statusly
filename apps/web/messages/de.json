@@ -22,7 +22,8 @@
     "monitors": "Monitore",
     "admin": "Verwaltung",
     "settings": "Einstellungen",
-    "users": "Benutzer"
+    "users": "Benutzer",
+    "notifications": "Benachrichtigungen"
   },
   "UserMenu": {
     "label": "Dein Konto",
@@ -101,7 +102,12 @@
     "expectedIPv6": "Gib eine IPv6-Adresse ein, etwa 2001:db8::1.",
     "expectedHost": "Gib einen Hostnamen ein, etwa mail.example.com.",
     "expectedTooLong": "Verwende höchstens 1000 Zeichen.",
-    "graceRange": "Verwende 0 bis 86400 Sekunden."
+    "graceRange": "Verwende 0 bis 86400 Sekunden.",
+    "channelNameRequired": "Gib einen Namen ein.",
+    "channelNameTooLong": "Verwende höchstens 100 Zeichen.",
+    "channelTypeRequired": "Wähle eine Kanalart.",
+    "secretTooLong": "Verwende höchstens 256 Zeichen.",
+    "tooManyChannels": "Wähle höchstens 50 Kanäle."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -224,7 +230,27 @@
     "newer": "Neuer",
     "older": "Älter",
     "page": "Seite {page}",
-    "historyFailed": "Das konnte nicht geladen werden."
+    "historyFailed": "Das konnte nicht geladen werden.",
+    "notifications": "Benachrichtigungen",
+    "noNotifications": "Bisher keine Benachrichtigungen gesendet.",
+    "time": "Zeit",
+    "event": "Ereignis",
+    "channel": "Kanal",
+    "delivery": "Zustellung",
+    "lastError": "Letzter Fehler",
+    "events": {
+      "monitor_down": "Störung",
+      "monitor_up": "Läuft wieder"
+    },
+    "deliveryStatus": {
+      "pending": "In der Warteschlange",
+      "retrying": "Neuer Versuch folgt",
+      "sent": "Gesendet",
+      "failed": "Fehlgeschlagen"
+    },
+    "sentAt": "{at}, {attempts, plural, one {beim ersten Versuch} other {nach # Versuchen}}",
+    "nextTry": "{attempts, plural, one {# Versuch} other {# Versuche}}, nächster {at}",
+    "attempts": "{attempts, plural, =0 {Noch nicht versucht} one {# Versuch} other {# Versuche}}"
   },
   "MonitorTypes": {
     "http": {
@@ -276,7 +302,13 @@
     "saveFailed": "Der Monitor konnte nicht gespeichert werden. Versuch es noch einmal.",
     "createdPush": "{name} ist hinzugefügt. Rufe die Push-URL auf, um dich zu melden.",
     "pushIntervalDescription": "Wie oft der Job aufruft, 20 Sekunden bis ein Tag.",
-    "pushRetriesDescription": "Verpasste oder Down-Meldungen in Folge, bevor der Monitor eine Störung meldet."
+    "pushRetriesDescription": "Verpasste oder Down-Meldungen in Folge, bevor der Monitor eine Störung meldet.",
+    "notifications": "Benachrichtigungen",
+    "notificationsDescription": "Die Kanäle, die eine Meldung bekommen, wenn dieser Monitor gestört ist oder wieder läuft.",
+    "channelsFailed": "Die Kanäle konnten nicht geladen werden. Beim Speichern bleiben die Kanäle des Monitors, wie sie sind.",
+    "noChannels": "Noch keine Kanäle. <link>Füge einen hinzu</link>, um Meldungen zu bekommen.",
+    "channelDefault": "Standard",
+    "channelOff": "Aus"
   },
   "HttpMonitor": {
     "url": "Zu prüfende URL",
@@ -603,5 +635,72 @@
     "tests": {
       "email": "Sende dir eine Testmail"
     }
+  },
+  "ChannelTypes": {
+    "webhook": {
+      "name": "Allgemeiner Webhook",
+      "description": "Sendet jede Meldung als JSON an eine URL."
+    }
+  },
+  "WebhookChannel": {
+    "url": "URL",
+    "headers": "Header",
+    "headersDescription": "Werden mit jeder Anfrage gesendet. Einer pro Zeile, als Name: Wert. Gespeichert wie eingegeben, also nicht geheim.",
+    "secret": "Signaturgeheimnis",
+    "secretDescription": "Optional. Signiert jeden Body im Header X-Statusly-Signature.",
+    "secretKept": "Ein Geheimnis ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
+    "clearSecret": "Gespeichertes Geheimnis entfernen"
+  },
+  "ChannelDialog": {
+    "createTitle": "Kanal hinzufügen",
+    "editTitle": "{name} bearbeiten",
+    "createDescription": "Ein Ziel für Meldungen. Verknüpfe es im Editor eines Monitors.",
+    "editDescription": "Änderungen gelten ab der nächsten Meldung.",
+    "type": "Art",
+    "name": "Name",
+    "namePlaceholder": "Ops-Webhook",
+    "unknownType": "Kanäle vom Typ {type} kannst du hier noch nicht bearbeiten.",
+    "enabled": "An",
+    "enabledDescription": "Ein ausgeschalteter Kanal bekommt keine Meldungen.",
+    "isDefault": "Standard",
+    "isDefaultDescription": "Neue Monitore bekommen diesen Kanal.",
+    "test": "Test senden",
+    "testSent": "Die Testnachricht ist gesendet.",
+    "testError": "Die Testnachricht wurde nicht zugestellt.",
+    "testFailed": "Der Test konnte nicht gesendet werden. Versuch es noch einmal.",
+    "cancel": "Abbrechen",
+    "create": "Kanal hinzufügen",
+    "save": "Speichern",
+    "created": "{name} ist hinzugefügt.",
+    "saved": "{name} ist gespeichert.",
+    "saveFailed": "Der Kanal konnte nicht gespeichert werden. Versuch es noch einmal."
+  },
+  "Channels": {
+    "title": "Benachrichtigungen",
+    "description": "Die Kanäle, an die Meldungen gehen, wenn ein Monitor gestört ist oder wieder läuft.",
+    "add": "Kanal hinzufügen",
+    "empty": "Noch keine Kanäle.",
+    "emptyDescription": "Füge einen Kanal hinzu und wähle ihn im Editor eines Monitors, um seine Meldungen zu bekommen.",
+    "loadFailed": "Die Kanäle konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "name": "Name",
+    "type": "Art",
+    "enabled": "An",
+    "actions": "Aktionen",
+    "default": "Standard",
+    "enabledFor": "{name} bekommt Meldungen",
+    "actionsFor": "Aktionen für {name}",
+    "edit": "Bearbeiten",
+    "test": "Test senden",
+    "delete": "Löschen",
+    "cancel": "Abbrechen",
+    "enabledToast": "{name} bekommt wieder Meldungen.",
+    "disabledToast": "{name} ist aus und bekommt keine Meldungen.",
+    "testSent": "Eine Testnachricht ist an {name} gesendet.",
+    "testError": "Die Testnachricht an {name} wurde nicht zugestellt.",
+    "deletedToast": "{name} ist gelöscht.",
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "deleteTitle": "{name} löschen?",
+    "deleteDescription": "Monitore senden keine Meldungen mehr dorthin, und der Zustellverlauf wird mitgelöscht. Das lässt sich nicht rückgängig machen."
   }
 }

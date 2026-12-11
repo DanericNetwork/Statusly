@@ -48,7 +48,7 @@ WHERE c.id = n.channel_id AND n.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING n.id, n.channel_id, n.event, n.payload, n.attempts, c.type, c.config, c.enabled
+RETURNING n.id, n.channel_id, n.monitor_id, n.event, n.payload, n.attempts, c.type, c.config, c.enabled
 `
 
 type ClaimNotificationParams struct {
@@ -59,6 +59,7 @@ type ClaimNotificationParams struct {
 type ClaimNotificationRow struct {
 	ID        int64
 	ChannelID int64
+	MonitorID *int64
 	Event     string
 	Payload   []byte
 	Attempts  int32
@@ -76,6 +77,7 @@ func (q *Queries) ClaimNotification(ctx context.Context, arg ClaimNotificationPa
 	err := row.Scan(
 		&i.ID,
 		&i.ChannelID,
+		&i.MonitorID,
 		&i.Event,
 		&i.Payload,
 		&i.Attempts,
@@ -239,6 +241,76 @@ func (q *Queries) ListMonitorChannelLinks(ctx context.Context) ([]MonitorChannel
 	return items, nil
 }
 
+const listMonitorNotificationsPage = `-- name: ListMonitorNotificationsPage :many
+SELECT n.id, n.event, n.attempts, n.next_attempt_at, n.sent_at, n.last_error, n.created_at,
+       c.id AS channel_id, c.name AS channel_name, c.type AS channel_type
+FROM notifications n
+JOIN notification_channels c ON c.id = n.channel_id
+WHERE n.monitor_id = $1::bigint
+  AND ($2::timestamptz IS NULL
+       OR (n.created_at, n.id) < ($2::timestamptz, $3::bigint))
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT $4
+`
+
+type ListMonitorNotificationsPageParams struct {
+	MonitorID int64
+	BeforeAt  *time.Time
+	BeforeID  *int64
+	MaxRows   int32
+}
+
+type ListMonitorNotificationsPageRow struct {
+	ID            int64
+	Event         string
+	Attempts      int32
+	NextAttemptAt *time.Time
+	SentAt        *time.Time
+	LastError     *string
+	CreatedAt     time.Time
+	ChannelID     int64
+	ChannelName   string
+	ChannelType   string
+}
+
+// One monitor's notifications with their channel, newest first, paged like
+// ListCheckResultsPage. The (monitor_id, created_at) index covers it.
+func (q *Queries) ListMonitorNotificationsPage(ctx context.Context, arg ListMonitorNotificationsPageParams) ([]ListMonitorNotificationsPageRow, error) {
+	rows, err := q.db.Query(ctx, listMonitorNotificationsPage,
+		arg.MonitorID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMonitorNotificationsPageRow
+	for rows.Next() {
+		var i ListMonitorNotificationsPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Event,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.SentAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.ChannelID,
+			&i.ChannelName,
+			&i.ChannelType,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotificationChannels = `-- name: ListNotificationChannels :many
 SELECT id, name, type, config, is_default, enabled, created_at, updated_at FROM notification_channels ORDER BY lower(name), id
 `
@@ -333,6 +405,17 @@ func (q *Queries) NextNotificationAttempt(ctx context.Context) (*time.Time, erro
 	return next_attempt_at, err
 }
 
+const notifyNotificationResult = `-- name: NotifyNotificationResult :exec
+SELECT pg_notify('notification_result', $1::text)
+`
+
+// Tells the browsers (GET /api/events) that a notification was sent, will
+// be retried or was given up on. payload is a JSON object.
+func (q *Queries) NotifyNotificationResult(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, notifyNotificationResult, payload)
+	return err
+}
+
 const notifyNotifications = `-- name: NotifyNotifications :exec
 SELECT pg_notify('notifications', '')
 `
@@ -358,8 +441,8 @@ func (q *Queries) PruneNotifications(ctx context.Context, before time.Time) (int
 }
 
 const queueMonitorNotifications = `-- name: QueueMonitorNotifications :execrows
-INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
-SELECT mc.channel_id, $1, $2::jsonb, $3::timestamptz, $3::timestamptz
+INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, created_at)
+SELECT mc.channel_id, mc.monitor_id, $1, $2::jsonb, $3::timestamptz, $3::timestamptz
 FROM monitor_channels mc
 JOIN notification_channels c ON c.id = mc.channel_id
 WHERE mc.monitor_id = $4 AND c.enabled

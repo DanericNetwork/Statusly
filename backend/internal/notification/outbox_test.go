@@ -1,6 +1,8 @@
 package notification
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"testing"
@@ -224,6 +226,56 @@ func TestOutboxChannelTurnedOff(t *testing.T) {
 	r := e.only(c.ID)
 	if r.attempts != 1 || r.nextAttemptAt != nil || r.sentAt != nil || r.lastError == nil {
 		t.Errorf("after the try %+v, want it given up on", r)
+	}
+}
+
+// Each send ends with a notification_result for the browsers: retrying
+// after a failure, then sent.
+func TestOutboxPublishesResults(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	h := newHook(t, func(n int) int {
+		if n == 1 {
+			return http.StatusServiceUnavailable
+		}
+		return http.StatusOK
+	})
+	c := e.create(webhookChannel("Ops", h.srv.URL))
+	m := e.addMonitor("API", c.ID)
+
+	conn, err := e.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(t.Context(), "LISTEN notification_result"); err != nil {
+		t.Fatal(err)
+	}
+	next := func() ResultEvent {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		n, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ev ResultEvent
+		if err := json.Unmarshal([]byte(n.Payload), &ev); err != nil {
+			t.Fatalf("payload %s: %v", n.Payload, err)
+		}
+		return ev
+	}
+
+	e.queue(m, notify.Event{Kind: notify.MonitorDown, At: e.now, Monitor: &notify.Monitor{ID: m, Name: "API"}})
+	w := e.worker()
+	drain(t, w)
+	if ev := next(); ev.Status != StatusRetrying || ev.MonitorID == nil || *ev.MonitorID != m || ev.ChannelID != c.ID {
+		t.Errorf("after the failed try %+v, want retrying for monitor %d", ev, m)
+	}
+	e.now = e.now.Add(time.Hour)
+	drain(t, w)
+	if ev := next(); ev.Status != StatusSent || ev.MonitorID == nil || *ev.MonitorID != m {
+		t.Errorf("after the second try %+v, want sent", ev)
 	}
 }
 

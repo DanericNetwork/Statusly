@@ -420,6 +420,20 @@ func TestChannelSecret(t *testing.T) {
 	if n := len(h.requests()); n != 1 {
 		t.Errorf("%d requests, want no more after the refusals", n)
 	}
+
+	// Testing an edit: with channel_id, a secret left out is the stored one.
+	other := newHook(t, nil)
+	got = e.do(http.MethodPost, "/api/notifications/test",
+		map[string]any{"type": "webhook", "config": map[string]any{"url": other.srv.URL}, "channel_id": c.ID})
+	want(t, got, http.StatusOK)
+	if got.body["ok"] != true {
+		t.Fatalf("test of an edit %v", got.body)
+	}
+	if reqs := other.requests(); len(reqs) != 1 || reqs[0].signature != sign(secret, reqs[0].body) {
+		t.Errorf("test of an edit sent %+v, want one request signed with the stored secret", reqs)
+	}
+	want(t, e.do(http.MethodPost, "/api/notifications/test",
+		map[string]any{"type": "webhook", "config": map[string]any{"url": other.srv.URL}, "channel_id": c.ID + 100}), http.StatusNotFound)
 }
 
 func TestTestUnsaved(t *testing.T) {

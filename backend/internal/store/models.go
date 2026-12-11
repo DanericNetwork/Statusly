@@ -105,6 +105,7 @@ type Notification struct {
 	SentBy        *string
 	LastError     *string
 	CreatedAt     time.Time
+	MonitorID     *int64
 }
 
 type NotificationChannel struct {

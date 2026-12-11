@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CheckResult, Monitor, Outage, Stats, StatsRange } from "@/lib/monitors";
+import type { Delivery } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { renderWithProviders } from "@/test/render";
@@ -64,16 +65,32 @@ function result(id: number, extra: Partial<CheckResult> = {}): CheckResult {
   return { id, checked_at: "2026-12-01T10:00:00Z", status: "up", latency_ms: 100 + id, message: "status 200", source: "master", ...extra };
 }
 
+function delivery(id: number, extra: Partial<Delivery> = {}): Delivery {
+  return {
+    id,
+    event: "monitor_down",
+    channel: { id: 3, name: "Ops hook", type: "webhook" },
+    status: "sent",
+    attempts: 1,
+    created_at: "2026-12-01T08:00:00Z",
+    sent_at: "2026-12-01T08:00:01Z",
+    next_attempt_at: null,
+    last_error: null,
+    ...extra,
+  };
+}
+
 type Call = { method: string; url: string };
 
-// The backend for one monitor. `outages` and `results` are what the next
-// request reads, so a test can change them between requests; results are
-// served two to a page.
+// The backend for one monitor. `outages`, `notifications` and `results` are
+// what the next request reads, so a test can change them between requests;
+// results are served two to a page.
 function mockBackend(monitor: Monitor | null = WEBSITE) {
   const calls: Call[] = [];
   const data = {
     outages: [{ id: 5, started_at: "2026-12-01T08:00:00Z", ended_at: "2026-12-01T08:05:30Z", message: "status 503" }] as Outage[],
     results: [result(3), result(2, { status: "down", latency_ms: null, message: "connection refused" }), result(1)],
+    notifications: [delivery(1)],
   };
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
@@ -85,6 +102,7 @@ function mockBackend(monitor: Monitor | null = WEBSITE) {
     const range = /^\/api\/monitors\/1\/stats\?range=(\w+)$/.exec(url);
     if (range) return json(200, stats(range[1] as StatsRange));
     if (url === "/api/monitors/1/outages") return json(200, { outages: data.outages, next: null });
+    if (url === "/api/monitors/1/notifications") return json(200, { notifications: data.notifications, next: null });
     if (url.startsWith("/api/monitors/1/results")) {
       const start = url.endsWith("before=c2") ? 2 : 0;
       return json(200, { results: data.results.slice(start, start + 2), next: start === 0 ? "c2" : null });
@@ -183,7 +201,7 @@ describe("MonitorDetail", () => {
     await screen.findByRole("table", { name: "Outages" });
     const outages = count(calls, "/api/monitors/1/outages");
     const results = count(calls, "/api/monitors/1/results");
-
+    const notifications = count(calls, "/api/monitors/1/notifications");
     act(() => {
       const source = FakeEventSource.latest();
       source.send("monitor_state", JSON.stringify({ monitor_id: 2, from: "up", to: "down", at: new Date().toISOString(), message: "" }));
@@ -191,11 +209,50 @@ describe("MonitorDetail", () => {
         "check_result",
         JSON.stringify({ monitor_id: 2, location: "master", checked_at: new Date().toISOString(), status: "up", latency_ms: 5, message: "" }),
       );
+      source.send("notification_result", JSON.stringify({ id: 8, monitor_id: 2, channel_id: 3, status: "sent" }));
     });
 
     expect(within(header()).getByText("Up")).toBeInTheDocument();
     expect(count(calls, "/api/monitors/1/outages")).toBe(outages);
     expect(count(calls, "/api/monitors/1/results")).toBe(results);
+    expect(count(calls, "/api/monitors/1/notifications")).toBe(notifications);
+  });
+
+  it("shows how its notifications went, and a send as it ends", async () => {
+    const { data } = mockBackend();
+    const retryAt = new Date(Date.now() + 10 * 60_000).toISOString();
+    data.notifications = [
+      delivery(2, {
+        event: "monitor_up",
+        channel: { id: 4, name: "Pager", type: "webhook" },
+        status: "retrying",
+        sent_at: null,
+        next_attempt_at: retryAt,
+        last_error: "status 502: bad gateway",
+      }),
+      delivery(1),
+    ];
+    renderWithProviders(<MonitorDetail id="1" />);
+
+    const table = await screen.findByRole("table", { name: "Notifications" });
+    const [, retrying, sent] = within(table).getAllByRole("row");
+    expect(retrying).toHaveTextContent("Back up");
+    expect(retrying).toHaveTextContent("Pager");
+    expect(retrying).toHaveTextContent("Retrying");
+    expect(retrying).toHaveTextContent("1 try, next in 10 minutes");
+    expect(retrying).toHaveTextContent("status 502: bad gateway");
+    expect(sent).toHaveTextContent("Down");
+    expect(sent).toHaveTextContent("Ops hook");
+    expect(sent).toHaveTextContent("first try");
+
+    data.notifications = [
+      { ...data.notifications[0], status: "sent", attempts: 2, sent_at: new Date().toISOString(), next_attempt_at: null },
+      delivery(1),
+    ];
+    act(() => FakeEventSource.latest().send("notification_result", JSON.stringify({ id: 2, monitor_id: 1, channel_id: 4, status: "sent" })));
+    await waitFor(() => expect(within(table).getAllByRole("row")[1]).toHaveTextContent("after 2 tries"));
+    // The error of the failed try stays visible.
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("status 502: bad gateway");
   });
 
   it("pages through the checks, and shows new ones on the first page", async () => {

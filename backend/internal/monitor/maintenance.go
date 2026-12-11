@@ -64,5 +64,5 @@ func LeaveMaintenance(ctx context.Context, q *store.Queries, id int64, at time.T
 			return false, err
 		}
 	}
-	return true, settle(ctx, q, m, at, reason)
+	return true, settle(ctx, q, m, at, reason, "")
 }

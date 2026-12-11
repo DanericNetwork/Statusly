@@ -37,6 +37,10 @@ const (
 	MaintenanceStarted Kind = "maintenance_started"
 	// MaintenanceEnded: such a window ended.
 	MaintenanceEnded Kind = "maintenance_ended"
+	// AgentOffline: an agent stopped calling the master.
+	AgentOffline Kind = "agent_offline"
+	// AgentOnline: an offline agent called the master again.
+	AgentOnline Kind = "agent_online"
 )
 
 // Event is what happened. It is stored in the notifications outbox as
@@ -49,6 +53,8 @@ type Event struct {
 	Monitor *Monitor `json:"monitor,omitempty"`
 	// Maintenance is the maintenance window the event is about, if any.
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
+	// Agent is the agent the event is about, if any.
+	Agent *Agent `json:"agent,omitempty"`
 	// Reason says why a monitor went down: its last check's message.
 	Reason string `json:"reason,omitempty"`
 	// DowntimeSeconds is how long a monitor that came back up was down.
@@ -67,11 +73,18 @@ type Maintenance struct {
 	Title string `json:"title"`
 }
 
+// Agent names the agent of an event.
+type Agent struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
 // Message is an event rendered for people, ready for a channel.
 type Message struct {
 	Event       Kind
 	Monitor     *Monitor
 	Maintenance *Maintenance
+	Agent       *Agent
 	// Status is the monitor's new status ("down" or "up"), or "" for an
 	// event that isn't about a monitor.
 	Status string
@@ -109,6 +122,7 @@ func Render(ev Event, site Site) Message {
 		Event:       ev.Kind,
 		Monitor:     ev.Monitor,
 		Maintenance: ev.Maintenance,
+		Agent:       ev.Agent,
 		Reason:      ev.Reason,
 		Downtime:    time.Duration(ev.DowntimeSeconds) * time.Second,
 		Time:        ev.At,
@@ -141,6 +155,15 @@ func Render(ev Event, site Site) Message {
 			text = t.maintenanceEnded
 		}
 		msg.Text = fmt.Sprintf(text, title)
+	case AgentOffline, AgentOnline:
+		name, text := "", t.agentOffline
+		if ev.Agent != nil {
+			name = ev.Agent.Name
+		}
+		if ev.Kind == AgentOnline {
+			text = t.agentOnline
+		}
+		msg.Text = fmt.Sprintf(text, name)
 	default:
 		msg.Text = string(ev.Kind)
 	}
@@ -151,7 +174,7 @@ func Render(ev Event, site Site) Message {
 }
 
 // link is the page of the event's monitor, the maintenance page for a
-// maintenance window, or the site.
+// maintenance window, the agents page for an agent, or the site.
 func link(publicURL string, ev Event) string {
 	if publicURL == "" {
 		return ""
@@ -163,6 +186,8 @@ func link(publicURL string, ev Event) string {
 		u, err = url.JoinPath(publicURL, "monitors", strconv.FormatInt(ev.Monitor.ID, 10))
 	case ev.Maintenance != nil:
 		u, err = url.JoinPath(publicURL, "maintenance")
+	case ev.Agent != nil:
+		u, err = url.JoinPath(publicURL, "admin", "agents")
 	default:
 		return publicURL
 	}

@@ -16,9 +16,8 @@ export type WindowState = "active" | "upcoming" | "past" | "disabled";
 // One stretch of maintenance, as instants (RFC 3339).
 export type Occurrence = { starts_at: string; ends_at: string };
 
-// The place monitors run from: "master" is this server, anything else an
-// agent's id.
-export const MASTER = "master";
+// A place monitors run from (MASTER in lib/agents, or an agent's id) and
+// how many monitors run there.
 export type MaintenanceLocation = { location: string; monitors: number };
 
 // A window as the API returns it. starts_at and ends_at are wall times in

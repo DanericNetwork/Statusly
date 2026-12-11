@@ -1,0 +1,206 @@
+package monitor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/state"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+)
+
+// Monitors that run from an agent: the agent fetches them with their
+// config (internal/agents serves GET /api/agent/v1/config), checks them
+// itself and sends the results back in batches, which go through the same
+// state machine as the master's own checks. The master never checks an
+// agent's monitors: its check engine claims only the master location.
+
+// lateResult is how old a result may be when it is recorded and still be
+// rolled up by the regular builds: those rebuild from the longest timeout
+// plus rollupSlack before they run, and the next one runs within
+// RollupEvery and a tick. An older result asks for a backfill.
+const lateResult = recordTimeout + time.Minute
+
+// AgentMonitor is a monitor as an agent gets it: what to check and how,
+// with its secrets in the clear, since the agent checks with them.
+type AgentMonitor struct {
+	ID              int64           `json:"id"`
+	Name            string          `json:"name"`
+	Type            string          `json:"type"`
+	Config          json.RawMessage `json:"config"`
+	IntervalSeconds int32           `json:"interval_seconds"`
+	TimeoutSeconds  int32           `json:"timeout_seconds"`
+	Retries         int32           `json:"retries"`
+}
+
+// AgentMonitors returns the monitors an agent runs, by id. Paused monitors
+// are left out, since nobody checks them. A monitor whose stored secret
+// doesn't decrypt (another APP_SECRET_KEY) is left out with a warning,
+// rather than sent without its secret.
+func (s *Service) AgentMonitors(ctx context.Context, agentID int64) ([]AgentMonitor, error) {
+	rows, err := s.q.ListAgentMonitors(ctx, AgentLocation(agentID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AgentMonitor, 0, len(rows))
+	for _, row := range rows {
+		config, err := s.open(row.Type, row.Config)
+		if err != nil {
+			s.log.WarnContext(ctx, "left a monitor out of an agent's config", "monitor_id", row.ID, "agent_id", agentID, "error", err)
+			continue
+		}
+		out = append(out, AgentMonitor{
+			ID: row.ID, Name: row.Name, Type: row.Type, Config: config,
+			IntervalSeconds: row.IntervalSeconds, TimeoutSeconds: row.TimeoutSeconds, Retries: row.Retries,
+		})
+	}
+	return out, nil
+}
+
+// AgentResult is one check an agent ran. NotifiedLocally says that the
+// agent already sent the alerts of the change this result makes, because
+// it couldn't reach the master at the time.
+type AgentResult struct {
+	MonitorID       int64
+	CheckedAt       time.Time
+	Status          check.Status
+	LatencyMs       *int32
+	Message         string
+	NotifiedLocally bool
+}
+
+// RecordAgentResults records an agent's results, in q's transaction, in
+// checked_at order, so results the agent held back while it couldn't reach
+// the master replay as they happened. A result counts only for a monitor
+// that runs on this agent and isn't paused; the others are skipped, so an
+// agent can't write to monitors that aren't its own. It returns how many
+// it recorded.
+func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agentID int64, results []AgentResult, now time.Time) (int, error) {
+	if len(results) == 0 {
+		return 0, nil
+	}
+	location := AgentLocation(agentID)
+	sorted := slices.Clone(results)
+	slices.SortStableFunc(sorted, func(a, b AgentResult) int { return a.CheckedAt.Compare(b.CheckedAt) })
+
+	// Every monitor first, in id order, then their locations as the results
+	// come: the order the other writes lock them in.
+	ids := make([]int64, len(sorted))
+	for i, r := range sorted {
+		ids[i] = r.MonitorID
+	}
+	slices.Sort(ids)
+	if _, err := q.LockMonitorsForUpdate(ctx, slices.Compact(ids)); err != nil {
+		return 0, err
+	}
+
+	recorded := 0
+	oldest := sorted[0].CheckedAt
+	for _, r := range sorted {
+		// Read again for every result: the one before may have changed
+		// the status.
+		m, err := q.GetMonitor(ctx, r.MonitorID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && m.Paused) {
+			continue
+		}
+		if err != nil {
+			return recorded, err
+		}
+		loc, err := q.GetMonitorLocationForUpdate(ctx, store.GetMonitorLocationForUpdateParams{MonitorID: m.ID, Location: location})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return recorded, err
+		}
+		res := outcome{at: r.CheckedAt, status: r.Status, message: r.Message, latency: r.LatencyMs}
+		if r.NotifiedLocally {
+			res.sentBy = location
+		}
+		if err := s.apply(ctx, q, m, loc, res); err != nil {
+			return recorded, err
+		}
+		recorded++
+	}
+	if recorded > 0 && oldest.Before(now.Add(-lateResult)) {
+		if err := q.AddRollupBackfill(ctx, oldest); err != nil {
+			return recorded, err
+		}
+	}
+	return recorded, nil
+}
+
+// AgentOffline starts every monitor that runs on an agent over, in q's
+// transaction, because nothing checks it any more: its location is pending
+// with no failed checks counted, and the monitor's status follows with
+// message as the reason. That makes a monitor pending rather than down, so
+// an agent that stops calling sends no down alerts for its monitors. A
+// paused monitor, and one in maintenance, keeps its status. It returns the
+// monitors.
+func AgentOffline(ctx context.Context, q *store.Queries, agentID int64, at time.Time, message string) ([]int64, error) {
+	location := AgentLocation(agentID)
+	ids, err := q.LockLocationMonitors(ctx, location)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		m, err := q.GetMonitor(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := setLocationState(ctx, q, id, location, state.Location{State: state.Pending}); err != nil {
+			return nil, err
+		}
+		if m.Paused || m.Status == StatusMaintenance {
+			continue
+		}
+		if err := settle(ctx, q, m, at, message, ""); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
+}
+
+// AgentMonitorIDs returns the monitors that run on an agent.
+func AgentMonitorIDs(ctx context.Context, q *store.Queries, agentID int64) ([]int64, error) {
+	return q.ListLocationMonitorIDs(ctx, AgentLocation(agentID))
+}
+
+// MoveAgentMonitors moves every monitor of an agent that is being revoked
+// to the master, in q's transaction, so they go on being checked: each
+// starts over there, pending and due at once, and its status follows with
+// message as the reason. A paused monitor, and one in maintenance, keeps
+// its status.
+func MoveAgentMonitors(ctx context.Context, q *store.Queries, agentID int64, now time.Time, message string) error {
+	location := AgentLocation(agentID)
+	if _, err := q.LockLocationMonitors(ctx, location); err != nil {
+		return err
+	}
+	moved, err := q.MoveLocation(ctx, store.MoveLocationParams{ToLocation: LocationMaster, NextRunAt: now, FromLocation: location})
+	if err != nil {
+		return err
+	}
+	slices.Sort(moved)
+	for _, id := range moved {
+		m, err := q.GetMonitor(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := q.NotifyMonitorsChanged(ctx, strconv.FormatInt(id, 10)); err != nil {
+			return err
+		}
+		if m.Paused || m.Status == StatusMaintenance {
+			continue
+		}
+		if err := settle(ctx, q, m, now, message, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -122,3 +122,13 @@ SELECT monitor_id, bucket_start, checks, up
 FROM check_rollups
 WHERE period = 'hour' AND bucket_start >= sqlc.arg(since)
 ORDER BY monitor_id, bucket_start;
+
+-- name: AddRollupBackfill :exec
+-- Results checked at or after since arrived too late for the regular
+-- builds; the next build starts from there.
+INSERT INTO check_rollup_backfill (since) VALUES ($1);
+
+-- name: TakeRollupBackfill :many
+-- Hands the waiting backfills to a build. The build runs in the same
+-- transaction, so a failed build leaves them for the next one.
+DELETE FROM check_rollup_backfill RETURNING since;

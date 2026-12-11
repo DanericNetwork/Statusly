@@ -7,7 +7,7 @@ import (
 )
 
 // maxBody bounds a JSON request body. Every body these routes take is
-// small.
+// small, except a batch of results (maxBatchBody).
 const maxBody = 16 << 10
 
 // apiError is the API error format: {"error": "message"}, plus "fields" for
@@ -35,7 +35,12 @@ func (s *Service) internalError(w http.ResponseWriter, r *http.Request, err erro
 
 // readJSON decodes the body into v, or answers 400 and returns false.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	return readJSONUpTo(w, r, v, maxBody)
+}
+
+// readJSONUpTo is readJSON for a body of up to limit bytes.
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if err := dec.Decode(v); err != nil {
 		msg := "The request body is not valid JSON."
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {

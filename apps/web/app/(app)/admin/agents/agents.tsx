@@ -28,6 +28,7 @@ import {
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useLiveEvents, type AgentStateEvent } from "@/hooks/use-live-events";
 import {
   createAgent,
   deleteAgent,
@@ -55,7 +56,7 @@ const DOT: Record<AgentStatus, string> = {
 };
 
 // The agents page: every agent with its state and the machine it runs on,
-// and the actions an admin may take on it.
+// and the actions an admin may take on it. A state change shows live.
 export function Agents() {
   const t = useTranslations("Agents");
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -68,14 +69,34 @@ export function Agents() {
   const [confirming, setConfirming] = useState(false);
   const [enrollment, setEnrollment] = useState<WithEnrollment | null>(null);
 
+  // A list read again keeps the one shown when it fails.
   const load = useCallback(() => {
     listAgents().then(
       (agents) => setState({ kind: "ready", agents }),
-      () => setState({ kind: "failed" }),
+      () => setState((s) => (s.kind === "ready" ? s : { kind: "failed" })),
     );
   }, []);
 
   useEffect(load, [load]);
+
+  useLiveEvents({
+    // Changes sent while the stream was down are lost, so read the list again.
+    onOpen: load,
+    // An agent that comes back online was seen at that moment.
+    agent_state: (e: AgentStateEvent) =>
+      setState((s) =>
+        s.kind === "ready"
+          ? {
+              kind: "ready",
+              agents: s.agents.map((a) =>
+                a.id === e.agent_id
+                  ? { ...a, status: e.to, last_seen_at: e.to === "online" ? e.at : a.last_seen_at }
+                  : a,
+              ),
+            }
+          : s,
+      ),
+  });
 
   function retry() {
     setState({ kind: "loading" });

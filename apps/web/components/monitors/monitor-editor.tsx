@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle, Field, FieldContent } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
+import { agentForLocation, MASTER, type AgentSummary } from "@/lib/agents";
 import { fieldErrors } from "@/lib/api";
 import {
   createMonitor,
@@ -29,13 +31,13 @@ import {
 import { listChannels } from "@/lib/notifications";
 
 import { ChannelsField, type ChannelsState } from "./channels-field";
-import { NumberField, TextInputField } from "./fields";
+import { NumberField, SelectField, TextInputField } from "./fields";
 import { TagsField } from "./tags-field";
 import { MONITOR_TYPES, monitorType, useTypeText } from "./types";
 
 type Values = z.infer<typeof monitorBaseSchema> & { config: Record<string, unknown> };
 
-const BASE_FIELDS = ["name", "type", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids"] as const;
+const BASE_FIELDS = ["name", "type", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids", "location"] as const;
 
 function initialValues(monitor: Monitor | null): Values {
   if (monitor) {
@@ -47,6 +49,7 @@ function initialValues(monitor: Monitor | null): Values {
       retries: monitor.retries,
       tags: monitor.tags,
       channel_ids: monitor.channel_ids,
+      location: monitor.location,
       config: monitorType(monitor.type)?.fromConfig(monitor.config) ?? monitor.config,
     };
   }
@@ -60,6 +63,7 @@ function initialValues(monitor: Monitor | null): Values {
     tags: [],
     // The default channels, once they are loaded.
     channel_ids: [],
+    location: MASTER,
     config: def.newConfig(),
   };
 }
@@ -113,6 +117,7 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
   const def = monitorType(type);
   const [channels, setChannels] = useState<ChannelsState>({ kind: "loading" });
   const isNew = monitor === null;
+  const agents = useAgentSummaries();
 
   // A new monitor starts with the default channels picked, unless the
   // picks were changed before the list arrived.
@@ -155,6 +160,8 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
         : values.timeout_seconds,
       retries: values.retries,
       tags: values.tags,
+      // A push monitor is called, not checked, so only this server has it.
+      location: def.pushed ? MASTER : values.location,
       // A new monitor whose channel list didn't load gets the defaults from
       // the backend, as the picker would have.
       ...(monitor !== null || channels.kind === "ready" ? { channel_ids: values.channel_ids } : {}),
@@ -229,6 +236,11 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
                 max={MAX_RETRIES}
               />
             </FieldGroup>
+            {def?.pushed ? (
+              <FieldDescription>{t("pushLocation")}</FieldDescription>
+            ) : (
+              <LocationField agents={agents} stored={monitor?.location ?? null} />
+            )}
           </FieldSet>
 
           <ChannelsField state={channels} />
@@ -246,4 +258,40 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
       </form>
     </FormProvider>
   );
+}
+
+// Where the monitor runs from: this server or one agent. An agent that
+// isn't online says so. The stored place stays selectable when the list
+// doesn't have it, such as when the list didn't load.
+function LocationField({ agents, stored }: { agents: readonly AgentSummary[] | null; stored: string | null }) {
+  const t = useTranslations("MonitorEditor");
+  const locationName = useLocationName(agents);
+  const location = useWatch<Values, "location">({ name: "location" });
+  const list = agents ?? [];
+
+  const options = [
+    { value: MASTER, label: locationName(MASTER) },
+    ...list.map((a) => ({
+      value: String(a.id),
+      label:
+        a.status === "online"
+          ? a.name
+          : t(a.status === "offline" ? "locationOffline" : "locationPending", { name: a.name }),
+    })),
+  ];
+  if (stored !== null && stored !== MASTER && !agentForLocation(stored, list)) {
+    options.push({ value: stored, label: locationName(stored) });
+  }
+
+  const status = agentForLocation(location, list)?.status;
+  const description =
+    status === "offline"
+      ? t("locationOfflineHint")
+      : status === "pending"
+        ? t("locationPendingHint")
+        : stored !== null && location !== stored
+          ? t("locationChangeHint")
+          : t("locationDescription");
+
+  return <SelectField name="location" label={t("location")} description={description} options={options} />;
 }

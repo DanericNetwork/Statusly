@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+const addRollupBackfill = `-- name: AddRollupBackfill :exec
+INSERT INTO check_rollup_backfill (since) VALUES ($1)
+`
+
+// Results checked at or after since arrived too late for the regular
+// builds; the next build starts from there.
+func (q *Queries) AddRollupBackfill(ctx context.Context, since time.Time) error {
+	_, err := q.db.Exec(ctx, addRollupBackfill, since)
+	return err
+}
+
 const buildCheckRollups = `-- name: BuildCheckRollups :execrows
 INSERT INTO check_rollups (
     monitor_id, period, bucket_start, checks, up, latency_count,
@@ -360,4 +371,30 @@ func (q *Queries) PruneCheckRollups(ctx context.Context, before time.Time) (int6
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeRollupBackfill = `-- name: TakeRollupBackfill :many
+DELETE FROM check_rollup_backfill RETURNING since
+`
+
+// Hands the waiting backfills to a build. The build runs in the same
+// transaction, so a failed build leaves them for the next one.
+func (q *Queries) TakeRollupBackfill(ctx context.Context) ([]time.Time, error) {
+	rows, err := q.db.Query(ctx, takeRollupBackfill)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []time.Time
+	for rows.Next() {
+		var since time.Time
+		if err := rows.Scan(&since); err != nil {
+			return nil, err
+		}
+		items = append(items, since)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

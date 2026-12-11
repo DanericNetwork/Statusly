@@ -17,11 +17,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
+	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 )
 
-// env is the agent routes and the auth routes on a fresh database, with a
-// fixed clock that tests move.
+// env is the agent routes, the monitor routes and the auth routes on a
+// fresh database, with a fixed clock that tests move.
 type env struct {
 	t    *testing.T
 	pool *pgxpool.Pool
@@ -35,11 +40,22 @@ func newEnv(t *testing.T) *env {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	e := &env{t: t, pool: dbtest.EmptyDB(t), now: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
-	e.s = New(e.pool, Config{PublicURL: func() string { return "https://status.example.com/" }, Logger: discard})
+	checks := check.NewRegistry()
+	checks.Register(httpcheck.Type, httpcheck.New("test"))
+	checks.Register(pushcheck.Type, pushcheck.New())
+	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicURL := func() string { return "https://status.example.com/" }
+	monitors := monitor.New(e.pool, checks, box, publicURL, discard)
+	e.s = New(e.pool, Config{PublicURL: publicURL, Monitors: monitors, Logger: discard})
 	e.s.now = func() time.Time { return e.now }
 	routes := a.Routes()
 	maps.Copy(routes, e.s.AdminRoutes(a))
+	maps.Copy(routes, e.s.UserRoutes(a))
 	maps.Copy(routes, e.s.Routes())
+	maps.Copy(routes, monitors.Routes(a))
 	mux := http.NewServeMux()
 	for pattern, h := range routes {
 		mux.Handle(pattern, h)
@@ -60,6 +76,7 @@ type answer struct {
 	status int
 	raw    string
 	body   map[string]any
+	header http.Header
 }
 
 // signUp makes an account with the role given and signs it in.
@@ -115,7 +132,7 @@ func (e *env) send(client *http.Client, method, path string, body any, header ma
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
-	a := answer{status: res.StatusCode, raw: string(raw)}
+	a := answer{status: res.StatusCode, raw: string(raw), header: res.Header}
 	_ = json.Unmarshal(raw, &a.body)
 	return a
 }

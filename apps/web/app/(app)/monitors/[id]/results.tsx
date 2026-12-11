@@ -9,16 +9,28 @@ import { StatusDot } from "@/components/monitors/status-dot";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useLocationName } from "@/hooks/use-agent-summaries";
+import type { AgentSummary } from "@/lib/agents";
 import { monitorResults, type ResultsPage } from "@/lib/monitors";
 
-// The monitor's latest checks, a page at a time, newest first. `cursors`
-// holds the `before` of every page up to the one shown: null for the
-// first. The first page is read again each time `reload` changes while it
-// is shown, so new checks appear at the top.
-export function Results({ monitorId, reload }: { monitorId: number; reload: number }) {
+// The monitor's latest checks, a page at a time, newest first, each with
+// the place it was checked from. `cursors` holds the `before` of every page
+// up to the one shown: null for the first. The first page is read again
+// each time `reload` changes while it is shown, so new checks appear at the
+// top. `agents` names the agents; null while they aren't known.
+export function Results({
+  monitorId,
+  reload,
+  agents,
+}: {
+  monitorId: number;
+  reload: number;
+  agents: readonly AgentSummary[] | null;
+}) {
   const t = useTranslations("Monitor");
   const tm = useTranslations("Monitors");
   const format = useFormatter();
+  const locationName = useLocationName(agents);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [page, setPage] = useState<ResultsPage | null>(null);
   const [failed, setFailed] = useState(false);
@@ -62,6 +74,7 @@ export function Results({ monitorId, reload }: { monitorId: number; reload: numb
               <TableHead>{t("checkedAt")}</TableHead>
               <TableHead>{t("status")}</TableHead>
               <TableHead className="text-right">{t("responseTime")}</TableHead>
+              <TableHead>{t("source")}</TableHead>
               <TableHead>{t("message")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -85,6 +98,7 @@ export function Results({ monitorId, reload }: { monitorId: number; reload: numb
                     format.number(r.latency_ms, { style: "unit", unit: "millisecond", unitDisplay: "short" })
                   )}
                 </TableCell>
+                <TableCell className="whitespace-nowrap">{locationName(r.source)}</TableCell>
                 <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground" title={r.message}>
                   {r.message || "—"}
                 </TableCell>

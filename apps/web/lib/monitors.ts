@@ -27,6 +27,8 @@ export type Monitor = {
   tags: string[];
   /** The notification channels its alerts go to. */
   channel_ids: number[];
+  /** Where it runs from: MASTER (this server) or an agent's id. */
+  location: string;
   status: MonitorStatus;
   status_since: string;
   created_at: string;
@@ -61,6 +63,8 @@ export type MonitorSummary = {
 
 // A POST body, and a PATCH body with every field set. Without channel_ids,
 // a new monitor gets the default channels and an edit keeps its channels.
+// A new location starts the monitor over there, as pending; a push monitor
+// always runs on MASTER.
 export type MonitorInput = {
   name: string;
   type: string;
@@ -69,6 +73,7 @@ export type MonitorInput = {
   timeout_seconds: number;
   retries: number;
   tags: string[];
+  location: string;
   channel_ids?: number[];
 };
 
@@ -150,6 +155,7 @@ export const monitorBaseSchema = z.object({
   retries: wholeNumber().min(0, "retriesRange").max(MAX_RETRIES, "retriesRange"),
   tags: z.array(z.string().max(MAX_TAG_LENGTH, "tagTooLong")).max(MAX_TAGS, "tooManyTags"),
   channel_ids: z.array(z.number().int()).max(MAX_CHANNELS, "tooManyChannels"),
+  location: z.string().min(1),
 });
 
 // The backend refuses a timeout that isn't shorter than the interval.

@@ -27,6 +27,7 @@ type Agent struct {
 	LocalAlertChannelIds []int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	AckedSeq             int64
 }
 
 type AuthToken struct {
@@ -59,6 +60,10 @@ type CheckRollup struct {
 	LatencyMinMs *int32
 	LatencyMaxMs *int32
 	LatencyP95Ms *float64
+}
+
+type CheckRollupBackfill struct {
+	Since time.Time
 }
 
 type HousekeepingRun struct {

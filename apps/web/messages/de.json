@@ -314,7 +314,9 @@
     "nextTry": "{attempts, plural, one {# Versuch} other {# Versuche}}, nächster {at}",
     "attempts": "{attempts, plural, =0 {Noch nicht versucht} one {# Versuch} other {# Versuche}}",
     "actions": "Aktionen",
-    "createIncident": "Vorfall erstellen"
+    "createIncident": "Vorfall erstellen",
+    "runsFrom": "von {location}",
+    "source": "Geprüft von"
   },
   "MonitorTypes": {
     "http": {
@@ -372,7 +374,15 @@
     "channelsFailed": "Die Kanäle konnten nicht geladen werden. Beim Speichern bleiben die Kanäle des Monitors, wie sie sind.",
     "noChannels": "Noch keine Kanäle. <link>Füge einen hinzu</link>, um Meldungen zu bekommen.",
     "channelDefault": "Standard",
-    "channelOff": "Aus"
+    "channelOff": "Aus",
+    "location": "Prüfen von",
+    "locationDescription": "Dieser Server oder ein Agent, der aus seinem eigenen Netzwerk prüft.",
+    "locationOffline": "{name} (offline)",
+    "locationPending": "{name} (noch nicht registriert)",
+    "locationOfflineHint": "Dieser Agent ist offline. Der Monitor bleibt wartend, bis er zurück ist.",
+    "locationPendingHint": "Dieser Agent ist noch nicht registriert. Der Monitor bleibt wartend, bis er sich meldet.",
+    "locationChangeHint": "Der Monitor beginnt am neuen Ort von vorn und wartet zunächst auf eine Prüfung.",
+    "pushLocation": "Push-Monitore laufen auf diesem Server."
   },
   "HttpMonitor": {
     "url": "Zu prüfende URL",
@@ -557,7 +567,7 @@
     "tokenTitle": "Neues Registrierungstoken für {name}?",
     "tokenDescription": "Der Agent arbeitet weiter, bis sich jemand mit dem neuen Token registriert. Dann funktioniert die aktuelle Installation nicht mehr.",
     "revokeTitle": "{name} widerrufen?",
-    "revokeDescription": "Der Agent wird entfernt und seine nächste Anfrage abgelehnt. Um den Server wieder zu nutzen, füge ihn als neuen Agenten hinzu.",
+    "revokeDescription": "Der Agent wird entfernt und seine nächste Anfrage abgelehnt. Seine Monitore wechseln auf diesen Server und beginnen dort von vorn. Um den Server wieder zu nutzen, füge ihn als neuen Agenten hinzu.",
     "revoked": "{name} ist widerrufen.",
     "createTitle": "Agent hinzufügen",
     "createDescription": "Benenne den Agenten nach dem Server oder Ort, auf dem er läuft. Der nächste Schritt zeigt ein einmaliges Registrierungstoken.",
@@ -580,6 +590,10 @@
     "commandsCopied": "Befehle kopiert.",
     "copyFailed": "Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.",
     "done": "Fertig"
+  },
+  "Locations": {
+    "thisServer": "Dieser Server",
+    "unknownAgent": "Agent #{id}"
   },
   "Account": {
     "title": "Konto",
@@ -1308,7 +1322,6 @@
     "agents": "Agenten",
     "agentsDescription": "Umfasst jeden Monitor, der von diesen Orten aus geprüft wird.",
     "noAgents": "Noch keine Agenten.",
-    "thisServer": "Dieser Server",
     "agentMonitors": "{count, plural, one {# Monitor} other {# Monitore}}",
     "enabled": "Aktiv",
     "enabledDescription": "Ein ausgeschaltetes Fenster gilt nie.",

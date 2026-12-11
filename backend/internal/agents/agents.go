@@ -3,7 +3,9 @@
 // /api/admin/agents; an agent enrolls itself at /api/agent/v1/enroll by
 // trading a one-time enrollment token for a long-lived credential, and
 // calls the other /api/agent/v1 routes with that credential as a bearer
-// token (see RequireAgent).
+// token (see RequireAgent): it fetches the monitors it runs and sends their
+// results back (sync.go). The master never connects to an agent, so an
+// agent can sit behind NAT.
 //
 // Only the SHA-256 of a token or a credential is stored. The API shows an
 // enrollment token once, when it is made, and a credential only to the
@@ -28,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
@@ -56,7 +59,9 @@ type Config struct {
 	// PublicURL is the site's public URL, the master URL an agent
 	// enrolls with.
 	PublicURL func() string
-	Logger    *slog.Logger
+	// Monitors serves the agents' monitors and records their results.
+	Monitors *monitor.Service
+	Logger   *slog.Logger
 }
 
 // Service serves the admin and agent routes.
@@ -64,11 +69,15 @@ type Service struct {
 	pool      *pgxpool.Pool
 	q         *store.Queries
 	publicURL func() string
+	monitors  *monitor.Service
 	log       *slog.Logger
 	now       func() time.Time
 	// enrollByIP limits enrollment attempts per client IP, so enrollment
 	// tokens can't be guessed at speed.
 	enrollByIP *ratelimit.Limiter
+	// configs fires when an agent's config may have changed, to answer
+	// the long polls of GET /api/agent/v1/config.
+	configs *watch
 }
 
 // New returns a Service backed by pool.
@@ -85,9 +94,11 @@ func New(pool *pgxpool.Pool, cfg Config) *Service {
 		pool:       pool,
 		q:          store.New(pool),
 		publicURL:  publicURL,
+		monitors:   cfg.Monitors,
 		log:        logger,
 		now:        time.Now,
 		enrollByIP: ratelimit.New(6*time.Second, 10),
+		configs:    newWatch(),
 	}
 }
 
@@ -291,16 +302,21 @@ func checkChannels(ctx context.Context, q *store.Queries, ids []int64) ([]int64,
 }
 
 // remove deletes an agent, which revokes it: its credential finds no row
-// any more, so its next request gets 401.
+// any more, so its next request gets 401. Its monitors move to the master
+// in the same transaction, so they go on being checked.
 func (s *Service) remove(ctx context.Context, id int64) error {
-	n, err := s.q.DeleteAgent(ctx, id)
-	if err != nil {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		// The agent first, so no monitor can be assigned to it meanwhile.
+		if _, err := q.GetAgentForUpdate(ctx, id); err != nil {
+			return notFound(err)
+		}
+		if err := monitor.MoveAgentMonitors(ctx, q, id, s.now(), revokedMessage); err != nil {
+			return fmt.Errorf("move monitors: %w", err)
+		}
+		_, err := q.DeleteAgent(ctx, id)
 		return err
-	}
-	if n == 0 {
-		return errNotFound
-	}
-	return nil
+	})
 }
 
 // Report is what an agent says about itself when it enrolls.
@@ -323,23 +339,33 @@ type Enrolled struct {
 // enroll trades an enrollment token for a new credential.
 func (s *Service) enroll(ctx context.Context, token string, rep Report, ip *netip.Addr) (Enrolled, string, error) {
 	credential, hash := newSecret()
-	row, err := s.q.EnrollAgent(ctx, store.EnrollAgentParams{
-		CredentialHash: hash,
-		Now:            s.now(),
-		Version:        reported(rep.Version),
-		Hostname:       reported(rep.Hostname),
-		Os:             reported(rep.OS),
-		Arch:           reported(rep.Arch),
-		LastIp:         ip,
-		TokenHash:      secretHash(token),
+	var agent Enrolled
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		now := s.now()
+		row, err := q.EnrollAgent(ctx, store.EnrollAgentParams{
+			CredentialHash: hash,
+			Now:            now,
+			Version:        reported(rep.Version),
+			Hostname:       reported(rep.Hostname),
+			Os:             reported(rep.OS),
+			Arch:           reported(rep.Arch),
+			LastIp:         ip,
+			TokenHash:      secretHash(token),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errBadToken
+		}
+		if err != nil {
+			return fmt.Errorf("enroll: %w", err)
+		}
+		agent = Enrolled{ID: row.ID, Name: row.Name}
+		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now)
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Enrolled{}, "", errBadToken
-	}
 	if err != nil {
-		return Enrolled{}, "", fmt.Errorf("enroll: %w", err)
+		return Enrolled{}, "", err
 	}
-	return Enrolled(row), credential, nil
+	return agent, credential, nil
 }
 
 // reported cleans up a value an agent reports: valid UTF-8 without control

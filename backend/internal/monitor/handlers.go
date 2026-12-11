@@ -52,13 +52,24 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request, _ auth.User)
 		s.internalError(w, r, fmt.Errorf("list monitor channels: %w", err))
 		return
 	}
+	places, err := s.q.ListMonitorLocationNames(r.Context())
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list monitor locations: %w", err))
+		return
+	}
 	channels := map[int64][]int64{}
 	for _, l := range links {
 		channels[l.MonitorID] = append(channels[l.MonitorID], l.ChannelID)
 	}
+	locations := map[int64]string{}
+	for _, p := range places {
+		if _, seen := locations[p.MonitorID]; !seen {
+			locations[p.MonitorID] = p.Location
+		}
+	}
 	monitors := make([]Monitor, len(rows))
 	for i, row := range rows {
-		monitors[i] = s.monitorFrom(row, channels[row.ID])
+		monitors[i] = s.monitorFrom(row, channels[row.ID], locations[row.ID])
 	}
 	writeJSON(w, http.StatusOK, map[string][]Monitor{"monitors": monitors})
 }
@@ -147,14 +158,20 @@ func (s *Service) change(f func(context.Context, int64) (store.Monitor, error)) 
 	}
 }
 
-// writeMonitor answers with one monitor and its notification channels.
+// writeMonitor answers with one monitor, its notification channels and
+// where it runs from.
 func (s *Service) writeMonitor(w http.ResponseWriter, r *http.Request, status int, row store.Monitor) {
 	channels, err := s.q.ListMonitorChannelIDs(r.Context(), row.ID)
 	if err != nil {
 		s.internalError(w, r, fmt.Errorf("list monitor channels: %w", err))
 		return
 	}
-	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row, channels)})
+	location, err := s.q.GetMonitorLocationName(r.Context(), row.ID)
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("read monitor location: %w", err))
+		return
+	}
+	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row, channels, location)})
 }
 
 func writeInvalid(w http.ResponseWriter, fields map[string]string) {

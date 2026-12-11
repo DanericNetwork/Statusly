@@ -14,14 +14,16 @@ const listCheckResultsPage = `-- name: ListCheckResultsPage :many
 SELECT id, checked_at, status, latency_ms, message, source, maintenance
 FROM check_results
 WHERE monitor_id = $1
-  AND ($2::timestamptz IS NULL
-       OR (checked_at, id) < ($2::timestamptz, $3::bigint))
+  AND ($2::text IS NULL OR source = $2::text)
+  AND ($3::timestamptz IS NULL
+       OR (checked_at, id) < ($3::timestamptz, $4::bigint))
 ORDER BY checked_at DESC, id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListCheckResultsPageParams struct {
 	MonitorID int64
+	Source    *string
 	BeforeAt  *time.Time
 	BeforeID  *int64
 	MaxRows   int32
@@ -40,10 +42,12 @@ type ListCheckResultsPageRow struct {
 // One monitor's results, newest first, a page at a time: the page after
 // (before_at, before_id), or the newest without them. The id breaks ties
 // between results checked at the same moment. The (monitor_id, checked_at)
-// index covers it.
+// index covers it; with source, only that location's results, on the
+// (monitor_id, source, checked_at) index.
 func (q *Queries) ListCheckResultsPage(ctx context.Context, arg ListCheckResultsPageParams) ([]ListCheckResultsPageRow, error) {
 	rows, err := q.db.Query(ctx, listCheckResultsPage,
 		arg.MonitorID,
+		arg.Source,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.MaxRows,

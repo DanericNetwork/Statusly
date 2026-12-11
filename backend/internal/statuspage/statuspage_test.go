@@ -150,7 +150,7 @@ func (e *env) monitor(name string) int64 {
 	e.t.Helper()
 	row, err := store.New(e.pool).CreateMonitor(e.t.Context(), store.CreateMonitorParams{
 		Name: name, Type: "http", Config: []byte(`{}`), IntervalSeconds: 60, TimeoutSeconds: 10,
-		Tags: []string{}, Now: time.Now(),
+		Tags: []string{}, Confirmation: "quorum", Now: time.Now(),
 	})
 	if err != nil {
 		e.t.Fatal(err)

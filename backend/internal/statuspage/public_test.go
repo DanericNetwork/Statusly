@@ -39,7 +39,7 @@ func (e *env) secretMonitor(name, status string) int64 {
 	q := store.New(e.pool)
 	row, err := q.CreateMonitor(e.t.Context(), store.CreateMonitorParams{
 		Name: name, Type: "http", Config: []byte(`{"url": "https://intranet.acme.internal:8443/health"}`),
-		IntervalSeconds: 60, TimeoutSeconds: 10, Tags: []string{"secret-tag"}, Now: time.Now(),
+		IntervalSeconds: 60, TimeoutSeconds: 10, Tags: []string{"secret-tag"}, Confirmation: "quorum", Now: time.Now(),
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -60,7 +60,7 @@ func (e *env) result(id int64, at time.Time, status string, latencyMs int32) {
 	e.t.Helper()
 	err := store.New(e.pool).InsertCheckResult(e.t.Context(), store.InsertCheckResultParams{
 		MonitorID: id, CheckedAt: at, Status: status, LatencyMs: &latencyMs,
-		Message: "dial tcp 10.1.2.3:8443: connection refused", Source: "master",
+		Message: "dial tcp 10.1.2.3:8443: connection refused", Source: "master", MonitorDown: status == "down",
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -301,6 +301,9 @@ func TestOverall(t *testing.T) {
 		{[]string{"up", "paused", "pending", "maintenance"}, OverallOperational},
 		{[]string{"up", "down"}, OverallPartialOutage},
 		{[]string{"down", "down", "paused"}, OverallMajorOutage},
+		{[]string{"up", "degraded", "pending"}, OverallDegraded},
+		{[]string{"degraded"}, OverallDegraded},
+		{[]string{"degraded", "down"}, OverallPartialOutage},
 	} {
 		if got := overall(tc.statuses); got != tc.want {
 			t.Errorf("overall(%v) = %q, want %q", tc.statuses, got, tc.want)

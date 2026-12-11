@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -64,6 +65,20 @@ type Event struct {
 	Reason string `json:"reason,omitempty"`
 	// DowntimeSeconds is how long a monitor that came back up was down.
 	DowntimeSeconds int64 `json:"downtime_seconds,omitempty"`
+	// Locations says from where a monitor that runs from several
+	// locations is down; nil for a monitor with one.
+	Locations *Locations `json:"locations,omitempty"`
+	// SeenFrom names the agent that sent a monitor's alert itself, while
+	// it couldn't reach the master, of a monitor that runs from more
+	// locations than that agent: the alert is that agent's view only.
+	SeenFrom string `json:"seen_from,omitempty"`
+}
+
+// Locations are the locations a monitor is down from: the names of those
+// that are down, out of Total that count.
+type Locations struct {
+	Down  []string `json:"down"`
+	Total int      `json:"total"`
 }
 
 // Monitor names the monitor of an event.
@@ -140,14 +155,27 @@ func Render(ev Event, site Site) Message {
 	switch ev.Kind {
 	case MonitorDown:
 		msg.Status = "down"
-		if ev.Reason == "" {
+		switch l := ev.Locations; {
+		case ev.SeenFrom != "" && ev.Reason == "":
+			msg.Text = fmt.Sprintf(t.downSeenFrom, name, ev.SeenFrom)
+		case ev.SeenFrom != "":
+			msg.Text = fmt.Sprintf(t.downSeenFromReason, name, ev.SeenFrom, ev.Reason)
+		case l != nil && ev.Reason == "":
+			msg.Text = fmt.Sprintf(t.downFrom, name, len(l.Down), l.Total, strings.Join(l.Down, ", "))
+		case l != nil:
+			msg.Text = fmt.Sprintf(t.downFromReason, name, len(l.Down), l.Total, strings.Join(l.Down, ", "), ev.Reason)
+		case ev.Reason == "":
 			msg.Text = fmt.Sprintf(t.down, name)
-		} else {
+		default:
 			msg.Text = fmt.Sprintf(t.downReason, name, ev.Reason)
 		}
 	case MonitorUp:
 		msg.Status = "up"
-		msg.Text = fmt.Sprintf(t.up, name, t.duration(msg.Downtime))
+		if ev.SeenFrom != "" {
+			msg.Text = fmt.Sprintf(t.upSeenFrom, name, ev.SeenFrom, t.duration(msg.Downtime))
+		} else {
+			msg.Text = fmt.Sprintf(t.up, name, t.duration(msg.Downtime))
+		}
 		msg.DowntimeText = fmt.Sprintf(t.downtime, t.duration(msg.Downtime))
 	case Test:
 		msg.Text = fmt.Sprintf(t.test, site.Name)

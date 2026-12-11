@@ -56,23 +56,86 @@ func TestNextRunOfFailures(t *testing.T) {
 	}
 }
 
-func TestOverall(t *testing.T) {
+func TestNeeded(t *testing.T) {
+	tests := []struct {
+		rule Rule
+		n    int
+		want int
+	}{
+		{Any, 1, 1}, {Any, 2, 1}, {Any, 5, 1},
+		{Quorum, 1, 1}, {Quorum, 2, 2}, {Quorum, 3, 2}, {Quorum, 4, 3}, {Quorum, 5, 3},
+		{All, 1, 1}, {All, 2, 2}, {All, 5, 5},
+		{"", 3, 2}, // an unknown rule counts as quorum
+	}
+	for _, tt := range tests {
+		if got := tt.rule.Needed(tt.n); got != tt.want {
+			t.Errorf("%q.Needed(%d) = %d, want %d", tt.rule, tt.n, got, tt.want)
+		}
+	}
+}
+
+func TestDerive(t *testing.T) {
+	up, down, pending := View{State: Up}, View{State: Down}, View{State: Pending}
+	offUp, offDown := View{State: Up, Offline: true}, View{State: Down, Offline: true}
+	offPending := View{State: Pending, Offline: true}
 	tests := []struct {
 		name      string
-		locations []State
+		rule      Rule
+		locations []View
 		want      State
 	}{
-		{"no locations", nil, Pending},
-		{"one pending", []State{Pending}, Pending},
-		{"one up", []State{Up}, Up},
-		{"one down", []State{Down}, Down},
-		{"up and pending", []State{Pending, Up}, Up},
-		{"down wins", []State{Up, Down, Pending}, Down},
+		// One location: every rule follows it.
+		{"any: no locations", Any, nil, Pending},
+		{"any: one pending", Any, []View{pending}, Pending},
+		{"any: one up", Any, []View{up}, Up},
+		{"any: one down", Any, []View{down}, Down},
+		{"quorum: one down", Quorum, []View{down}, Down},
+		{"all: one down", All, []View{down}, Down},
+		{"all: one up", All, []View{up}, Up},
+
+		// any: one location down is enough.
+		{"any: all up", Any, []View{up, up, up}, Up},
+		{"any: 1 of 3 down", Any, []View{up, down, up}, Down},
+		{"any: down and pending", Any, []View{down, pending}, Down},
+		{"any: up and pending", Any, []View{pending, up}, Up},
+		{"any: all pending", Any, []View{pending, pending}, Pending},
+
+		// quorum: more than half.
+		{"quorum: 3 up", Quorum, []View{up, up, up}, Up},
+		{"quorum: 1 of 3 down", Quorum, []View{up, down, up}, Degraded},
+		{"quorum: 2 of 3 down", Quorum, []View{down, up, down}, Down},
+		{"quorum: 3 of 3 down", Quorum, []View{down, down, down}, Down},
+		{"quorum: 1 of 2 down", Quorum, []View{up, down}, Degraded},
+		{"quorum: 2 of 2 down", Quorum, []View{down, down}, Down},
+		{"quorum: 2 of 4 down", Quorum, []View{down, up, down, up}, Degraded},
+		{"quorum: 3 of 4 down", Quorum, []View{down, up, down, down}, Down},
+		// A pending location counts toward the locations, not as down.
+		{"quorum: 1 down of 3, others pending", Quorum, []View{down, pending, pending}, Degraded},
+		{"quorum: 2 down of 3, one pending", Quorum, []View{down, pending, down}, Down},
+
+		// all: every location.
+		{"all: 2 of 3 down", All, []View{down, down, up}, Degraded},
+		{"all: 3 of 3 down", All, []View{down, down, down}, Down},
+		{"all: down and pending", All, []View{down, pending}, Degraded},
+
+		// An offline location doesn't count, whatever its state.
+		{"quorum: offline down doesn't count", Quorum, []View{up, up, offDown}, Up},
+		{"quorum: 1 of 2 counting down", Quorum, []View{up, down, offUp}, Degraded},
+		{"quorum: 2 of 2 counting down", Quorum, []View{down, down, offUp}, Down},
+		{"quorum: offline lowers the quorum", Quorum, []View{down, up, offPending, offPending}, Degraded},
+		{"any: only an offline one down", Any, []View{up, offDown}, Up},
+		{"any: one counting down", Any, []View{down, offUp}, Down},
+		{"all: offline up doesn't keep it up", All, []View{down, down, offUp}, Down},
+		{"all: offline down doesn't make it down", All, []View{down, up, offDown}, Degraded},
+		{"any: every location offline", Any, []View{offDown, offUp}, Pending},
+		{"quorum: every location offline", Quorum, []View{offDown}, Pending},
+		{"all: every location offline", All, []View{offDown, offDown}, Pending},
+		{"any: only the offline one is up", Any, []View{pending, offUp}, Pending},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Overall(tt.locations); got != tt.want {
-				t.Errorf("Overall(%v) = %s, want %s", tt.locations, got, tt.want)
+			if got := Derive(tt.rule, tt.locations); got != tt.want {
+				t.Errorf("Derive(%s, %v) = %s, want %s", tt.rule, tt.locations, got, tt.want)
 			}
 		})
 	}

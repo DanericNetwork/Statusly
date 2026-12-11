@@ -9,8 +9,8 @@ import type { MonitorStatus } from "./monitors";
 import type { StatusPageTheme } from "./status-pages";
 
 // The state of the page as a whole, from its monitors and its open
-// incidents: unknown while no monitor has an up or down status and no open
-// incident says more. degraded is a minor incident.
+// incidents: unknown while no monitor is up, down or degraded and no open
+// incident says more. degraded is a minor incident, or a degraded monitor.
 export type OverallStatus = "operational" | "degraded" | "partial_outage" | "major_outage" | "unknown";
 
 // An incident as a day of the history names it.
@@ -118,13 +118,15 @@ export function publicHistoryUrl(slug: string, page: number): string {
 }
 
 // The state of the page from its monitors alone (the preview has no
-// incidents): operational while every monitor that is up or down is up, a
-// major outage when all of them are down, a partial outage in between.
-// Pending, paused and maintenance monitors don't count.
+// incidents), as the backend works it out: operational while every monitor
+// that is up, down or degraded is up, degraded while some are degraded and
+// none is down, a major outage when all of them are down, a partial outage
+// otherwise. Pending, paused and maintenance monitors don't count.
 export function overallStatus(statuses: readonly MonitorStatus[]): OverallStatus {
-  const known = statuses.filter((s) => s === "up" || s === "down");
+  const known = statuses.filter((s) => s === "up" || s === "down" || s === "degraded");
   if (known.length === 0) return "unknown";
   const down = known.filter((s) => s === "down").length;
-  if (down === 0) return "operational";
+  const degraded = known.filter((s) => s === "degraded").length;
+  if (down === 0) return degraded === 0 ? "operational" : "degraded";
   return down === known.length ? "major_outage" : "partial_outage";
 }

@@ -134,14 +134,19 @@ func (s *Service) history(w http.ResponseWriter, r *http.Request) (int64, page, 
 }
 
 // serveResults answers one monitor's raw results, newest first, a page at a
-// time. It reads one row more than the page to know whether another follows.
+// time; with ?location=, only that location's. It reads one row more than
+// the page to know whether another follows.
 func (s *Service) serveResults(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	id, p, ok := s.history(w, r)
 	if !ok {
 		return
 	}
+	var source *string
+	if l := r.URL.Query().Get("location"); l != "" {
+		source = &l
+	}
 	rows, err := s.q.ListCheckResultsPage(r.Context(), store.ListCheckResultsPageParams{
-		MonitorID: id, BeforeAt: p.at, BeforeID: p.id, MaxRows: p.limit + 1,
+		MonitorID: id, Source: source, BeforeAt: p.at, BeforeID: p.id, MaxRows: p.limit + 1,
 	})
 	if err != nil {
 		s.internalError(w, r, fmt.Errorf("list results: %w", err))
@@ -162,6 +167,50 @@ func (s *Service) serveResults(w http.ResponseWriter, r *http.Request, _ auth.Us
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "next": next})
+}
+
+// LocationState is one location in GET /api/monitors/{id}/locations: its
+// state, failed checks in a row, whether it counts toward the monitor's
+// rule (an offline agent doesn't), and its newest result, null until it
+// has one.
+type LocationState struct {
+	Location  string     `json:"location"`
+	Status    string     `json:"status"`
+	Failures  int32      `json:"failures"`
+	Counts    bool       `json:"counts"`
+	LastCheck *LastCheck `json:"last_check"`
+}
+
+// serveLocations answers where one monitor runs from, each location with
+// its state: master first, then the agents by id.
+func (s *Service) serveLocations(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if _, err := s.q.GetMonitor(r.Context(), id); errors.Is(err, pgx.ErrNoRows) {
+		writeNotFound(w)
+		return
+	} else if err != nil {
+		s.internalError(w, r, fmt.Errorf("get monitor: %w", err))
+		return
+	}
+	rows, err := s.q.ListMonitorLocationStatus(r.Context(), id)
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list monitor locations: %w", err))
+		return
+	}
+	out := make([]LocationState, len(rows))
+	for i, row := range rows {
+		out[i] = LocationState{Location: row.Location, Status: row.Status, Failures: row.Failures, Counts: !row.Offline}
+		if row.LastCheckedAt != nil {
+			out[i].LastCheck = &LastCheck{
+				CheckedAt: row.LastCheckedAt.UTC(), Status: *row.LastStatus,
+				LatencyMs: row.LastLatencyMs, Message: *row.LastMessage,
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string][]LocationState{"locations": out})
 }
 
 // serveOutages answers one monitor's outages, newest first, a page at a

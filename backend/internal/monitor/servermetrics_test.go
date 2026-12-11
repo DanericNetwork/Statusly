@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func (e *env) addAgent(name string) string {
 
 func (e *env) serverMonitor(name, location string) Monitor {
 	e.t.Helper()
-	return e.create(map[string]any{"name": name, "type": servercheck.Type, "location": location})
+	return e.create(map[string]any{"name": name, "type": servercheck.Type, "locations": []string{location}})
 }
 
 // sample is a server result checked at at, with metrics m.
@@ -253,28 +254,30 @@ func TestServerMonitorLocation(t *testing.T) {
 	refused := func(got answer, msg string) {
 		t.Helper()
 		want(t, got, http.StatusUnprocessableEntity)
-		if fields, _ := got.body["fields"].(map[string]any); fields["location"] != msg {
-			t.Errorf("fields %v, want location %q", got.body["fields"], msg)
+		if fields, _ := got.body["fields"].(map[string]any); fields["locations"] != msg {
+			t.Errorf("fields %v, want locations %q", got.body["fields"], msg)
 		}
 	}
-	const onAgent, taken = "Choose an agent: this monitor type checks the server it runs on.", "This agent already has a monitor of this type."
+	const onAgent, taken = "Choose one agent: this monitor type checks the server it runs on.", "This agent already has a monitor of this type."
 
 	refused(e.do(http.MethodPost, "/api/monitors", map[string]any{"name": "Master", "type": servercheck.Type}), onAgent)
+	refused(e.do(http.MethodPost, "/api/monitors", map[string]any{"name": "Two", "type": servercheck.Type, "locations": []string{a, b}}), onAgent)
 	onA := e.serverMonitor("a", a)
-	refused(e.do(http.MethodPost, "/api/monitors", map[string]any{"name": "Again", "type": servercheck.Type, "location": a}), taken)
+	refused(e.do(http.MethodPost, "/api/monitors", map[string]any{"name": "Again", "type": servercheck.Type, "locations": []string{a}}), taken)
 	onB := e.serverMonitor("b", b)
 
-	refused(e.do(http.MethodPatch, path(onB, ""), map[string]any{"location": a}), taken)
-	refused(e.do(http.MethodPatch, path(onA, ""), map[string]any{"location": LocationMaster}), onAgent)
-	other := e.create(map[string]any{"name": "Web", "type": "test", "config": map[string]any{"target": "x"}, "location": a})
+	refused(e.do(http.MethodPatch, path(onB, ""), map[string]any{"locations": []string{a}}), taken)
+	refused(e.do(http.MethodPatch, path(onA, ""), map[string]any{"locations": []string{LocationMaster}}), onAgent)
+	refused(e.do(http.MethodPatch, path(onA, ""), map[string]any{"locations": []string{LocationMaster, a}}), onAgent)
+	other := e.create(map[string]any{"name": "Web", "type": "test", "config": map[string]any{"target": "x"}, "locations": []string{a}})
 	refused(e.do(http.MethodPatch, path(other, ""), map[string]any{"type": servercheck.Type, "config": map[string]any{}}), taken)
 
 	// A rename is no move: the monitor doesn't take its own place.
-	want(t, e.do(http.MethodPatch, path(onA, ""), map[string]any{"name": "a2", "location": a}), http.StatusOK)
+	want(t, e.do(http.MethodPatch, path(onA, ""), map[string]any{"name": "a2", "locations": []string{a}}), http.StatusOK)
 	want(t, e.do(http.MethodDelete, path(onA, ""), nil), http.StatusNoContent)
-	got := e.do(http.MethodPatch, path(onB, ""), map[string]any{"location": a})
+	got := e.do(http.MethodPatch, path(onB, ""), map[string]any{"locations": []string{a}})
 	want(t, got, http.StatusOK)
-	if moved := monitorOf(t, got); moved.Location != a {
-		t.Errorf("moved to %q, want %q", moved.Location, a)
+	if moved := monitorOf(t, got); !slices.Equal(moved.Locations, []string{a}) {
+		t.Errorf("moved to %q, want %q", moved.Locations, a)
 	}
 }

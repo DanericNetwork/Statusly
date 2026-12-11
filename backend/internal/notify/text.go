@@ -9,9 +9,14 @@ import (
 // texts are the message texts of one language. The verbs take the
 // monitor's name first; test takes the site's name; downtime takes how
 // long a monitor was down; the maintenance texts take the window's title;
-// the agent texts take the agent's name.
+// the agent texts take the agent's name. downFrom takes how many locations
+// are down, of how many, and their names; the seenFrom texts take the
+// agent's name after the monitor's.
 type texts struct {
 	down, downReason, up, test           string
+	downFrom, downFromReason             string
+	downSeenFrom, downSeenFromReason     string
+	upSeenFrom                           string
 	maintenanceStarted, maintenanceEnded string
 	agentOffline, agentOnline            string
 	masterUnreachable, masterReachable   string
@@ -28,10 +33,15 @@ var languages = map[string]texts{
 		down:               "%s is down.",
 		downReason:         "%s is down: %s",
 		up:                 "%s is up again. It was down for %s.",
+		downFrom:           "%s is down from %d of %d locations: %s.",
+		downFromReason:     "%s is down from %d of %d locations (%s): %s",
+		downSeenFrom:       "%s is down, seen from %s only.",
+		downSeenFromReason: "%s is down, seen from %s only: %s",
+		upSeenFrom:         "%s is up again, seen from %s only. It was down for %s.",
 		test:               "This is a test notification from %s. The channel works.",
 		maintenanceStarted: "Maintenance started: %s.",
 		maintenanceEnded:   "Maintenance ended: %s.",
-		agentOffline:       "Agent %s is offline. Its monitors are pending until it reports again.",
+		agentOffline:       "Agent %s is offline. Its checks don't count until it reports again.",
 		agentOnline:        "Agent %s is online again.",
 		masterUnreachable:  "Agent %s can't reach the Statusly server. It sends the alerts of its monitors itself until it can.",
 		masterReachable:    "Agent %s reaches the Statusly server again.",
@@ -43,10 +53,15 @@ var languages = map[string]texts{
 		down:               "%s heeft een storing.",
 		downReason:         "%s heeft een storing: %s",
 		up:                 "%s werkt weer. De storing duurde %s.",
+		downFrom:           "%s heeft een storing vanaf %d van %d locaties: %s.",
+		downFromReason:     "%s heeft een storing vanaf %d van %d locaties (%s): %s",
+		downSeenFrom:       "%s heeft een storing, alleen gezien vanaf %s.",
+		downSeenFromReason: "%s heeft een storing, alleen gezien vanaf %s: %s",
+		upSeenFrom:         "%s werkt weer, alleen gezien vanaf %s. De storing duurde %s.",
 		test:               "Dit is een testmelding van %s. Het kanaal werkt.",
 		maintenanceStarted: "Onderhoud begonnen: %s.",
 		maintenanceEnded:   "Onderhoud afgelopen: %s.",
-		agentOffline:       "Agent %s is offline. Zijn monitors staan in afwachting tot hij weer meldt.",
+		agentOffline:       "Agent %s is offline. Zijn checks tellen niet mee tot hij weer meldt.",
 		agentOnline:        "Agent %s is weer online.",
 		masterUnreachable:  "Agent %s kan de Statusly-server niet bereiken. Hij verstuurt de meldingen van zijn monitors zelf tot dat weer lukt.",
 		masterReachable:    "Agent %s bereikt de Statusly-server weer.",
@@ -58,10 +73,15 @@ var languages = map[string]texts{
 		down:               "%s hat eine Störung.",
 		downReason:         "%s hat eine Störung: %s",
 		up:                 "%s ist wieder erreichbar. Die Störung dauerte %s.",
+		downFrom:           "%s hat eine Störung von %d von %d Standorten aus: %s.",
+		downFromReason:     "%s hat eine Störung von %d von %d Standorten aus (%s): %s",
+		downSeenFrom:       "%s hat eine Störung, nur von %s aus gesehen.",
+		downSeenFromReason: "%s hat eine Störung, nur von %s aus gesehen: %s",
+		upSeenFrom:         "%s ist wieder erreichbar, nur von %s aus gesehen. Die Störung dauerte %s.",
 		test:               "Dies ist eine Testbenachrichtigung von %s. Der Kanal funktioniert.",
 		maintenanceStarted: "Wartung begonnen: %s.",
 		maintenanceEnded:   "Wartung beendet: %s.",
-		agentOffline:       "Agent %s ist offline. Seine Monitore sind ausstehend, bis er sich wieder meldet.",
+		agentOffline:       "Agent %s ist offline. Seine Prüfungen zählen nicht, bis er sich wieder meldet.",
 		agentOnline:        "Agent %s ist wieder online.",
 		masterUnreachable:  "Agent %s erreicht den Statusly-Server nicht. Er sendet die Benachrichtigungen seiner Monitore selbst, bis es wieder klappt.",
 		masterReachable:    "Agent %s erreicht den Statusly-Server wieder.",

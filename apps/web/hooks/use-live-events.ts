@@ -15,6 +15,9 @@ export type CheckResultEvent = {
   message: string;
   // Checked during a maintenance window: left out of uptime and rollups.
   maintenance: boolean;
+  // The monitor as a whole counted as down by its confirmation rule at this
+  // check. Uptime counts this, not the location's own status.
+  monitor_down: boolean;
 };
 
 export type MonitorStateEvent = {

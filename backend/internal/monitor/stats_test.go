@@ -19,7 +19,7 @@ func (e *env) seed(id int64, at time.Time, status string, latency int32) {
 		ms = &latency
 	}
 	err := store.New(e.pool).InsertCheckResult(e.t.Context(), store.InsertCheckResultParams{
-		MonitorID: id, CheckedAt: at, Status: status, LatencyMs: ms, Source: LocationMaster,
+		MonitorID: id, CheckedAt: at, Status: status, LatencyMs: ms, Source: LocationMaster, MonitorDown: status == StatusDown,
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -206,7 +206,7 @@ func TestSummaryLastCheckIsLive(t *testing.T) {
 
 	at := e.now.Add(-time.Minute)
 	err := store.New(e.pool).InsertCheckResult(t.Context(), store.InsertCheckResultParams{
-		MonitorID: m.ID, CheckedAt: at, Status: "down", Message: "connection refused", Source: LocationMaster,
+		MonitorID: m.ID, CheckedAt: at, Status: "down", Message: "connection refused", Source: LocationMaster, MonitorDown: true,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -40,7 +40,7 @@ func TestAgentAgainstTheMaster(t *testing.T) {
 	defer target.Close()
 	got := admin.do(http.MethodPost, "/api/monitors", map[string]any{
 		"name": "Intranet", "type": "http", "config": map[string]any{"url": target.URL},
-		"location": strconv.FormatInt(a.ID, 10), "channel_ids": []int64{},
+		"locations": []string{strconv.FormatInt(a.ID, 10)}, "channel_ids": []int64{},
 	})
 	want(t, got, http.StatusCreated)
 	m := decode[monitor.Monitor](t, got.body["monitor"])
@@ -133,7 +133,7 @@ func TestLocalAlertsAgainstTheMaster(t *testing.T) {
 	ch := admin.addChannel("Ops", "webhook", map[string]any{"url": hook.URL})
 	got := admin.do(http.MethodPost, "/api/monitors", map[string]any{
 		"name": "Intranet", "type": "http", "config": map[string]any{"url": target.URL},
-		"location": loc, "channel_ids": []int64{ch}, "interval_seconds": 20, "timeout_seconds": 5,
+		"locations": []string{loc}, "channel_ids": []int64{ch}, "interval_seconds": 20, "timeout_seconds": 5,
 	})
 	want(t, got, http.StatusCreated)
 	m := decode[monitor.Monitor](t, got.body["monitor"])

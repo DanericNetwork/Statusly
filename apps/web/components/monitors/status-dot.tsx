@@ -5,6 +5,7 @@ import type { MonitorStatus } from "@/lib/monitors";
 const COLORS: Record<MonitorStatus, string> = {
   up: "bg-success",
   down: "bg-destructive",
+  degraded: "bg-warning",
   pending: "bg-warning",
   paused: "bg-muted-foreground/50",
   maintenance: "bg-maintenance",

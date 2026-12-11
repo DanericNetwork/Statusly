@@ -177,15 +177,10 @@ func describe(ctx context.Context, err error, limit time.Duration, cfg Config) s
 		// asked for, not the one it dialed.
 		server = cfg.resolver.String()
 	}
+	if reason := check.TimeoutReason(ctx, err, limit); reason != "" {
+		return reason
+	}
 	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded),
-		isDNS && dnsErr.IsTimeout:
-		if limit <= 0 {
-			return "timed out"
-		}
-		return "timed out after " + roundLimit(limit).String()
-	case errors.Is(err, context.Canceled):
-		return "canceled"
 	case isDNS && strings.HasSuffix(dnsErr.Err, "connection refused"):
 		// net.DNSError keeps only the text of a network error, so the
 		// text is all there is to go on. Over UDP this is an ICMP "port
@@ -196,13 +191,4 @@ func describe(ctx context.Context, err error, limit time.Duration, cfg Config) s
 		return "DNS: " + dnsErr.Err
 	}
 	return err.Error()
-}
-
-// roundLimit rounds a timeout measured at the start of a check back to
-// the configured value: whole seconds, or milliseconds below a second.
-func roundLimit(d time.Duration) time.Duration {
-	if d >= time.Second {
-		return d.Round(time.Second)
-	}
-	return d.Round(time.Millisecond)
 }

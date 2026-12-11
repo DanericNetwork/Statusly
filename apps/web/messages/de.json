@@ -86,6 +86,13 @@
     "headersInvalid": "Schreib jeden Header als Name: Wert, einen pro Zeile.",
     "statusesRequired": "Akzeptiere mindestens einen Statuscode.",
     "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299.",
+    "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ein.",
+    "hostInvalid": "Gib einen Hostnamen wie db.example.com oder eine IP-Adresse ein.",
+    "hostTooLong": "Verwende höchstens 253 Zeichen.",
+    "hostWithPath": "Gib nur den Host ein, ohne http:// oder Pfad.",
+    "hostWithPort": "Trag den Port im Feld Port ein, nicht beim Host.",
+    "portRange": "Gib einen Port von 1 bis 65535 ein.",
+    "pingCountRange": "Sende 1 bis 5 Pakete.",
     "hostnameRequired": "Gib einen Domainnamen ein.",
     "hostnameInvalid": "Gib einen Domainnamen ein, etwa example.com.",
     "hostnameTooLong": "Verwende höchstens 253 Zeichen.",
@@ -223,6 +230,14 @@
       "name": "HTTP(S)-Anfrage",
       "description": "Ruft eine URL ab und prüft die Antwort."
     },
+    "tcp": {
+      "name": "TCP-Port",
+      "description": "Verbindet sich mit einem Port, etwa einer Datenbank, SSH oder einem Mailserver."
+    },
+    "ping": {
+      "name": "Ping-Prüfung (ICMP)",
+      "description": "Pingt einen Host und prüft, ob er antwortet."
+    },
     "dns": {
       "name": "DNS-Eintrag",
       "description": "Schlägt eine Domain nach und prüft ihre Einträge."
@@ -287,6 +302,17 @@
       "contains": "Enthält"
     },
     "jsonValue": "Wert"
+  },
+  "TcpMonitor": {
+    "host": "Hostname oder IP-Adresse",
+    "hostDescription": "Ohne den Port: der hat ein eigenes Feld.",
+    "port": "Port"
+  },
+  "PingMonitor": {
+    "host": "Hostname oder IP-Adresse",
+    "hostDescription": "Etwa router.example.com oder 192.0.2.1.",
+    "count": "Pakete",
+    "countDescription": "1 bis 5, im Abstand von 200 ms. Erreichbar, wenn innerhalb des Zeitlimits mindestens eine Antwort zurückkommt."
   },
   "DnsMonitor": {
     "hostname": "Domainname",

@@ -86,6 +86,13 @@
     "headersInvalid": "Schrijf elke header als Naam: waarde, één per regel.",
     "statusesRequired": "Accepteer minstens één statuscode.",
     "statusesInvalid": "Gebruik codes van 100 tot 599, of reeksen zoals 200-299.",
+    "hostRequired": "Vul een hostnaam of IP-adres in.",
+    "hostInvalid": "Vul een hostnaam in, zoals db.example.com, of een IP-adres.",
+    "hostTooLong": "Gebruik hoogstens 253 tekens.",
+    "hostWithPath": "Vul alleen de host in, zonder http:// of een pad.",
+    "hostWithPort": "Zet de poort in het poortveld, niet in de host.",
+    "portRange": "Vul een poort van 1 tot 65535 in.",
+    "pingCountRange": "Verstuur 1 tot 5 pakketten.",
     "hostnameRequired": "Vul een domeinnaam in.",
     "hostnameInvalid": "Vul een domeinnaam in, zoals example.com.",
     "hostnameTooLong": "Gebruik hoogstens 253 tekens.",
@@ -223,6 +230,14 @@
       "name": "HTTP(S)-verzoek",
       "description": "Vraagt een URL op en controleert het antwoord."
     },
+    "tcp": {
+      "name": "TCP-poort",
+      "description": "Maakt verbinding met een poort, zoals van een database, SSH of mailserver."
+    },
+    "ping": {
+      "name": "Ping-controle (ICMP)",
+      "description": "Pingt een host en controleert of die antwoordt."
+    },
     "dns": {
       "name": "DNS-record",
       "description": "Zoekt een domein op en controleert de records."
@@ -287,6 +302,17 @@
       "contains": "Bevat"
     },
     "jsonValue": "Waarde"
+  },
+  "TcpMonitor": {
+    "host": "Hostnaam of IP-adres",
+    "hostDescription": "Zonder de poort: die heeft een eigen veld.",
+    "port": "Poort"
+  },
+  "PingMonitor": {
+    "host": "Hostnaam of IP-adres",
+    "hostDescription": "Zoals router.example.com of 192.0.2.1.",
+    "count": "Pakketten",
+    "countDescription": "1 tot 5, met 200 ms ertussen. Werkt als er binnen de time-out minstens één antwoord terugkomt."
   },
   "DnsMonitor": {
     "hostname": "Domeinnaam",

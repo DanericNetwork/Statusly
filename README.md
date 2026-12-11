@@ -52,6 +52,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
+  internal/check/tcpcheck/ the TCP port monitor type
+  internal/check/pingcheck/ the ping (ICMP) monitor type
   internal/check/dnscheck/ the DNS record monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
@@ -163,6 +165,7 @@ Services start in health order: `postgres`, then `backend`, then `web`, then `ca
 * **Volumes.** `node_modules`, `.next`, the pnpm store, the Go caches and the database live in Docker volumes, so they never mix with the host's. air writes the binary to `backend/tmp/` (ignored by git).
 * **Settings.** The stack sets `DATABASE_URL`, `PGPASSWORD`, a fixed dev `APP_SECRET_KEY` and `PUBLIC_URL=http://localhost` itself. When `.env` exists the backend reads it too, but these values win, so a production `.env` can't point the dev stack elsewhere.
 * **Ports.** Set `HTTP_PORT` and `POSTGRES_PORT` in `.env` or the shell when 80 or 5432 are taken, for example `HTTP_PORT=8080 make dev`. Then open http://localhost:8080.
+* **Ping.** The backend sets `net.ipv4.ping_group_range` to `0 2147483647` (`sysctls` in `compose.dev.yml`), so [ping monitors](#ping-monitors) work without root.
 * **Database tests.** With the stack running, the dev Postgres can host them: `TEST_DATABASE_URL='postgres://statusly@localhost:5432/statusly?sslmode=disable' PGPASSWORD=statusly make test`.
 
 | Task | Command |
@@ -477,7 +480,7 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 
 `statusly serve` runs the check engine (`Worker` in `backend/internal/monitor`) on every backend. It checks each monitor's `master` location.
 
-* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type").
+* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type"). Checkers share a few helpers, so every type reads its config and words its failures the same way: `check.Decode` reads a config, refuses unknown settings and turns a setting of the wrong kind into a field error; `check.TimeoutReason` and `check.NetReason` give the messages for a timeout and for DNS and connection failures.
 * **Claiming.** The engine claims due `monitor_locations` rows of location `master`, as many as it has free slots (`check_concurrency`, read before every claim, so a change applies at once). The claim takes the rows with `FOR UPDATE SKIP LOCKED` and moves each `next_run_at` to the claim time plus the interval in the same statement. Two backends therefore never check a monitor twice, and a backend that dies mid-check delays that monitor by at most one interval. Paused monitors are never claimed.
 * **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
 * **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check.
@@ -526,6 +529,44 @@ Type `http` (`backend/internal/check/httpcheck`) requests a URL and checks the a
   | JSON | `JSON path "status" is "degraded", not "ok"`, `JSON path "tags" doesn't contain "eu"`, `JSON path "data.status" not found`, `body is not JSON`, `body is over 1 MB, too large for the JSON check` |
 
   An up result says `status 200`.
+
+### TCP monitors
+
+Type `tcp` (`backend/internal/check/tcpcheck`) checks that a host accepts connections on a port: a database, SSH, a mail server, a game server. It is up when the TCP connect succeeds. Both settings are required:
+
+| Setting | What it is |
+| -- | -- |
+| `host` | A host name (`db.example.com`) or an IP address (`192.0.2.10`, `2001:db8::1`, brackets allowed), without a port |
+| `port` | 1 to 65535 |
+
+* **The timeout** is the monitor's `timeout_seconds`, and bounds the DNS lookup and the connect together.
+* **Nothing is sent.** The check connects and closes the connection at once, so it never logs in or speaks the protocol.
+* **Latency** is the connect alone, without the DNS lookup. With IPv4 and IPv6 addresses the dialer tries them the usual way (Happy Eyeballs), and the latency is that of the address that answered.
+* **One line says why.** Failures read like the HTTP check's: `timed out after 10s`, `DNS: no such host db.example.invalid`, `connection refused`, `connection reset`, `host unreachable`, `network unreachable`. An up result says which address answered: `connected to 192.0.2.10:5432`.
+
+In the editor, the TCP type has a host and a port field; the dashboard shows the target as `host:port` (`[2001:db8::1]:22` for an IPv6 address).
+
+### Ping monitors
+
+Type `ping` (`backend/internal/check/pingcheck`) checks that a host answers ICMP echo: for routers, servers and devices without an HTTP service. Only `host` is required:
+
+| Setting | Default | What it does |
+| -- | -- | -- |
+| `host` | | A host name, or an IPv4 or IPv6 address, without `http://` or a port |
+| `count` | `3` | Echo requests per check, 1 to 5, sent 200 ms apart |
+
+* **Up when at least one reply comes back.** A check waits for the replies until all are in or the monitor's `timeout_seconds` passes; that is the only timeout. A lost packet therefore makes the check take the whole timeout.
+* **Latency** is the average round trip of the replies.
+* **The message gives the packet loss**: `0% packet loss (3/3 replies)`, `33% packet loss (2/3 replies)`, `100% packet loss (0/3 replies)`. When sending fails, the reason follows: `100% packet loss (0/3 replies): network unreachable`. A host name that doesn't resolve is `DNS: no such host router.invalid`.
+* **A host name** is looked up on every check, and its first address is pinged.
+* **No root needed.** The checker uses unprivileged ICMP sockets (`udp4` and `udp6` in [`golang.org/x/net/icmp`](https://pkg.go.dev/golang.org/x/net/icmp)), so the backend runs as a normal user, without `CAP_NET_RAW`. On Linux the kernel only allows them for the groups in the `net.ipv4.ping_group_range` sysctl (it covers IPv6 too). The sysctl is per network namespace, so a compose file sets it on the backend container, for every group (`compose.dev.yml` does; the production stack needs the same):
+
+  ```yaml
+  sysctls:
+    net.ipv4.ping_group_range: "0 2147483647"
+  ```
+
+  To run `statusly` outside Docker, allow it on the host: `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"`, and to keep it after a reboot, put `net.ipv4.ping_group_range = 0 2147483647` in `/etc/sysctl.d/60-statusly-ping.conf`. Many distributions already set it this way through systemd. Without it, every ping check is down with `this process may not ping: add its group to net.ipv4.ping_group_range`. macOS allows these sockets for everyone.
 
 ### DNS monitors
 

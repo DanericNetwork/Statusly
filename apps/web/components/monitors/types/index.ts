@@ -2,13 +2,15 @@ import { useTranslations } from "next-intl";
 
 import { dns } from "./dns";
 import { http } from "./http";
+import { ping } from "./ping";
 import type { MonitorTypeDef } from "./registry";
+import { tcp } from "./tcp";
 
 export type { MonitorTypeDef } from "./registry";
 
 // Every monitor type the editor offers, in the order the type picker shows
 // them.
-export const MONITOR_TYPES: readonly MonitorTypeDef[] = [http, dns];
+export const MONITOR_TYPES: readonly MonitorTypeDef[] = [http, tcp, ping, dns];
 
 export function monitorType(type: string): MonitorTypeDef | undefined {
   return MONITOR_TYPES.find((def) => def.type === type);

@@ -1,9 +1,7 @@
 package dnscheck
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -60,10 +58,8 @@ const (
 // with one setting is a check.FieldErrors.
 func parse(raw json.RawMessage) (Config, error) {
 	var c Config
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
-		return c, decodeError(err)
+	if err := check.Decode(raw, &c); err != nil {
+		return c, err
 	}
 
 	fields := check.FieldErrors{}
@@ -99,19 +95,6 @@ func parse(raw json.RawMessage) (Config, error) {
 		return c, fields
 	}
 	return c, nil
-}
-
-// decodeError turns a JSON decoding error into a field error where it can.
-// Every setting is text, so a wrong type always needs text.
-func decodeError(err error) error {
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) && typeErr.Field != "" {
-		return check.FieldErrors{typeErr.Field: "Use text."}
-	}
-	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		return fmt.Errorf("unknown setting %s", name)
-	}
-	return fmt.Errorf("check the settings: %w", err)
 }
 
 // checkName says what is wrong with a domain name, or "". A trailing dot is

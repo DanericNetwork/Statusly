@@ -3,11 +3,9 @@ package httpcheck
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -89,10 +87,8 @@ var methods = []string{
 // with one setting is a check.FieldErrors.
 func parse(raw json.RawMessage) (Config, error) {
 	var c Config
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
-		return c, decodeError(err)
+	if err := check.Decode(raw, &c); err != nil {
+		return c, err
 	}
 
 	fields := check.FieldErrors{}
@@ -165,31 +161,6 @@ func parse(raw json.RawMessage) (Config, error) {
 		return c, fields
 	}
 	return c, nil
-}
-
-// decodeError turns a JSON decoding error into a field error where it can.
-func decodeError(err error) error {
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) && typeErr.Field != "" {
-		return check.FieldErrors{typeErr.Field: "Use " + kindName(typeErr.Type) + "."}
-	}
-	if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		return fmt.Errorf("unknown setting %s", name)
-	}
-	return fmt.Errorf("check the settings: %w", err)
-}
-
-func kindName(t reflect.Type) string {
-	switch t.Kind() {
-	case reflect.String:
-		return "text"
-	case reflect.Bool:
-		return "true or false"
-	case reflect.Slice:
-		return "a list"
-	default:
-		return "an object"
-	}
 }
 
 func checkURL(raw string) string {

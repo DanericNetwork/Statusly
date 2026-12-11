@@ -85,7 +85,10 @@
     "urlTooLong": "Gebruik hoogstens 2048 tekens.",
     "headersInvalid": "Schrijf elke header als Naam: waarde, één per regel.",
     "statusesRequired": "Accepteer minstens één statuscode.",
-    "statusesInvalid": "Gebruik codes van 100 tot 599, of reeksen zoals 200-299."
+    "statusesInvalid": "Gebruik codes van 100 tot 599, of reeksen zoals 200-299.",
+    "hostRequired": "Vul een hostnaam of IP-adres in.",
+    "hostInvalid": "Vul alleen een hostnaam of IP-adres in, zonder http:// of poort.",
+    "pingCountRange": "Verstuur 1 tot 5 pakketten."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -214,6 +217,10 @@
     "http": {
       "name": "HTTP(S)-verzoek",
       "description": "Vraagt een URL op en controleert het antwoord."
+    },
+    "ping": {
+      "name": "Ping-controle (ICMP)",
+      "description": "Pingt een host en controleert of die antwoordt."
     }
   },
   "MonitorEditor": {
@@ -275,6 +282,12 @@
       "contains": "Bevat"
     },
     "jsonValue": "Waarde"
+  },
+  "PingMonitor": {
+    "host": "Hostnaam of IP-adres",
+    "hostDescription": "Zoals router.example.com of 192.0.2.1.",
+    "count": "Pakketten",
+    "countDescription": "1 tot 5, met 200 ms ertussen. Werkt als er binnen de time-out minstens één antwoord terugkomt."
   },
   "Settings": {
     "title": "Instellingen",

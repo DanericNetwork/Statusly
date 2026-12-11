@@ -57,6 +57,10 @@ services:
     build:
       context: backend
       dockerfile: Dockerfile.dev
+    # Lets every group open unprivileged ICMP sockets, so ping monitors work
+    # without root or CAP_NET_RAW.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
     env_file:
       - path: .env
         required: false

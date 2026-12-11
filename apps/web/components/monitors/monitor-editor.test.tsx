@@ -134,6 +134,35 @@ describe("MonitorEditor", () => {
     expect(writes(calls)).toEqual([]);
   });
 
+  it("adds a ping monitor", async () => {
+    const calls = mockBackend();
+    const { user, sheet } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("radio", { name: /Ping \(ICMP\)/ }));
+    await user.type(within(sheet).getByLabelText("Name"), "Router");
+    await user.type(within(sheet).getByLabelText("Host name or IP address"), "http://192.0.2.1");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Enter only a host name or IP address, without http:// or a port.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(sheet).getByLabelText("Host name or IP address"));
+    await user.type(within(sheet).getByLabelText("Host name or IP address"), "192.0.2.1");
+    await user.clear(within(sheet).getByLabelText("Packets"));
+    await user.type(within(sheet).getByLabelText("Packets"), "5");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toEqual({
+      name: "Router",
+      type: "ping",
+      config: { host: "192.0.2.1", count: 5 },
+      interval_seconds: 60,
+      timeout_seconds: 10,
+      retries: 0,
+      tags: [],
+    });
+  });
+
   it("shows the backend's field errors on the matching fields", async () => {
     mockBackend({
       status: 422,

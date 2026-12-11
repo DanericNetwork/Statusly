@@ -85,7 +85,10 @@
     "urlTooLong": "Verwende höchstens 2048 Zeichen.",
     "headersInvalid": "Schreib jeden Header als Name: Wert, einen pro Zeile.",
     "statusesRequired": "Akzeptiere mindestens einen Statuscode.",
-    "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299."
+    "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299.",
+    "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ein.",
+    "hostInvalid": "Gib nur einen Hostnamen oder eine IP-Adresse ein, ohne http:// oder Port.",
+    "pingCountRange": "Sende 1 bis 5 Pakete."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -214,6 +217,10 @@
     "http": {
       "name": "HTTP(S)-Anfrage",
       "description": "Ruft eine URL ab und prüft die Antwort."
+    },
+    "ping": {
+      "name": "Ping-Prüfung (ICMP)",
+      "description": "Pingt einen Host und prüft, ob er antwortet."
     }
   },
   "MonitorEditor": {
@@ -275,6 +282,12 @@
       "contains": "Enthält"
     },
     "jsonValue": "Wert"
+  },
+  "PingMonitor": {
+    "host": "Hostname oder IP-Adresse",
+    "hostDescription": "Etwa router.example.com oder 192.0.2.1.",
+    "count": "Pakete",
+    "countDescription": "1 bis 5, im Abstand von 200 ms. Erreichbar, wenn innerhalb des Zeitlimits mindestens eine Antwort zurückkommt."
   },
   "Settings": {
     "title": "Einstellungen",

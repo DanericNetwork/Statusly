@@ -11,6 +11,17 @@ import (
 	"time"
 )
 
+const adminExists = `-- name: AdminExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
+`
+
+func (q *Queries) AdminExists(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, adminExists)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const createSession = `-- name: CreateSession :exec
 INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent)
 VALUES ($1, $2, $3, $4, $5)
@@ -177,6 +188,17 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const lockFirstAdmin = `-- name: LockFirstAdmin :exec
+SELECT pg_advisory_xact_lock(7106283401)
+`
+
+// Held until the transaction ends, so two first-admin requests can't both
+// find no admin and both make one.
+func (q *Queries) LockFirstAdmin(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockFirstAdmin)
+	return err
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec

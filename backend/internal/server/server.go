@@ -44,6 +44,9 @@ type Config struct {
 	Ready ReadyFunc
 	// Logger receives one line per request. Nil means slog.Default().
 	Logger *slog.Logger
+	// Gate wraps every route, the probes included, inside the request log.
+	// The setup gate goes here. Nil means no gate.
+	Gate func(http.Handler) http.Handler
 }
 
 // Server serves the API routes and the health probes.
@@ -72,10 +75,12 @@ func New(cfg Config, routes map[string]http.Handler) *Server {
 	return s
 }
 
-// wrap is the one place where middleware for every route goes. The setup gate
-// is added here once it exists, inside the request log so its answers are
-// logged too.
+// wrap is the one place where middleware for every route goes. The setup
+// gate sits inside the request log, so its answers are logged too.
 func (s *Server) wrap(h http.Handler) http.Handler {
+	if s.cfg.Gate != nil {
+		h = s.cfg.Gate(h)
+	}
 	return h
 }
 

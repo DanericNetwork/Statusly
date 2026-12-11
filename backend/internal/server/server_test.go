@@ -179,3 +179,24 @@ func TestServeStopsOnCancel(t *testing.T) {
 		t.Fatal("Serve did not stop after cancel")
 	}
 }
+
+func TestGateWrapsEveryRouteInsideTheLog(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	gate := func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			writeError(w, http.StatusServiceUnavailable, apiError{Error: "gated"})
+		})
+	}
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	s := New(Config{Version: "test", Logger: logger, Gate: gate}, map[string]http.Handler{"GET /api/a": h})
+
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/a", http.NoBody))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	if !strings.Contains(logs.String(), `"status":503`) {
+		t.Errorf("the gate's answer was not logged: %s", logs.String())
+	}
+}

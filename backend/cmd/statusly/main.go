@@ -32,6 +32,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
+	"github.com/DanericNetwork/statusly/backend/internal/setup"
 )
 
 // version is set at build time with -ldflags "-X main.version=${VERSION}".
@@ -54,6 +55,7 @@ Settings (environment):
   APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve)
   LISTEN_ADDR     address to listen on (default :8080)
   LOG_LEVEL       debug, info, warn or error (default info)
+  SETUP_TOKEN     setup wizard token instead of the generated one (serve)
 
 Every other setting is listed in .env.example.
 `
@@ -147,6 +149,17 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Secure:     func() bool { return strings.HasPrefix(settings.Get(cfg, settings.PublicURL), "https://") },
 		Logger:     logger,
 	})
+	su, err := setup.Open(ctx, pool, box, getenv, setup.Config{
+		Version:  version,
+		Settings: cfg,
+		Auth:     a,
+		Ready:    pool.Ping,
+		UpToDate: func(ctx context.Context) (bool, error) { return database.UpToDate(ctx, pool) },
+		Logger:   logger,
+	})
+	if err != nil {
+		return fmt.Errorf("setup: %w", err)
+	}
 
 	// Background work stops with ctx; serve waits for it before closing
 	// the pool.
@@ -162,7 +175,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Version: version,
 		Logger:  logger,
 		Ready:   pool.Ping,
-	}, mergeRoutes(a.Routes()))
+		Gate:    su.Gate,
+	}, mergeRoutes(a.Routes(), su.Routes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

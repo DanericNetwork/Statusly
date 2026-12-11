@@ -106,6 +106,71 @@ export type Stats = {
   series: StatsPoint[];
 };
 
+// One mount of a server, as GET /api/monitors/{id}/server-metrics returns
+// it. used_percent is df's: used of used plus available, so the space only
+// root may use doesn't count as free.
+export type ServerDisk = {
+  mount: string;
+  fs_type: string;
+  used_bytes: number;
+  available_bytes: number;
+  total_bytes: number;
+  used_percent: number;
+};
+
+// One network interface of a server, with its traffic since the check
+// before.
+export type ServerInterface = { name: string; rx_bytes_per_second: number; tx_bytes_per_second: number };
+
+// The newest metrics a server monitor's agent sent.
+export type ServerSnapshot = {
+  checked_at: string;
+  cpu_percent: number;
+  load1: number;
+  load5: number;
+  load15: number;
+  memory_used_bytes: number;
+  memory_total_bytes: number;
+  swap_used_bytes: number;
+  swap_total_bytes: number;
+  uptime_seconds: number;
+  os: string;
+  kernel: string;
+  disks: ServerDisk[];
+  interfaces: ServerInterface[];
+};
+
+// One point of a server's metrics: one sample when the resolution is "raw",
+// else the averages of a bucket. cpu_percent_max is the busiest sample's
+// and disk_used_percent the fullest disk's, null when no sample had a disk.
+// Byte values of a bucket are averages, so they may have fractions.
+export type ServerPoint = {
+  at: string;
+  samples: number;
+  cpu_percent: number;
+  cpu_percent_max: number;
+  load1: number;
+  memory_used_bytes: number;
+  memory_total_bytes: number;
+  swap_used_bytes: number;
+  swap_total_bytes: number;
+  disk_used_percent: number | null;
+  net_rx_bytes_per_second: number;
+  net_tx_bytes_per_second: number;
+};
+
+// GET /api/monitors/{id}/server-metrics. latest is the newest sample
+// whatever the range, or null before the first one. The series is oldest
+// first, at the same resolution as the stats of the range.
+export type ServerMetrics = {
+  range: StatsRange;
+  from: string;
+  to: string;
+  resolution: Stats["resolution"];
+  latest: ServerSnapshot | null;
+  series: ServerPoint[];
+};
+
 // One raw check in GET /api/monitors/{id}/results. `maintenance`: it was
 // checked during a maintenance window.
 export type CheckResult = {
@@ -179,6 +244,11 @@ export async function getMonitor(id: number): Promise<Monitor> {
 
 export async function monitorStats(id: number, range: StatsRange): Promise<Stats> {
   return request<Stats>("GET", `/api/monitors/${id}/stats?range=${range}`);
+}
+
+// Only for a monitor of type "server"; another type answers 404.
+export async function serverMetrics(id: number, range: StatsRange): Promise<ServerMetrics> {
+  return request<ServerMetrics>("GET", `/api/monitors/${id}/server-metrics?range=${range}`);
 }
 
 function pageQuery(before: string | null): string {
@@ -279,28 +349,95 @@ export function dayBar(series: StatsPoint[], now: Date = new Date()): UptimeHour
 // breaks the line.
 export type ChartPoint = { at: number; latency: number | null };
 
-// The response-time chart of a range, with null wherever no check ran, so
-// paused time shows as a gap rather than a line drawn across it. A raw
-// series breaks wherever two results are more than two intervals apart; a
-// bucketed one has every bucket from `from` to `to`, the empty ones null.
-export function chartPoints(stats: Stats, intervalSeconds: number): ChartPoint[] {
-  if (stats.resolution === "raw") {
+// A series over a range as chart points, with `empty` wherever nothing was
+// measured, so paused time shows as a gap rather than a line drawn across
+// it. A raw series breaks wherever two points are more than two intervals
+// apart; a bucketed one has every bucket from `from` to `to`.
+function timeline<P extends { at: string }, V extends object>(
+  range: { resolution: Stats["resolution"]; from: string; to: string; series: readonly P[] },
+  intervalSeconds: number,
+  value: (point: P) => V,
+  empty: V,
+): ({ at: number } & V)[] {
+  if (range.resolution === "raw") {
     const gap = 2 * intervalSeconds * 1000;
-    const points: ChartPoint[] = [];
+    const points: ({ at: number } & V)[] = [];
     let prev = Number.NaN;
-    for (const p of stats.series) {
+    for (const p of range.series) {
       const at = Date.parse(p.at);
-      if (at - prev > gap) points.push({ at: prev + (at - prev) / 2, latency: null });
-      points.push({ at, latency: p.latency_avg_ms });
+      if (at - prev > gap) points.push({ at: prev + (at - prev) / 2, ...empty });
+      points.push({ at, ...value(p) });
       prev = at;
     }
     return points;
   }
-  const step = stats.resolution === "hour" ? HOUR_MS : DAY_MS;
-  const byBucket = new Map(stats.series.map((p) => [Date.parse(p.at), p.latency_avg_ms]));
-  const points: ChartPoint[] = [];
-  for (let at = Date.parse(stats.from); at <= Date.parse(stats.to); at += step) {
-    points.push({ at, latency: byBucket.get(at) ?? null });
+  const step = range.resolution === "hour" ? HOUR_MS : DAY_MS;
+  const byBucket = new Map(range.series.map((p) => [Date.parse(p.at), p]));
+  const points: ({ at: number } & V)[] = [];
+  for (let at = Date.parse(range.from); at <= Date.parse(range.to); at += step) {
+    const p = byBucket.get(at);
+    points.push({ at, ...(p ? value(p) : empty) });
   }
   return points;
+}
+
+// The response-time chart of a range: one point per check (24h) or per
+// bucket, null where no check ran.
+export function chartPoints(stats: Stats, intervalSeconds: number): ChartPoint[] {
+  return timeline(stats, intervalSeconds, (p) => ({ latency: p.latency_avg_ms }), { latency: null });
+}
+
+// One point of the server charts, at a time in ms; percentages are 0–100.
+// Null breaks the line.
+export type ServerChartPoint = {
+  at: number;
+  cpu: number | null;
+  cpuMax: number | null;
+  memory: number | null;
+  disk: number | null;
+  rx: number | null;
+  tx: number | null;
+};
+
+const NO_SAMPLE: Omit<ServerChartPoint, "at"> = { cpu: null, cpuMax: null, memory: null, disk: null, rx: null, tx: null };
+
+// The server charts of a range, with gaps like the response-time chart.
+export function serverChartPoints(metrics: ServerMetrics, intervalSeconds: number): ServerChartPoint[] {
+  return timeline(
+    metrics,
+    intervalSeconds,
+    (p) => ({
+      cpu: p.cpu_percent,
+      cpuMax: p.cpu_percent_max,
+      memory: usedPercent(p.memory_used_bytes, p.memory_total_bytes),
+      disk: p.disk_used_percent,
+      rx: p.net_rx_bytes_per_second,
+      tx: p.net_tx_bytes_per_second,
+    }),
+    NO_SAMPLE,
+  );
+}
+
+// used as a percentage of total, or null when there is no total, such as a
+// server without swap.
+export function usedPercent(used: number, total: number): number | null {
+  return total > 0 ? Math.min(100, Math.max(0, (used / total) * 100)) : null;
+}
+
+// The Intl units for bytes, a thousand apart, as disks and networks count.
+const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"] as const;
+export type ByteUnit = (typeof BYTE_UNITS)[number];
+
+// A number of bytes in the largest unit that keeps it at 1 or more, such
+// as 1_200_000 as 1.2 megabyte, for Intl.NumberFormat's unit style with one
+// decimal. A value that would round up to 1000 moves up a unit as well, so
+// it reads "1 MB" rather than "1,000 kB".
+export function scaleBytes(bytes: number): { value: number; unit: ByteUnit } {
+  let value = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
+  let i = 0;
+  while (value >= 999.95 && i < BYTE_UNITS.length - 1) {
+    value /= 1000;
+    i++;
+  }
+  return { value, unit: BYTE_UNITS[i] };
 }

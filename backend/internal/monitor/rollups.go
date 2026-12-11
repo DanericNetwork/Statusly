@@ -12,7 +12,8 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
-// Rollup periods: the buckets of check_rollups, in UTC.
+// Rollup periods: the buckets of check_rollups and server_metric_rollups,
+// in UTC.
 const (
 	PeriodHour = "hour"
 	PeriodDay  = "day"
@@ -68,8 +69,10 @@ func rollupSince(ctx context.Context, q *store.Queries, now time.Time) (time.Tim
 
 // BuildRollups rebuilds the hourly and daily rollups that new results may
 // have changed, the current hour and day included, and those of results an
-// agent delivered late (check_rollup_backfill). The build_rollups
-// housekeeping job runs it.
+// agent delivered late (check_rollup_backfill), with the server metric
+// rollups of the same buckets. A server sample is stored in the
+// transaction of its check result, so whatever covers the results covers
+// the samples too. The build_rollups housekeeping job runs it.
 func (s *Service) BuildRollups(ctx context.Context) error {
 	now := s.now()
 	return s.inTx(ctx, func(q *store.Queries) error {
@@ -94,14 +97,24 @@ func (s *Service) BuildRollups(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("build daily rollups: %w", err)
 		}
-		s.log.DebugContext(ctx, "built rollups", "since", since, "hours", hours, "days", days)
+		serverHours, err := q.BuildServerMetricRollups(ctx, store.BuildServerMetricRollupsParams{Period: PeriodHour, Since: since.Truncate(time.Hour)})
+		if err != nil {
+			return fmt.Errorf("build hourly server metric rollups: %w", err)
+		}
+		serverDays, err := q.BuildServerMetricRollups(ctx, store.BuildServerMetricRollupsParams{Period: PeriodDay, Since: since.Truncate(day)})
+		if err != nil {
+			return fmt.Errorf("build daily server metric rollups: %w", err)
+		}
+		s.log.DebugContext(ctx, "built rollups", "since", since, "hours", hours, "days", days,
+			"server_hours", serverHours, "server_days", serverDays)
 		return nil
 	})
 }
 
-// PruneResults deletes check results older than retentionDays. It keeps
-// what the next build still reads, so a result is always rolled up before
-// it goes. The prune_check_results housekeeping job runs it.
+// PruneResults deletes check results and server samples older than
+// retentionDays. It keeps what the next build still reads, so a result or
+// sample is always rolled up before it goes. The prune_check_results
+// housekeeping job runs it.
 func (s *Service) PruneResults(ctx context.Context, retentionDays int) error {
 	now := s.now()
 	before := now.Add(-time.Duration(retentionDays) * day)
@@ -113,25 +126,43 @@ func (s *Service) PruneResults(ctx context.Context, retentionDays int) error {
 	if keep := since.Truncate(day); ok && keep.Before(before) {
 		before = keep
 	}
-	var total int64
-	for {
-		n, err := s.q.PruneCheckResults(ctx, store.PruneCheckResultsParams{Before: before, Batch: pruneBatch})
-		total += n
-		if err != nil {
-			return fmt.Errorf("prune check results: %w", err)
-		}
-		if n < pruneBatch || ctx.Err() != nil {
-			break
-		}
+	results, err := pruneInBatches(ctx, func() (int64, error) {
+		return s.q.PruneCheckResults(ctx, store.PruneCheckResultsParams{Before: before, Batch: pruneBatch})
+	})
+	if results > 0 {
+		s.log.InfoContext(ctx, "pruned check results", "rows", results, "before", before)
 	}
-	if total > 0 {
-		s.log.InfoContext(ctx, "pruned check results", "rows", total, "before", before)
+	if err != nil {
+		return fmt.Errorf("prune check results: %w", err)
+	}
+	samples, err := pruneInBatches(ctx, func() (int64, error) {
+		return s.q.PruneServerMetrics(ctx, store.PruneServerMetricsParams{Before: before, Batch: pruneBatch})
+	})
+	if samples > 0 {
+		s.log.InfoContext(ctx, "pruned server metrics", "rows", samples, "before", before)
+	}
+	if err != nil {
+		return fmt.Errorf("prune server metrics: %w", err)
 	}
 	return nil
 }
 
-// PruneRollups deletes hourly and daily rollups that start before the UTC
-// day retentionDays ago. The prune_check_rollups housekeeping job runs it.
+// pruneInBatches runs del, which deletes up to pruneBatch rows, until it
+// deletes fewer or ctx ends, and returns how many rows went.
+func pruneInBatches(ctx context.Context, del func() (int64, error)) (int64, error) {
+	var total int64
+	for {
+		n, err := del()
+		total += n
+		if err != nil || n < pruneBatch || ctx.Err() != nil {
+			return total, err
+		}
+	}
+}
+
+// PruneRollups deletes hourly and daily rollups, of checks and of server
+// metrics, that start before the UTC day retentionDays ago. The
+// prune_check_rollups housekeeping job runs it.
 func (s *Service) PruneRollups(ctx context.Context, retentionDays int) error {
 	before := s.now().Add(-time.Duration(retentionDays) * day).Truncate(day)
 	n, err := s.q.PruneCheckRollups(ctx, before)
@@ -140,6 +171,13 @@ func (s *Service) PruneRollups(ctx context.Context, retentionDays int) error {
 	}
 	if n > 0 {
 		s.log.InfoContext(ctx, "pruned check rollups", "rows", n, "before", before)
+	}
+	n, err = s.q.PruneServerMetricRollups(ctx, before)
+	if err != nil {
+		return fmt.Errorf("prune server metric rollups: %w", err)
+	}
+	if n > 0 {
+		s.log.InfoContext(ctx, "pruned server metric rollups", "rows", n, "before", before)
 	}
 	return nil
 }

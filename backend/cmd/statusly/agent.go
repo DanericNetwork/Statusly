@@ -21,6 +21,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pingcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/tcpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/discord"
@@ -52,6 +53,11 @@ Settings (environment):
   DOCKER_HOST                the Docker that docker monitors check:
                              unix:///path/to/docker.sock or tcp://host:port
                              (default unix:///var/run/docker.sock)
+  HOST_PROC, HOST_ROOT       where the host's /proc and / are, for a server
+                             monitor run in a container that has the host's
+                             / mounted, such as with -v /:/host:ro,rslave:
+                             HOST_PROC=/host/proc HOST_ROOT=/host
+                             (default /proc and /)
   LOG_LEVEL                  debug, info, warn or error (default info)
 `
 
@@ -63,14 +69,17 @@ func (e *usageError) Error() string { return e.msg }
 
 // checkTypes holds the monitor types that both the master and agents
 // check. A monitor of a type that isn't registered is refused with 422 on
-// the master, and checked as down on an agent. The agent-only docker type
-// is registered next to these, since each side builds it differently.
-func checkTypes() *check.Registry {
+// the master, and checked as down on an agent. The server type only ever
+// checks on an agent; getenv tells it where the host's /proc and / are.
+// The agent-only docker type is registered next to these, since each side
+// builds it differently.
+func checkTypes(getenv func(string) string) *check.Registry {
 	checks := check.NewRegistry()
 	checks.Register(httpcheck.Type, httpcheck.New(version))
 	checks.Register(tcpcheck.Type, tcpcheck.New())
 	checks.Register(pingcheck.Type, pingcheck.New())
 	checks.Register(dnscheck.Type, dnscheck.New())
+	checks.Register(servercheck.Type, servercheck.FromEnv(getenv))
 	return checks
 }
 
@@ -117,7 +126,7 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 		if err != nil {
 			return err
 		}
-		checks := checkTypes()
+		checks := checkTypes(getenv)
 		checks.Register(dockercheck.Type, docker)
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()

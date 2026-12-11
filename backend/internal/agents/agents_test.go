@@ -23,6 +23,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
@@ -61,6 +62,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	checks.Register(dockercheck.Type, docker)
+	checks.Register(servercheck.Type, servercheck.New("", ""))
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
 	if err != nil {
 		t.Fatal(err)

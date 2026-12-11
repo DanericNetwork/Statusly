@@ -14,6 +14,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -372,6 +373,40 @@ func isObject(raw json.RawMessage) bool {
 	return len(raw) > 0 && raw[0] == '{'
 }
 
+// onePerAgent reports whether typ checks a whole host (check.OnePerAgent),
+// so an agent runs at most one monitor of it.
+func (s *Service) onePerAgent(typ string) bool {
+	c, ok := s.checks.Lookup(typ)
+	if !ok {
+		return false
+	}
+	_, ok = c.(check.OnePerAgent)
+	return ok
+}
+
+// checkOnePerAgent checks, in q's transaction, that a monitor of type typ
+// may run at location: an agent runs at most one monitor of a
+// check.OnePerAgent type, since it describes the whole host. Monitor id,
+// if it is stored, doesn't count against itself. Every write that puts
+// such a monitor at a location takes the location's lock first, so two of
+// them can't both find it free. A taken location is an *invalidError.
+func (s *Service) checkOnePerAgent(ctx context.Context, q *store.Queries, typ, location string, id int64) error {
+	if _, isAgent := agentOf(location); !isAgent || !s.onePerAgent(typ) {
+		return nil
+	}
+	if err := q.LockOnePerAgentLocation(ctx, location); err != nil {
+		return err
+	}
+	types, err := q.ListLocationMonitorTypes(ctx, store.ListLocationMonitorTypesParams{Location: location, ExceptID: id})
+	if err != nil {
+		return err
+	}
+	if slices.Contains(types, typ) {
+		return &invalidError{fields: map[string]string{"location": "This agent already has a monitor of this type."}}
+	}
+	return nil
+}
+
 // errNotFound means the monitor in the URL doesn't exist.
 var errNotFound = errors.New("monitor: not found")
 
@@ -470,6 +505,9 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 		if err := lockLocation(ctx, q, v.location); err != nil {
 			return err
 		}
+		if err := s.checkOnePerAgent(ctx, q, v.typ, v.location, 0); err != nil {
+			return err
+		}
 		var err error
 		row, err = q.CreateMonitor(ctx, store.CreateMonitorParams{
 			Name:            v.name,
@@ -527,6 +565,11 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		v.apply(in)
 		if fields := s.validate(v); fields != nil {
 			return &invalidError{fields: fields}
+		}
+		if v.typ != old.Type || v.location != location {
+			if err := s.checkOnePerAgent(ctx, q, v.typ, v.location, id); err != nil {
+				return err
+			}
 		}
 		config, fields, err := s.seal(v.typ, v.config, old.Type, old.Config)
 		if err != nil {

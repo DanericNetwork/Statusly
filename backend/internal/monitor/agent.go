@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/state"
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
@@ -71,7 +73,8 @@ func (s *Service) AgentMonitors(ctx context.Context, agentID int64) ([]agentapi.
 
 // AgentResult is one check an agent ran. NotifiedLocally says that the
 // agent already sent the alerts of the change this result makes, because
-// it couldn't reach the master at the time.
+// it couldn't reach the master at the time. Metrics is what the check
+// measured besides its status; it is kept only for server monitors.
 type AgentResult struct {
 	MonitorID       int64
 	CheckedAt       time.Time
@@ -79,6 +82,7 @@ type AgentResult struct {
 	LatencyMs       *int32
 	Message         string
 	NotifiedLocally bool
+	Metrics         json.RawMessage
 }
 
 // RecordAgentResults records an agent's results, in q's transaction, in
@@ -87,8 +91,10 @@ type AgentResult struct {
 // that runs on this agent and isn't paused; the others are skipped, so an
 // agent can't write to monitors that aren't its own. localChannels are the
 // agent's local alert channels (nil when local alerts are off): the
-// alerts of a change it notified locally count as sent to those. It
-// returns how many it recorded.
+// alerts of a change it notified locally count as sent to those. The
+// metrics of a server monitor's result are stored with it; metrics that
+// don't pass servercheck.ParseMetrics are skipped with a warning, and the
+// result still counts. It returns how many results it recorded.
 func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agentID int64, localChannels []int64, results []AgentResult, now time.Time) (int, error) {
 	if len(results) == 0 {
 		return 0, nil
@@ -133,6 +139,11 @@ func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agen
 		}
 		if err := s.apply(ctx, q, m, loc, res); err != nil {
 			return recorded, err
+		}
+		if m.Type == servercheck.Type && present(r.Metrics) {
+			if err := s.storeServerMetrics(ctx, q, m.ID, agentID, r.CheckedAt, r.Metrics); err != nil {
+				return recorded, err
+			}
 		}
 		recorded++
 	}

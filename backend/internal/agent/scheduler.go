@@ -131,5 +131,6 @@ func (s *scheduler) check(ctx context.Context, m agentapi.Monitor, log *slog.Log
 	log.DebugContext(ctx, "checked", "status", r.Status, "latency_ms", r.Latency.Milliseconds())
 	return agentapi.Result{
 		MonitorID: m.ID, CheckedAt: at, Status: string(r.Status), LatencyMs: latency, Message: r.Message,
+		Metrics: r.Metrics,
 	}, true
 }

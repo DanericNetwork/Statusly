@@ -171,7 +171,14 @@
     "startedInFuture": "Pick a time that isn't in the future.",
     "agentNameRequired": "Enter a name.",
     "agentNameTooLong": "Use at most 100 characters.",
-    "agentNameTaken": "An agent with this name already exists."
+    "agentNameTaken": "An agent with this name already exists.",
+    "percentRange": "Use 0 to 100.",
+    "loadRange": "Use 0 to 1000.",
+    "mountRequired": "Enter a mount, such as /data.",
+    "mountInvalid": "Enter a path that starts with /, such as /data.",
+    "mountTooLong": "Use at most 256 characters.",
+    "mountTwice": "Enter each mount once.",
+    "tooManyDisks": "Use at most 32 mounts."
   },
   "LinkRequest": {
     "email": "Email",
@@ -321,6 +328,38 @@
     "runsFrom": "from {location}",
     "source": "Checked from"
   },
+  "ServerMetrics": {
+    "title": "Latest metrics",
+    "loadFailed": "The server metrics couldn't be loaded.",
+    "empty": "No metrics yet. The agent sends them with its next check.",
+    "history": "Over time",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "swap": "Swap",
+    "load": "Load",
+    "loadMinutes": "1, 5 and 15 minutes",
+    "uptime": "Up for",
+    "usedOf": "{used} of {total}",
+    "noSwap": "No swap",
+    "kernel": "Kernel {kernel}",
+    "measuredAt": "Measured {at}",
+    "disks": "Disks",
+    "mount": "Mount",
+    "fsType": "File system",
+    "used": "Used",
+    "usage": "Usage",
+    "usageOf": "Usage of {mount}",
+    "noDisks": "No disks reported.",
+    "network": "Network",
+    "interface": "Interface",
+    "received": "Received",
+    "sent": "Sent",
+    "noInterfaces": "No network interfaces reported.",
+    "chartEmpty": "No metrics in this range.",
+    "cpuAverage": "Average",
+    "cpuMax": "Busiest",
+    "fullestDisk": "Fullest disk"
+  },
   "MonitorTypes": {
     "http": {
       "name": "HTTP(S) request",
@@ -345,6 +384,10 @@
     "push": {
       "name": "Push (heartbeat)",
       "description": "A job calls its URL. Down when the calls stop."
+    },
+    "server": {
+      "name": "Server health",
+      "description": "An agent reports its server's CPU, memory, disk, load and network."
     }
   },
   "MonitorEditor": {
@@ -494,6 +537,23 @@
     "cancel": "Cancel",
     "regenerated": "The push URL is new. Update the jobs that call it.",
     "regenerateFailed": "Making a new push URL didn't work. Try again."
+  },
+  "ServerMonitor": {
+    "thresholds": "Thresholds",
+    "thresholdsDescription": "The monitor goes down while a value is above its threshold, once the retries are used up. 0 turns a threshold off.",
+    "cpu": "CPU usage (%)",
+    "memory": "Memory usage (%)",
+    "disk": "Disk usage (%)",
+    "percentOff": "0 turns it off.",
+    "diskDescription": "For every mount without a threshold of its own. 0 turns it off.",
+    "load": "Load average",
+    "loadDescription": "The 1-minute load average. 0 turns it off.",
+    "mounts": "Mounts",
+    "mountsDescription": "A threshold of its own for a mount, such as /data. 0 ignores that mount.",
+    "mount": "Mount",
+    "mountPercent": "Threshold (%)",
+    "removeMount": "Remove mount {n}",
+    "addMount": "Add mount"
   },
   "Settings": {
     "title": "Settings",

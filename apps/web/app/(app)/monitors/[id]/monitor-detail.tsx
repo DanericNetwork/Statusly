@@ -55,6 +55,7 @@ import { Notifications } from "./notifications";
 import { Outages } from "./outages";
 import { ResponseChart } from "./response-chart";
 import { Results } from "./results";
+import { ServerMetricsSection } from "./server-metrics";
 
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "failed" } | { kind: "ready"; monitor: Monitor };
 
@@ -78,8 +79,9 @@ function addCheck(stats: Stats, e: CheckResultEvent): Stats {
 }
 
 // One monitor with its history: live status, uptime per range, the
-// response time chart, the last 90 days, its outages, the notifications of
-// its events and its latest checks.
+// response time chart (for a server monitor, its server's metrics instead),
+// the last 90 days, its outages, the notifications of its events and its
+// latest checks.
 // `id` is the route's, unchecked.
 export function MonitorDetail({ id: rawId }: { id: string }) {
   const id = /^[1-9]\d*$/.test(rawId) ? Number(rawId) : null;
@@ -98,6 +100,9 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
   const [notificationsReload, setNotificationsReload] = useState(0);
   const [resultsReload, setResultsReload] = useState(0);
   const [agentsReload, setAgentsReload] = useState(0);
+  // Bumped to read a server monitor's metrics again; every check brings new
+  // ones.
+  const [serverReload, setServerReload] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   // To name the agent it runs from, and the agents its checks came from.
@@ -132,11 +137,13 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
       setNotificationsReload((n) => n + 1);
       setResultsReload((n) => n + 1);
       setAgentsReload((n) => n + 1);
+      setServerReload((n) => n + 1);
     },
     check_result: (e: CheckResultEvent) => {
       if (e.monitor_id !== id) return;
       setStats((all) => (all["24h"] ? { ...all, "24h": addCheck(all["24h"], e) } : all));
       setResultsReload((n) => n + 1);
+      setServerReload((n) => n + 1);
     },
     monitor_state: (e: MonitorStateEvent) => {
       if (e.monitor_id !== id || !STATUSES.includes(e.to as MonitorStatus)) return;
@@ -207,6 +214,8 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
   const days = stats["90d"] ? dayBar(stats["90d"].series, now) : null;
   const daysUptime = days ? barUptime(days) : null;
   const chartStats = stats[range];
+  // A server monitor measures its server, not a response time.
+  const isServer = monitor.type === "server";
 
   async function togglePause() {
     try {
@@ -295,17 +304,19 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
                   <span className="font-mono text-lg tabular-nums">
                     {st.uptime === null ? "—" : format.number(st.uptime / 100, { style: "percent", maximumFractionDigits: 2 })}
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    {st.latency_avg_ms === null
-                      ? t("noChecks")
-                      : t("avgLatency", {
-                          latency: format.number(Math.round(st.latency_avg_ms), {
-                            style: "unit",
-                            unit: "millisecond",
-                            unitDisplay: "short",
-                          }),
-                        })}
-                  </span>
+                  {!isServer && (
+                    <span className="text-xs text-muted-foreground">
+                      {st.latency_avg_ms === null
+                        ? t("noChecks")
+                        : t("avgLatency", {
+                            latency: format.number(Math.round(st.latency_avg_ms), {
+                              style: "unit",
+                              unit: "millisecond",
+                              unitDisplay: "short",
+                            }),
+                          })}
+                    </span>
+                  )}
                 </>
               ) : (
                 <Skeleton className="h-10 w-24" />
@@ -315,29 +326,33 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
         })}
       </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("responseTime")}</CardTitle>
-          <CardAction>
-            <Tabs value={range} onValueChange={(v) => setRange(v as StatsRange)}>
-              <TabsList aria-label={t("chartRange")}>
-                {STATS_RANGES.map((r) => (
-                  <TabsTrigger key={r} value={r}>
-                    {t(`ranges.${r}`)}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {chartStats ? (
-            <ResponseChart stats={chartStats} intervalSeconds={monitor.interval_seconds} />
-          ) : (
-            <Skeleton className="h-64 w-full" />
-          )}
-        </CardContent>
-      </Card>
+      {isServer ? (
+        <ServerMetricsSection monitorId={monitor.id} intervalSeconds={monitor.interval_seconds} reload={serverReload} />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("responseTime")}</CardTitle>
+            <CardAction>
+              <Tabs value={range} onValueChange={(v) => setRange(v as StatsRange)}>
+                <TabsList aria-label={t("chartRange")}>
+                  {STATS_RANGES.map((r) => (
+                    <TabsTrigger key={r} value={r}>
+                      {t(`ranges.${r}`)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            {chartStats ? (
+              <ResponseChart stats={chartStats} intervalSeconds={monitor.interval_seconds} />
+            ) : (
+              <Skeleton className="h-64 w-full" />
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

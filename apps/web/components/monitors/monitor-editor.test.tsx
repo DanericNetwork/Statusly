@@ -499,6 +499,105 @@ describe("MonitorEditor", () => {
     expect(writes(calls)[0].body).toMatchObject({ location: "master" });
   });
 
+  it("runs a server monitor on an agent, never this server, and sends its thresholds", async () => {
+    const calls = mockBackend(undefined, [], [
+      { id: 5, name: "Frankfurt", status: "offline", last_seen_at: "2026-12-09T10:00:00Z" },
+      { id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" },
+    ]);
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    await user.click(within(sheet).getByRole("radio", { name: /Server health/ }));
+    const runFrom = within(sheet).getByLabelText("Run from");
+    // The online agent, though it isn't the first.
+    await waitFor(() => expect(runFrom).toHaveValue("4"));
+    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Frankfurt (offline)", "Amsterdam"]);
+    expect(within(sheet).getByLabelText("CPU usage (%)")).toHaveValue(90);
+    expect(within(sheet).getByLabelText("Load average")).toHaveValue(0);
+
+    await user.type(within(sheet).getByLabelText("Name"), "Web server");
+    await user.clear(within(sheet).getByLabelText("CPU usage (%)"));
+    await user.type(within(sheet).getByLabelText("CPU usage (%)"), "80");
+    await user.click(within(sheet).getByRole("button", { name: "Add mount" }));
+    await user.type(within(sheet).getByLabelText("Mount"), "data");
+    await user.clear(within(sheet).getByLabelText("Threshold (%)"));
+    await user.type(within(sheet).getByLabelText("Threshold (%)"), "95");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Enter a path that starts with /, such as /data.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    // A second row for the same mount is refused, and can be removed.
+    await user.click(within(sheet).getByRole("button", { name: "Add mount" }));
+    const [first, second] = within(sheet).getAllByLabelText("Mount");
+    await user.clear(first);
+    await user.type(first, "/data");
+    await user.type(second, "/data");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Enter each mount once.")).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Remove mount 2" }));
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toEqual({
+      name: "Web server",
+      type: "server",
+      config: { cpu_percent: 80, memory_percent: 90, disk_percent: 90, load: 0, disks: [{ mount: "/data", percent: 95 }] },
+      interval_seconds: 60,
+      timeout_seconds: 10,
+      retries: 0,
+      tags: [],
+      channel_ids: [],
+      location: "4",
+    });
+  });
+
+  it("runs a server monitor on an agent, and shows the backend's errors on its mounts", async () => {
+    const calls = mockBackend(
+      {
+        status: 422,
+        body: {
+          error: "Check the highlighted fields.",
+          fields: { location: "This agent already has a monitor of this type.", "config.disks.0.mount": "Use each mount once." },
+        },
+      },
+      [],
+      [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }],
+    );
+    const { user, sheet } = renderEditor(null);
+
+    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    await user.click(within(sheet).getByRole("radio", { name: /Server health/ }));
+    const runFrom = within(sheet).getByLabelText("Run from");
+    expect(runFrom).toHaveValue("4");
+    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amsterdam"]);
+    await user.type(within(sheet).getByLabelText("Name"), "Web server");
+    await user.click(within(sheet).getByRole("button", { name: "Add mount" }));
+    await user.type(within(sheet).getByLabelText("Mount"), "/data");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    expect(await within(sheet).findByText("This agent already has a monitor of this type.")).toBeInTheDocument();
+    expect(within(sheet).getByText("Use each mount once.")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Mount")).toHaveAttribute("aria-invalid", "true");
+    expect(toastError).not.toHaveBeenCalled();
+    expect(writes(calls)[0].body).toMatchObject({ type: "server", location: "4" });
+  });
+
+  it("edits a stored server monitor with settings missing from its config", async () => {
+    const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
+    const { user, sheet, onSaved } = renderEditor({ ...STORED, type: "server", config: { cpu_percent: 0, disks: [{ mount: "/" }] }, location: "4" });
+
+    expect(within(sheet).getByLabelText("CPU usage (%)")).toHaveValue(0);
+    expect(within(sheet).getByLabelText("Memory usage (%)")).toHaveValue(90);
+    expect(within(sheet).getByLabelText("Mount")).toHaveValue("/");
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({
+      config: { cpu_percent: 0, memory_percent: 90, disk_percent: 90, load: 0, disks: [{ mount: "/", percent: 90 }] },
+      location: "4",
+    });
+  });
+
   it("keeps the stored agent when the agent list doesn't load, and shows a refused location", async () => {
     const calls = mockBackend(
       { status: 422, body: { error: "Check the highlighted fields.", fields: { location: "Pick an agent that exists." } } },
@@ -517,13 +616,15 @@ describe("MonitorEditor", () => {
     expect(writes(calls)[0].body).toMatchObject({ location: "9" });
   });
 
-  it("offers the Docker type only once there is an agent to run it from", async () => {
+  it("offers the agent-only types only once there is an agent to run them from", async () => {
     mockBackend();
     const { sheet } = renderEditor(null);
 
     const docker = within(sheet).getByRole("radio", { name: /Docker container/ });
-    await waitFor(() => expect(within(sheet).getByText(/Runs from an agent; an admin adds one under Agents\./)).toBeInTheDocument());
+    const server = within(sheet).getByRole("radio", { name: /Server health/ });
+    await waitFor(() => expect(within(sheet).getAllByText(/Runs from an agent; an admin adds one under Agents\./)).toHaveLength(2));
     expect(docker).toBeDisabled();
+    expect(server).toBeDisabled();
   });
 
   it("adds a Docker monitor on an agent, offering the agent's containers", async () => {

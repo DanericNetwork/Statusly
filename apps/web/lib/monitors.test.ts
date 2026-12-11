@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { chartPoints, dayBar, type Stats, type StatsPoint } from "./monitors";
+import {
+  chartPoints,
+  dayBar,
+  scaleBytes,
+  serverChartPoints,
+  usedPercent,
+  type ServerMetrics,
+  type ServerPoint,
+  type Stats,
+  type StatsPoint,
+} from "./monitors";
 
 function point(at: string, latency: number | null, checks = 1, up = 1): StatsPoint {
   return { at, checks, up, latency_avg_ms: latency, latency_min_ms: latency, latency_max_ms: latency, latency_p95_ms: latency };
@@ -77,5 +87,82 @@ describe("dayBar", () => {
     expect(bar[0]).toEqual({ at: "2026-09-03T00:00:00.000Z", checks: 4, up: 3 });
     expect(bar[1]).toEqual({ at: "2026-09-04T00:00:00.000Z", checks: 0, up: 0 });
     expect(bar[89]).toEqual({ at: "2026-12-01T00:00:00.000Z", checks: 2, up: 1 });
+  });
+});
+
+function serverPoint(at: string, extra: Partial<ServerPoint> = {}): ServerPoint {
+  return {
+    at,
+    samples: 1,
+    cpu_percent: 20,
+    cpu_percent_max: 40,
+    load1: 0.5,
+    memory_used_bytes: 1_000,
+    memory_total_bytes: 4_000,
+    swap_used_bytes: 0,
+    swap_total_bytes: 0,
+    disk_used_percent: 55.5,
+    net_rx_bytes_per_second: 10,
+    net_tx_bytes_per_second: 2,
+    ...extra,
+  };
+}
+
+function metrics(resolution: ServerMetrics["resolution"], from: string, to: string, series: ServerPoint[]): ServerMetrics {
+  return { range: "7d", from, to, resolution, latest: null, series };
+}
+
+describe("serverChartPoints", () => {
+  it("turns a bucket into percentages and rates, and fills empty buckets with gaps", () => {
+    const m = metrics("hour", "2026-12-01T00:00:00Z", "2026-12-01T02:00:00Z", [
+      serverPoint("2026-12-01T00:00:00Z"),
+      serverPoint("2026-12-01T02:00:00Z", { memory_total_bytes: 0, disk_used_percent: null }),
+    ]);
+    expect(serverChartPoints(m, 60)).toEqual([
+      { at: ms("2026-12-01T00:00:00Z"), cpu: 20, cpuMax: 40, memory: 25, disk: 55.5, rx: 10, tx: 2 },
+      { at: ms("2026-12-01T01:00:00Z"), cpu: null, cpuMax: null, memory: null, disk: null, rx: null, tx: null },
+      // No memory total and no disks: nothing to draw for them.
+      { at: ms("2026-12-01T02:00:00Z"), cpu: 20, cpuMax: 40, memory: null, disk: null, rx: 10, tx: 2 },
+    ]);
+  });
+
+  it("breaks a raw series where samples stopped", () => {
+    const m = metrics("raw", "2026-12-01T00:00:00Z", "2026-12-01T12:00:00Z", [
+      serverPoint("2026-12-01T10:00:00Z"),
+      serverPoint("2026-12-01T10:30:00Z"),
+    ]);
+    const points = serverChartPoints(m, 60);
+    expect(points.map((p) => p.at)).toEqual([ms("2026-12-01T10:00:00Z"), ms("2026-12-01T10:15:00Z"), ms("2026-12-01T10:30:00Z")]);
+    expect(points[1].cpu).toBeNull();
+  });
+});
+
+describe("usedPercent", () => {
+  it.each([
+    [1, 4, 25],
+    [0, 4, 0],
+    [5, 4, 100],
+    [1, 0, null],
+  ])("%d of %d is %s", (used, total, want) => {
+    expect(usedPercent(used, total)).toBe(want);
+  });
+});
+
+describe("scaleBytes", () => {
+  it.each([
+    [0, 0, "byte"],
+    [999, 999, "byte"],
+    [1_000, 1, "kilobyte"],
+    [1_200_000, 1.2, "megabyte"],
+    // Would read "1,000 kB" with one decimal, so it is a megabyte.
+    [999_960, 0.99996, "megabyte"],
+    [3.4e12, 3.4, "terabyte"],
+    [5e18, 5000, "petabyte"],
+    [-5, 0, "byte"],
+    [Number.NaN, 0, "byte"],
+  ])("%d bytes", (bytes, value, unit) => {
+    const got = scaleBytes(bytes);
+    expect(got.unit).toBe(unit);
+    expect(got.value).toBeCloseTo(value);
   });
 });

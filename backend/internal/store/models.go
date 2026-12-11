@@ -230,6 +230,44 @@ type SecretKeyCheck struct {
 	CreatedAt  time.Time
 }
 
+type ServerMetric struct {
+	MonitorID           int64
+	CheckedAt           time.Time
+	CpuPercent          float64
+	Load1               float64
+	Load5               float64
+	Load15              float64
+	MemoryUsedBytes     int64
+	MemoryTotalBytes    int64
+	SwapUsedBytes       int64
+	SwapTotalBytes      int64
+	DiskUsedPercent     *float64
+	NetRxBytesPerSecond float64
+	NetTxBytesPerSecond float64
+	UptimeSeconds       int64
+	Os                  string
+	Kernel              string
+	Disks               []byte
+	Interfaces          []byte
+}
+
+type ServerMetricRollup struct {
+	MonitorID          int64
+	Period             string
+	BucketStart        time.Time
+	Samples            int32
+	CpuAvg             float64
+	CpuMax             float64
+	Load1Avg           float64
+	MemoryUsedAvg      float64
+	MemoryTotalBytes   int64
+	SwapUsedAvg        float64
+	SwapTotalBytes     int64
+	DiskUsedPercentMax *float64
+	NetRxAvg           float64
+	NetTxAvg           float64
+}
+
 type Session struct {
 	TokenHash []byte
 	UserID    int64

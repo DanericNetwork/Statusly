@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -51,12 +52,13 @@ func (e *env) channel() int64 {
 }
 
 type sentResult struct {
-	MonitorID       int64     `json:"monitor_id"`
-	CheckedAt       time.Time `json:"checked_at"`
-	Status          string    `json:"status"`
-	LatencyMs       *int32    `json:"latency_ms"`
-	Message         string    `json:"message"`
-	NotifiedLocally bool      `json:"notified_locally,omitempty"`
+	MonitorID       int64           `json:"monitor_id"`
+	CheckedAt       time.Time       `json:"checked_at"`
+	Status          string          `json:"status"`
+	LatencyMs       *int32          `json:"latency_ms"`
+	Message         string          `json:"message"`
+	NotifiedLocally bool            `json:"notified_locally,omitempty"`
+	Metrics         json.RawMessage `json:"metrics,omitempty"`
 }
 
 // sendBatch posts a batch of results with an agent's credential.

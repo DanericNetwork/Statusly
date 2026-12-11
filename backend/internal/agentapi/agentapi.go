@@ -32,6 +32,11 @@ const (
 	MaxContainers = 1000
 	// MaxContainerName is the longest container name a report may carry.
 	MaxContainerName = 255
+	// MaxBatchBytes bounds the result JSON one new batch carries. Server
+	// results carry metrics and are much bigger than others, so 500 of
+	// them could pass the master's limit on a request body. A batch holds
+	// at least one result, whatever its size.
+	MaxBatchBytes = 512 << 10
 )
 
 // Report is what an agent says about itself when it enrolls: the body of
@@ -188,14 +193,17 @@ type Batch struct {
 // Result is one check an agent ran. Status is "up" or "down"; LatencyMs
 // is nil when the check measured none. NotifiedLocally says the agent
 // already sent the alert of the change this result makes, because it
-// couldn't reach the master at the time.
+// couldn't reach the master at the time. Metrics is what the check
+// measured besides its status (check.Result.Metrics); only server
+// monitors send it.
 type Result struct {
-	MonitorID       int64     `json:"monitor_id"`
-	CheckedAt       time.Time `json:"checked_at"`
-	Status          string    `json:"status"`
-	LatencyMs       *int32    `json:"latency_ms"`
-	Message         string    `json:"message"`
-	NotifiedLocally bool      `json:"notified_locally"`
+	MonitorID       int64           `json:"monitor_id"`
+	CheckedAt       time.Time       `json:"checked_at"`
+	Status          string          `json:"status"`
+	LatencyMs       *int32          `json:"latency_ms"`
+	Message         string          `json:"message"`
+	NotifiedLocally bool            `json:"notified_locally"`
+	Metrics         json.RawMessage `json:"metrics,omitempty"`
 }
 
 // Ack is the answer of POST /api/agent/v1/results: the highest batch

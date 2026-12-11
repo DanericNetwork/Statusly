@@ -19,6 +19,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 )
@@ -88,6 +89,7 @@ func newEnv(t *testing.T) *env {
 	checks.Register("host", e.host)
 	checks.Register("secret", e.secrets)
 	checks.Register(pushcheck.Type, pushcheck.New())
+	checks.Register(servercheck.Type, servercheck.New("", ""))
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
 	if err != nil {
 		t.Fatal(err)

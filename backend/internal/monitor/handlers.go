@@ -1,0 +1,168 @@
+package monitor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+)
+
+// Routes returns the /api/monitors routes: signed in, with CSRF on writes.
+func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
+	member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handler {
+		return a.RequireUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
+			w.Header().Set("Cache-Control", "no-store")
+			a.RequireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h(w, r, u) })).ServeHTTP(w, r)
+		})
+	}
+	return map[string]http.Handler{
+		"GET /api/monitors":              member(s.serveList),
+		"POST /api/monitors":             member(s.serveCreate),
+		"GET /api/monitors/{id}":         member(s.serveGet),
+		"PATCH /api/monitors/{id}":       member(s.serveUpdate),
+		"DELETE /api/monitors/{id}":      member(s.serveDelete),
+		"POST /api/monitors/{id}/pause":  member(s.change(s.pause)),
+		"POST /api/monitors/{id}/resume": member(s.change(s.resume)),
+	}
+}
+
+func (s *Service) serveList(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	rows, err := s.q.ListMonitors(r.Context())
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list monitors: %w", err))
+		return
+	}
+	monitors := make([]Monitor, len(rows))
+	for i, row := range rows {
+		monitors[i] = monitorFrom(row)
+	}
+	writeJSON(w, http.StatusOK, map[string][]Monitor{"monitors": monitors})
+}
+
+func (s *Service) serveGet(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	row, err := s.q.GetMonitor(r.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errNotFound
+	}
+	if s.writeFailure(w, r, err) {
+		return
+	}
+	writeMonitor(w, http.StatusOK, row)
+}
+
+// serveCreate stores a new monitor. name and type are required; the rest
+// has defaults.
+func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var in input
+	if !readJSON(w, r, &in) {
+		return
+	}
+	v := defaults()
+	v.apply(in)
+	if fields := s.validate(v); fields != nil {
+		writeInvalid(w, fields)
+		return
+	}
+	row, err := s.create(r.Context(), v)
+	if s.writeFailure(w, r, err) {
+		return
+	}
+	writeMonitor(w, http.StatusCreated, row)
+}
+
+// serveUpdate changes the fields that are sent and keeps the rest. The
+// result is validated as a whole, so changing the type needs a config that
+// fits it.
+func (s *Service) serveUpdate(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in input
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.empty() {
+		writeError(w, http.StatusBadRequest, apiError{Error: "Send at least one field to change."})
+		return
+	}
+	row, err := s.update(r.Context(), id, in)
+	if s.writeFailure(w, r, err) {
+		return
+	}
+	writeMonitor(w, http.StatusOK, row)
+}
+
+func (s *Service) serveDelete(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if s.writeFailure(w, r, s.remove(r.Context(), id)) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// change serves a body-less action on one monitor, such as pause.
+func (s *Service) change(f func(context.Context, int64) (store.Monitor, error)) func(http.ResponseWriter, *http.Request, auth.User) {
+	return func(w http.ResponseWriter, r *http.Request, _ auth.User) {
+		id, ok := pathID(w, r)
+		if !ok {
+			return
+		}
+		row, err := f(r.Context(), id)
+		if s.writeFailure(w, r, err) {
+			return
+		}
+		writeMonitor(w, http.StatusOK, row)
+	}
+}
+
+func writeMonitor(w http.ResponseWriter, status int, row store.Monitor) {
+	writeJSON(w, status, map[string]Monitor{"monitor": monitorFrom(row)})
+}
+
+func writeInvalid(w http.ResponseWriter, fields map[string]string) {
+	writeError(w, http.StatusUnprocessableEntity, apiError{Error: "Check the highlighted fields.", Fields: fields})
+}
+
+func writeNotFound(w http.ResponseWriter) {
+	writeError(w, http.StatusNotFound, apiError{Error: "This monitor doesn't exist."})
+}
+
+// writeFailure answers for err and reports whether there was one.
+func (s *Service) writeFailure(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil {
+		return false
+	}
+	switch inv, invalid := errors.AsType[*invalidError](err); {
+	case invalid:
+		writeInvalid(w, inv.fields)
+	case errors.Is(err, errNotFound):
+		writeNotFound(w)
+	default:
+		s.internalError(w, r, err)
+	}
+	return true
+}
+
+// pathID reads the {id} path value, or answers 404 and returns false.
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeNotFound(w)
+		return 0, false
+	}
+	return id, true
+}

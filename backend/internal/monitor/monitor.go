@@ -1,0 +1,432 @@
+// Package monitor owns monitors: what to check, how often and from where.
+// It serves the /api/monitors routes. Every write sends NOTIFY
+// monitors_changed in its transaction, so the check engine picks the change
+// up on commit.
+//
+// The instance is shared: every signed-in user sees and changes every
+// monitor, so the handlers check no ownership.
+package monitor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+)
+
+// Monitor statuses.
+const (
+	StatusPending = "pending"
+	StatusUp      = "up"
+	StatusDown    = "down"
+	StatusPaused  = "paused"
+)
+
+// LocationMaster is the location of checks this backend runs itself.
+const LocationMaster = "master"
+
+// Limits and defaults.
+const (
+	// MinInterval keeps one instance from hammering a target or itself.
+	MinInterval = 20
+	// MaxInterval is a day; a slower check hardly monitors anything.
+	MaxInterval     = 24 * 60 * 60
+	DefaultInterval = 60
+	DefaultTimeout  = 10
+	MaxRetries      = 10
+	MaxNameLength   = 100
+	MaxTags         = 20
+	MaxTagLength    = 40
+)
+
+// Service serves the monitor routes.
+type Service struct {
+	pool   *pgxpool.Pool
+	q      *store.Queries
+	checks *check.Registry
+	log    *slog.Logger
+	now    func() time.Time
+}
+
+// New returns a Service backed by pool. checks holds the monitor types a
+// monitor may have; nil logger means slog.Default().
+func New(pool *pgxpool.Pool, checks *check.Registry, logger *slog.Logger) *Service {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{pool: pool, q: store.New(pool), checks: checks, log: logger, now: time.Now}
+}
+
+// Monitor is a monitor as the API returns it. Intervals and timeouts are in
+// seconds.
+type Monitor struct {
+	ID              int64           `json:"id"`
+	Name            string          `json:"name"`
+	Type            string          `json:"type"`
+	Config          json.RawMessage `json:"config"`
+	IntervalSeconds int32           `json:"interval_seconds"`
+	TimeoutSeconds  int32           `json:"timeout_seconds"`
+	Retries         int32           `json:"retries"`
+	Paused          bool            `json:"paused"`
+	Tags            []string        `json:"tags"`
+	Status          string          `json:"status"`
+	StatusSince     time.Time       `json:"status_since"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+func monitorFrom(row store.Monitor) Monitor {
+	tags := row.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	return Monitor{
+		ID:              row.ID,
+		Name:            row.Name,
+		Type:            row.Type,
+		Config:          row.Config,
+		IntervalSeconds: row.IntervalSeconds,
+		TimeoutSeconds:  row.TimeoutSeconds,
+		Retries:         row.Retries,
+		Paused:          row.Paused,
+		Tags:            tags,
+		Status:          row.Status,
+		StatusSince:     row.StatusSince,
+		CreatedAt:       row.CreatedAt,
+		UpdatedAt:       row.UpdatedAt,
+	}
+}
+
+// input is a POST or PATCH body. A missing field keeps its current value
+// (PATCH) or gets its default (POST).
+type input struct {
+	Name            *string         `json:"name"`
+	Type            *string         `json:"type"`
+	Config          json.RawMessage `json:"config"`
+	IntervalSeconds *int32          `json:"interval_seconds"`
+	TimeoutSeconds  *int32          `json:"timeout_seconds"`
+	Retries         *int32          `json:"retries"`
+	Tags            *[]string       `json:"tags"`
+}
+
+// empty reports whether in changes nothing.
+func (in input) empty() bool {
+	return in.Name == nil && in.Type == nil && !present(in.Config) && in.IntervalSeconds == nil &&
+		in.TimeoutSeconds == nil && in.Retries == nil && in.Tags == nil
+}
+
+// present reports whether a JSON field was sent with a value other than null.
+func present(raw json.RawMessage) bool {
+	return len(raw) > 0 && !bytes.Equal(raw, []byte("null"))
+}
+
+// values are a monitor's editable settings.
+type values struct {
+	name     string
+	typ      string
+	config   json.RawMessage
+	interval int32
+	timeout  int32
+	retries  int32
+	tags     []string
+}
+
+func defaults() values {
+	return values{config: json.RawMessage("{}"), interval: DefaultInterval, timeout: DefaultTimeout, tags: []string{}}
+}
+
+func valuesFrom(row store.Monitor) values {
+	return values{
+		name:     row.Name,
+		typ:      row.Type,
+		config:   row.Config,
+		interval: row.IntervalSeconds,
+		timeout:  row.TimeoutSeconds,
+		retries:  row.Retries,
+		tags:     row.Tags,
+	}
+}
+
+// apply copies the fields in sets onto v.
+func (v *values) apply(in input) {
+	if in.Name != nil {
+		v.name = strings.TrimSpace(*in.Name)
+	}
+	if in.Type != nil {
+		v.typ = strings.TrimSpace(*in.Type)
+	}
+	if present(in.Config) {
+		v.config = in.Config
+	}
+	if in.IntervalSeconds != nil {
+		v.interval = *in.IntervalSeconds
+	}
+	if in.TimeoutSeconds != nil {
+		v.timeout = *in.TimeoutSeconds
+	}
+	if in.Retries != nil {
+		v.retries = *in.Retries
+	}
+	if in.Tags != nil {
+		v.tags = cleanTags(*in.Tags)
+	}
+}
+
+// cleanTags trims the tags and drops empty ones and repeats, keeping the
+// order they were sent in.
+func cleanTags(tags []string) []string {
+	out := make([]string, 0, len(tags))
+	seen := map[string]bool{}
+	for _, t := range tags {
+		t = strings.TrimSpace(t)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+// validate returns what is wrong with v per field, or nil. Config problems
+// come from the type's own checker, under "config.<setting>", or under
+// "config" when they are about the config as a whole.
+func (s *Service) validate(v values) map[string]string {
+	fields := map[string]string{}
+	switch n := utf8.RuneCountInString(v.name); {
+	case n == 0:
+		fields["name"] = "Enter a name."
+	case n > MaxNameLength:
+		fields["name"] = "Use at most " + strconv.Itoa(MaxNameLength) + " characters."
+	}
+
+	switch {
+	case v.interval < MinInterval:
+		fields["interval_seconds"] = "Use an interval of at least " + strconv.Itoa(MinInterval) + " seconds."
+	case v.interval > MaxInterval:
+		fields["interval_seconds"] = "Use an interval of at most a day (" + strconv.Itoa(MaxInterval) + " seconds)."
+	}
+	switch {
+	case v.timeout < 1:
+		fields["timeout_seconds"] = "Use a timeout of at least 1 second."
+	case v.timeout >= v.interval:
+		fields["timeout_seconds"] = "Use a timeout shorter than the interval."
+	}
+	if v.retries < 0 || v.retries > MaxRetries {
+		fields["retries"] = "Use 0 to " + strconv.Itoa(MaxRetries) + " retries."
+	}
+
+	switch {
+	case len(v.tags) > MaxTags:
+		fields["tags"] = "Use at most " + strconv.Itoa(MaxTags) + " tags."
+	default:
+		for _, t := range v.tags {
+			if utf8.RuneCountInString(t) > MaxTagLength {
+				fields["tags"] = "Keep each tag to " + strconv.Itoa(MaxTagLength) + " characters."
+				break
+			}
+		}
+	}
+
+	checker, known := s.checks.Lookup(v.typ)
+	switch {
+	case v.typ == "":
+		fields["type"] = "Choose a monitor type."
+	case !known:
+		fields["type"] = "This monitor type doesn't exist."
+	case !isObject(v.config):
+		fields["config"] = "Send the settings as a JSON object."
+	default:
+		err := checker.Validate(v.config)
+		if fe, ok := errors.AsType[check.FieldErrors](err); ok {
+			for k, msg := range fe {
+				fields["config."+k] = msg
+			}
+		} else if err != nil {
+			fields["config"] = err.Error()
+		}
+	}
+
+	if len(fields) == 0 {
+		return nil
+	}
+	return fields
+}
+
+func isObject(raw json.RawMessage) bool {
+	raw = bytes.TrimSpace(raw)
+	return len(raw) > 0 && raw[0] == '{'
+}
+
+// errNotFound means the monitor in the URL doesn't exist.
+var errNotFound = errors.New("monitor: not found")
+
+// invalidError carries validation problems out of a transaction.
+type invalidError struct{ fields map[string]string }
+
+func (e *invalidError) Error() string { return "monitor: invalid" }
+
+// inTx runs f in a transaction.
+func (s *Service) inTx(ctx context.Context, f func(q *store.Queries) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return f(s.q.WithTx(tx)) })
+}
+
+// lock reads a monitor and locks it until the transaction ends.
+func lock(ctx context.Context, q *store.Queries, id int64) (store.Monitor, error) {
+	row, err := q.GetMonitorForUpdate(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row, errNotFound
+	}
+	return row, err
+}
+
+func notify(ctx context.Context, q *store.Queries, id int64) error {
+	return q.NotifyMonitorsChanged(ctx, strconv.FormatInt(id, 10))
+}
+
+// create stores a new monitor with its master location, due at once.
+func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
+	var row store.Monitor
+	now := s.now()
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		row, err = q.CreateMonitor(ctx, store.CreateMonitorParams{
+			Name:            v.name,
+			Type:            v.typ,
+			Config:          v.config,
+			IntervalSeconds: v.interval,
+			TimeoutSeconds:  v.timeout,
+			Retries:         v.retries,
+			Tags:            v.tags,
+			Now:             now,
+		})
+		if err != nil {
+			return err
+		}
+		err = q.CreateMonitorLocation(ctx, store.CreateMonitorLocationParams{
+			MonitorID: row.ID, Location: LocationMaster, NextRunAt: now,
+		})
+		if err != nil {
+			return err
+		}
+		return notify(ctx, q, row.ID)
+	})
+	return row, err
+}
+
+// update applies in to a monitor. A validation problem is an *invalidError.
+func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor, error) {
+	var row store.Monitor
+	now := s.now()
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		old, err := lock(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		v := valuesFrom(old)
+		v.apply(in)
+		if fields := s.validate(v); fields != nil {
+			return &invalidError{fields: fields}
+		}
+		row, err = q.UpdateMonitor(ctx, store.UpdateMonitorParams{
+			ID:              id,
+			Name:            v.name,
+			Type:            v.typ,
+			Config:          v.config,
+			IntervalSeconds: v.interval,
+			TimeoutSeconds:  v.timeout,
+			Retries:         v.retries,
+			Tags:            v.tags,
+			Now:             now,
+		})
+		if err != nil {
+			return err
+		}
+		err = q.ShortenMonitorRuns(ctx, store.ShortenMonitorRunsParams{
+			MonitorID: id, IntervalSeconds: row.IntervalSeconds, Now: now,
+		})
+		if err != nil {
+			return err
+		}
+		return notify(ctx, q, id)
+	})
+	return row, err
+}
+
+// remove deletes a monitor with its locations, results and events.
+func (s *Service) remove(ctx context.Context, id int64) error {
+	return s.inTx(ctx, func(q *store.Queries) error {
+		n, err := q.DeleteMonitor(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		return notify(ctx, q, id)
+	})
+}
+
+// pause stops a monitor's checks and records the change. Pausing a paused
+// monitor changes nothing.
+func (s *Service) pause(ctx context.Context, id int64) (store.Monitor, error) {
+	var row store.Monitor
+	now := s.now()
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		old, err := lock(ctx, q, id)
+		if err != nil || old.Paused {
+			row = old
+			return err
+		}
+		if row, err = q.PauseMonitor(ctx, store.PauseMonitorParams{ID: id, Now: now}); err != nil {
+			return err
+		}
+		err = q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
+			MonitorID: id, FromStatus: old.Status, ToStatus: StatusPaused, At: now,
+		})
+		if err != nil {
+			return err
+		}
+		return notify(ctx, q, id)
+	})
+	return row, err
+}
+
+// resume starts a paused monitor over: pending, with its locations reset
+// and due at once. Resuming a running monitor changes nothing.
+func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
+	var row store.Monitor
+	now := s.now()
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		old, err := lock(ctx, q, id)
+		if err != nil || !old.Paused {
+			row = old
+			return err
+		}
+		if row, err = q.ResumeMonitor(ctx, store.ResumeMonitorParams{ID: id, Now: now}); err != nil {
+			return err
+		}
+		if err := q.ResetMonitorLocations(ctx, store.ResetMonitorLocationsParams{MonitorID: id, Now: now}); err != nil {
+			return err
+		}
+		err = q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
+			MonitorID: id, FromStatus: StatusPaused, ToStatus: StatusPending, At: now,
+		})
+		if err != nil {
+			return err
+		}
+		return notify(ctx, q, id)
+	})
+	return row, err
+}

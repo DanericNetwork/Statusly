@@ -27,10 +27,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
+	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
@@ -167,6 +169,10 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
+	// checks holds the monitor types. A monitor of a type that isn't
+	// registered here is refused with 422.
+	checks := check.NewRegistry()
+	monitors := monitor.New(pool, checks, logger)
 
 	// Background work stops with ctx; serve waits for it before closing
 	// the pool.
@@ -185,7 +191,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes()))
+	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

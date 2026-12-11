@@ -45,6 +45,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/mail/       email over SMTP: templates, the outbox and its worker
   internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
+  internal/monitor/    monitors: data model and the /api/monitors routes
+  internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -395,6 +397,39 @@ Admins create and manage accounts at `/admin/users`. The routes live in `backend
 | `POST /api/admin/users/{id}/password` | admin, CSRF | Sets a new temporary password and ends every session → `{"user", "temporary_password"}`; `409` with `"code": "cannot_reset_self"`, `404` for an unknown id |
 
 Here a user also has `disabled_at`: when the account was disabled, or `null` while it is active.
+
+## Monitors
+
+A monitor says what to check, how often and from where. The routes live in `backend/internal/monitor`. One instance is shared, so every signed-in user sees and changes every monitor; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+
+* **Types are Go code.** A monitor's `type` names a checker in `backend/internal/check`, registered by name in a `check.Registry` in `serve`; there is no table of types. `config` is a JSON object with that type's own settings, which its checker's `Validate` checks before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`, a problem with the whole config as `config`. An unknown type answers `422` with `fields.type`. The package imports no database code, so the agent can reuse the checkers.
+* **Limits.** `interval_seconds` is 20 to 86400 (default 60), `timeout_seconds` is at least 1 and shorter than the interval (default 10), `retries` is 0 to 10 (default 0): the failed checks in a row a monitor tolerates before it goes down. A `name` has 1 to 100 characters. `tags` are trimmed, with empty ones and repeats dropped; at most 20, of at most 40 characters each.
+* **Status** is `pending` (not checked yet), `up`, `down` or `paused`; `status_since` says since when. A new monitor is `pending`.
+* **Pausing** sets the status to `paused`; the check engine claims no paused monitor. **Resuming** sets it to `pending` and starts over: due at once, with no failed checks counted. Both are recorded in `monitor_events`. Pausing a paused monitor, or resuming a running one, changes nothing.
+* **Changes wake the check engine.** Every write sends `NOTIFY monitors_changed` (payload: the monitor's id) in its transaction, so listeners hear it on commit and a refused write sends nothing. A shorter interval applies from now, not only once the old one ends.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/monitors` | signed in | `{"monitors"}`, by name |
+| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags"}`; `name` and `type` are required → `201 {"monitor"}`; `422` with `fields` |
+| `GET /api/monitors/{id}` | signed in | `{"monitor"}`; `404` for an unknown id |
+| `PATCH /api/monitors/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is. The result is checked as a whole, so a new `type` needs a `config` that fits it → `{"monitor"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
+| `DELETE /api/monitors/{id}` | signed in, CSRF | Deletes the monitor with its results and events → `204`; `404` for an unknown id |
+| `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
+| `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
+
+A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`.
+
+The tables:
+
+| Table | What it holds |
+| -- | -- |
+| `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint). |
+| `monitor_locations` | Where a monitor runs from: `master` (the backend itself) or an agent's id, each with its own `next_run_at`, status and run of failed checks (`failures`). For now every monitor has one row, `master`, due at once when the monitor is created. |
+| `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message` and the `source` location. Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
+| `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
+
+Deleting a monitor deletes its locations, results and events with it.
 
 ## Email
 

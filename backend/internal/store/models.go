@@ -17,6 +17,16 @@ type AuthToken struct {
 	CreatedAt time.Time
 }
 
+type CheckResult struct {
+	ID        int64
+	MonitorID int64
+	CheckedAt time.Time
+	Status    string
+	LatencyMs *int32
+	Message   string
+	Source    string
+}
+
 type HousekeepingRun struct {
 	Job        string
 	StartedAt  time.Time
@@ -29,6 +39,39 @@ type LoginAttempt struct {
 	Email       string
 	Ip          *netip.Addr
 	AttemptedAt time.Time
+}
+
+type Monitor struct {
+	ID              int64
+	Name            string
+	Type            string
+	Config          []byte
+	IntervalSeconds int32
+	TimeoutSeconds  int32
+	Retries         int32
+	Paused          bool
+	Tags            []string
+	Status          string
+	StatusSince     time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type MonitorEvent struct {
+	ID         int64
+	MonitorID  int64
+	FromStatus string
+	ToStatus   string
+	At         time.Time
+	Message    string
+}
+
+type MonitorLocation struct {
+	MonitorID int64
+	Location  string
+	NextRunAt time.Time
+	Status    string
+	Failures  int32
 }
 
 type Outbox struct {

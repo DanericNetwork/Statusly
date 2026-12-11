@@ -100,7 +100,8 @@
     "expectedIPv4": "Vul een IPv4-adres in, zoals 192.0.2.1.",
     "expectedIPv6": "Vul een IPv6-adres in, zoals 2001:db8::1.",
     "expectedHost": "Vul een hostnaam in, zoals mail.example.com.",
-    "expectedTooLong": "Gebruik hoogstens 1000 tekens."
+    "expectedTooLong": "Gebruik hoogstens 1000 tekens.",
+    "graceRange": "Gebruik 0 tot 86400 seconden."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -241,6 +242,10 @@
     "dns": {
       "name": "DNS-record",
       "description": "Zoekt een domein op en controleert de records."
+    },
+    "push": {
+      "name": "Push (hartslag)",
+      "description": "Een taak roept de URL aan. Storing zodra de aanroepen stoppen."
     }
   },
   "MonitorEditor": {
@@ -268,7 +273,10 @@
     "save": "Opslaan",
     "created": "{name} is toegevoegd. De eerste controle loopt nu.",
     "saved": "{name} is opgeslagen.",
-    "saveFailed": "Het opslaan van de monitor lukte niet. Probeer het opnieuw."
+    "saveFailed": "Het opslaan van de monitor lukte niet. Probeer het opnieuw.",
+    "createdPush": "{name} is toegevoegd. Roep de push-URL aan om je te melden.",
+    "pushIntervalDescription": "Hoe vaak de taak aanroept, 20 seconden tot een dag.",
+    "pushRetriesDescription": "Gemiste of down-meldingen op rij voordat de monitor een storing meldt."
   },
   "HttpMonitor": {
     "url": "Te controleren URL",
@@ -340,6 +348,27 @@
     "resolver": "DNS-server",
     "resolverDescription": "Laat leeg om de resolver van het systeem te gebruiken, of vul een IP-adres in, eventueel met een poort, zoals 1.1.1.1 of 1.1.1.1:53.",
     "resolverPlaceholder": "Resolver van het systeem"
+  },
+  "PushMonitor": {
+    "grace": "Speling (seconden)",
+    "graceDescription": "Hoe laat een push mag zijn voordat die als gemist telt.",
+    "urlAfterSave": "De push-URL verschijnt hier zodra je de monitor toevoegt.",
+    "urlTitle": "Push-URL",
+    "urlDescription": "Roep deze URL na elke run aan met GET of POST. Voeg status=down en msg=… toe om een fout te melden, en ping=… voor een responstijd in milliseconden. De monitor meldt een storing als er binnen het interval plus de speling geen aanroep komt.",
+    "url": "Aan te roepen URL",
+    "curlExample": "Up melden",
+    "downExample": "Down melden",
+    "cronExample": "Cron, na een taak",
+    "copyLabel": "{what} kopiëren",
+    "copied": "Gekopieerd.",
+    "copyFailed": "Kopiëren lukte niet. Selecteer de tekst en kopieer die zelf.",
+    "regenerate": "Nieuwe push-URL",
+    "regenerateTitle": "Nieuwe push-URL maken?",
+    "regenerateDescription": "De huidige URL werkt meteen niet meer. Pas elke taak aan die hem aanroept.",
+    "regenerateConfirm": "Nieuwe URL maken",
+    "cancel": "Annuleren",
+    "regenerated": "De push-URL is nieuw. Pas de taken aan die hem aanroepen.",
+    "regenerateFailed": "Een nieuwe push-URL maken lukte niet. Probeer het opnieuw."
   },
   "Settings": {
     "title": "Instellingen",

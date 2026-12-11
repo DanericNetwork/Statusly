@@ -12,10 +12,11 @@ SELECT * FROM monitors WHERE id = $1 FOR UPDATE;
 -- name: CreateMonitor :one
 INSERT INTO monitors (
     name, type, config, interval_seconds, timeout_seconds, retries, tags,
-    status_since, created_at, updated_at
+    push_token, push_token_hash, status_since, created_at, updated_at
 ) VALUES (
     sqlc.arg(name), sqlc.arg(type), sqlc.arg(config), sqlc.arg(interval_seconds),
     sqlc.arg(timeout_seconds), sqlc.arg(retries), sqlc.arg(tags),
+    sqlc.narg(push_token), sqlc.narg(push_token_hash),
     sqlc.arg(now), sqlc.arg(now), sqlc.arg(now)
 )
 RETURNING *;
@@ -33,14 +34,33 @@ UPDATE monitors SET
     timeout_seconds = sqlc.arg(timeout_seconds),
     retries = sqlc.arg(retries),
     tags = sqlc.arg(tags),
+    push_token = sqlc.narg(push_token),
+    push_token_hash = sqlc.narg(push_token_hash),
     updated_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
+-- name: SetMonitorPushToken :one
+-- A new push token: the old URL stops working at once.
+UPDATE monitors
+SET push_token = sqlc.arg(push_token), push_token_hash = sqlc.arg(push_token_hash), updated_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: GetMonitorIDByPushToken :one
+SELECT id FROM monitors WHERE push_token_hash = $1;
+
 -- name: ShortenMonitorRuns :exec
 -- A shorter interval applies from now, not only after the old one ends.
+-- wait_seconds is the interval, plus the grace for a push monitor.
 UPDATE monitor_locations
-SET next_run_at = least(next_run_at, sqlc.arg(now)::timestamptz + make_interval(secs => sqlc.arg(interval_seconds)::integer))
+SET next_run_at = least(next_run_at, sqlc.arg(now)::timestamptz + make_interval(secs => sqlc.arg(wait_seconds)::integer))
+WHERE monitor_id = sqlc.arg(monitor_id);
+
+-- name: SetMonitorRuns :exec
+-- Moves every location of a monitor to the same next run, such as a push
+-- monitor's next deadline after a push.
+UPDATE monitor_locations SET next_run_at = sqlc.arg(next_run_at)
 WHERE monitor_id = sqlc.arg(monitor_id);
 
 -- name: DeleteMonitor :execrows
@@ -60,10 +80,11 @@ WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: ResetMonitorLocations :exec
--- A resumed monitor starts over: it is checked at once, and goes down only
--- after its retries fail again.
+-- A resumed monitor starts over: it is checked at next_run_at (at once, or
+-- a push monitor's first deadline), and goes down only after its retries
+-- fail again.
 UPDATE monitor_locations
-SET status = 'pending', failures = 0, next_run_at = sqlc.arg(now)
+SET status = 'pending', failures = 0, next_run_at = sqlc.arg(next_run_at)
 WHERE monitor_id = sqlc.arg(monitor_id);
 
 -- name: InsertMonitorEvent :exec

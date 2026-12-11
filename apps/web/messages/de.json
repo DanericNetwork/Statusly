@@ -100,7 +100,8 @@
     "expectedIPv4": "Gib eine IPv4-Adresse ein, etwa 192.0.2.1.",
     "expectedIPv6": "Gib eine IPv6-Adresse ein, etwa 2001:db8::1.",
     "expectedHost": "Gib einen Hostnamen ein, etwa mail.example.com.",
-    "expectedTooLong": "Verwende höchstens 1000 Zeichen."
+    "expectedTooLong": "Verwende höchstens 1000 Zeichen.",
+    "graceRange": "Verwende 0 bis 86400 Sekunden."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -241,6 +242,10 @@
     "dns": {
       "name": "DNS-Eintrag",
       "description": "Schlägt eine Domain nach und prüft ihre Einträge."
+    },
+    "push": {
+      "name": "Push (Heartbeat)",
+      "description": "Ein Job ruft die URL auf. Störung, sobald die Aufrufe ausbleiben."
     }
   },
   "MonitorEditor": {
@@ -268,7 +273,10 @@
     "save": "Speichern",
     "created": "{name} ist hinzugefügt. Die erste Prüfung läuft jetzt.",
     "saved": "{name} ist gespeichert.",
-    "saveFailed": "Der Monitor konnte nicht gespeichert werden. Versuch es noch einmal."
+    "saveFailed": "Der Monitor konnte nicht gespeichert werden. Versuch es noch einmal.",
+    "createdPush": "{name} ist hinzugefügt. Rufe die Push-URL auf, um dich zu melden.",
+    "pushIntervalDescription": "Wie oft der Job aufruft, 20 Sekunden bis ein Tag.",
+    "pushRetriesDescription": "Verpasste oder Down-Meldungen in Folge, bevor der Monitor eine Störung meldet."
   },
   "HttpMonitor": {
     "url": "Zu prüfende URL",
@@ -340,6 +348,27 @@
     "resolver": "DNS-Server",
     "resolverDescription": "Leer lassen, um den Resolver des Systems zu verwenden, oder gib eine IP-Adresse mit optionalem Port ein, etwa 1.1.1.1 oder 1.1.1.1:53.",
     "resolverPlaceholder": "Resolver des Systems"
+  },
+  "PushMonitor": {
+    "grace": "Toleranz (Sekunden)",
+    "graceDescription": "Wie spät ein Push sein darf, bevor er als verpasst zählt.",
+    "urlAfterSave": "Die Push-URL erscheint hier, sobald du den Monitor hinzufügst.",
+    "urlTitle": "Push-URL",
+    "urlDescription": "Rufe diese URL nach jedem Lauf mit GET oder POST auf. Hänge status=down und msg=… an, um einen Fehler zu melden, und ping=… für eine Antwortzeit in Millisekunden. Der Monitor meldet eine Störung, wenn innerhalb von Intervall plus Toleranz kein Aufruf kommt.",
+    "url": "Aufzurufende URL",
+    "curlExample": "Up melden",
+    "downExample": "Down melden",
+    "cronExample": "Cron, nach einem Job",
+    "copyLabel": "{what} kopieren",
+    "copied": "Kopiert.",
+    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.",
+    "regenerate": "Neue Push-URL",
+    "regenerateTitle": "Neue Push-URL erstellen?",
+    "regenerateDescription": "Die aktuelle URL funktioniert sofort nicht mehr. Passe jeden Job an, der sie aufruft.",
+    "regenerateConfirm": "Neue URL erstellen",
+    "cancel": "Abbrechen",
+    "regenerated": "Die Push-URL ist neu. Passe die Jobs an, die sie aufrufen.",
+    "regenerateFailed": "Eine neue Push-URL zu erstellen hat nicht geklappt. Versuche es noch einmal."
   },
   "Settings": {
     "title": "Einstellungen",

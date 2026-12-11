@@ -100,7 +100,8 @@
     "expectedIPv4": "Enter an IPv4 address, such as 192.0.2.1.",
     "expectedIPv6": "Enter an IPv6 address, such as 2001:db8::1.",
     "expectedHost": "Enter a host name, such as mail.example.com.",
-    "expectedTooLong": "Use at most 1000 characters."
+    "expectedTooLong": "Use at most 1000 characters.",
+    "graceRange": "Use 0 to 86400 seconds."
   },
   "LinkRequest": {
     "email": "Email",
@@ -241,6 +242,10 @@
     "dns": {
       "name": "DNS record",
       "description": "Looks up a domain and checks its records."
+    },
+    "push": {
+      "name": "Push (heartbeat)",
+      "description": "A job calls its URL. Down when the calls stop."
     }
   },
   "MonitorEditor": {
@@ -268,7 +273,10 @@
     "save": "Save",
     "created": "{name} is added. The first check runs now.",
     "saved": "{name} is saved.",
-    "saveFailed": "Saving the monitor didn't work. Try again."
+    "saveFailed": "Saving the monitor didn't work. Try again.",
+    "createdPush": "{name} is added. Call its push URL to report in.",
+    "pushIntervalDescription": "How often the job calls, 20 seconds to a day.",
+    "pushRetriesDescription": "Missed or down pushes in a row before the monitor is down."
   },
   "HttpMonitor": {
     "url": "URL to check",
@@ -340,6 +348,27 @@
     "resolver": "DNS server",
     "resolverDescription": "Leave empty to use the system's resolver, or enter an IP address with an optional port, such as 1.1.1.1 or 1.1.1.1:53.",
     "resolverPlaceholder": "System resolver"
+  },
+  "PushMonitor": {
+    "grace": "Grace (seconds)",
+    "graceDescription": "How late a push may be before it counts as missed.",
+    "urlAfterSave": "The push URL appears here once you add the monitor.",
+    "urlTitle": "Push URL",
+    "urlDescription": "Call this URL with GET or POST after every run. Add status=down and msg=… to report a failure, and ping=… for a response time in milliseconds. The monitor goes down when no call arrives within the interval plus the grace.",
+    "url": "URL to call",
+    "curlExample": "Report up",
+    "downExample": "Report down",
+    "cronExample": "Cron, after a job",
+    "copyLabel": "Copy {what}",
+    "copied": "Copied.",
+    "copyFailed": "Copying didn't work. Select the text and copy it yourself.",
+    "regenerate": "New push URL",
+    "regenerateTitle": "Make a new push URL?",
+    "regenerateDescription": "The current URL stops working at once. Update every job that calls it.",
+    "regenerateConfirm": "Make a new URL",
+    "cancel": "Cancel",
+    "regenerated": "The push URL is new. Update the jobs that call it.",
+    "regenerateFailed": "Making a new push URL didn't work. Try again."
   },
   "Settings": {
     "title": "Settings",

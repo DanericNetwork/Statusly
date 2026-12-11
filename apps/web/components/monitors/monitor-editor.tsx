@@ -59,10 +59,11 @@ function initialValues(monitor: Monitor | null): Values {
 }
 
 // The schema follows the chosen type, so its config is checked with the
-// type's own schema.
+// type's own schema. A push type has no timeout to check.
 const resolver: Resolver<Values> = (values, context, options) => {
-  const config = monitorType(values.type)?.configSchema ?? z.record(z.string(), z.unknown());
-  const schema = monitorBaseSchema.extend({ config }).superRefine(timeoutBelowInterval);
+  const def = monitorType(values.type);
+  const base = monitorBaseSchema.extend({ config: def?.configSchema ?? z.record(z.string(), z.unknown()) });
+  const schema = def?.pushed ? base : base.superRefine(timeoutBelowInterval);
   return (zodResolver(schema) as unknown as Resolver<Values>)(values, context, options);
 };
 
@@ -74,11 +75,14 @@ type Props = {
   // Tags already in use, offered as suggestions.
   knownTags: readonly string[];
   onSaved: (monitor: Monitor, created: boolean) => void;
+  // The monitor changed while the editor stays open, such as by a new push
+  // token.
+  onChanged: (monitor: Monitor) => void;
 };
 
 // Adds or edits a monitor in a sheet. The fields under the type picker come
 // from the chosen type (see components/monitors/types).
-export function MonitorEditor({ open, onOpenChange, monitor, knownTags, onSaved }: Props) {
+export function MonitorEditor({ open, onOpenChange, monitor, knownTags, onSaved, onChanged }: Props) {
   const t = useTranslations("MonitorEditor");
 
   return (
@@ -89,13 +93,13 @@ export function MonitorEditor({ open, onOpenChange, monitor, knownTags, onSaved 
           <SheetDescription>{monitor ? t("editDescription") : t("createDescription")}</SheetDescription>
         </SheetHeader>
         {/* The sheet unmounts its content when closed, so every opening starts from the monitor as stored. */}
-        <EditorForm key={monitor?.id ?? "new"} monitor={monitor} knownTags={knownTags} onSaved={onSaved} />
+        <EditorForm key={monitor?.id ?? "new"} monitor={monitor} knownTags={knownTags} onSaved={onSaved} onChanged={onChanged} />
       </SheetContent>
     </Sheet>
   );
 }
 
-function EditorForm({ monitor, knownTags, onSaved }: Omit<Props, "open" | "onOpenChange">) {
+function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "open" | "onOpenChange">) {
   const t = useTranslations("MonitorEditor");
   const typeText = useTypeText();
   const form = useForm<Values>({ resolver, defaultValues: initialValues(monitor) });
@@ -117,13 +121,17 @@ function EditorForm({ monitor, knownTags, onSaved }: Omit<Props, "open" | "onOpe
       type: values.type,
       config: def.toConfig(values.config),
       interval_seconds: values.interval_seconds,
-      timeout_seconds: values.timeout_seconds,
+      // A push monitor's timeout is hidden and unused, but the backend
+      // still wants one shorter than the interval.
+      timeout_seconds: def.pushed
+        ? Math.max(1, Math.min(values.timeout_seconds, values.interval_seconds - 1))
+        : values.timeout_seconds,
       retries: values.retries,
       tags: values.tags,
     };
     try {
       const saved = monitor ? await updateMonitor(monitor.id, input) : await createMonitor(input);
-      toast.success(t(monitor ? "saved" : "created", { name: saved.name }));
+      toast.success(t(monitor ? "saved" : def.pushed ? "createdPush" : "created", { name: saved.name }));
       onSaved(saved, monitor === null);
     } catch (err) {
       const names: string[] = [...BASE_FIELDS, ...def.configFields.map((f) => `config.${f}`)];
@@ -166,20 +174,30 @@ function EditorForm({ monitor, knownTags, onSaved }: Omit<Props, "open" | "onOpe
             <TagsField name="tags" label={t("tags")} description={t("tagsDescription")} known={knownTags} />
           </FieldGroup>
 
-          {def ? <def.Fields monitor={monitor} /> : <p className="text-sm text-muted-foreground">{t("unknownType", { type })}</p>}
+          {def ? (
+            <def.Fields monitor={monitor} onMonitorChange={onChanged} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("unknownType", { type })}</p>
+          )}
 
           <FieldSet>
             <FieldLegend>{t("checking")}</FieldLegend>
-            <FieldGroup className="grid gap-4 sm:grid-cols-3">
+            <FieldGroup className={def?.pushed ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-3"}>
               <NumberField
                 name="interval_seconds"
                 label={t("interval")}
-                description={t("intervalDescription")}
+                description={def?.pushed ? t("pushIntervalDescription") : t("intervalDescription")}
                 min={MIN_INTERVAL}
                 max={MAX_INTERVAL}
               />
-              <NumberField name="timeout_seconds" label={t("timeout")} description={t("timeoutDescription")} min={1} />
-              <NumberField name="retries" label={t("retries")} description={t("retriesDescription")} min={0} max={MAX_RETRIES} />
+              {!def?.pushed && <NumberField name="timeout_seconds" label={t("timeout")} description={t("timeoutDescription")} min={1} />}
+              <NumberField
+                name="retries"
+                label={t("retries")}
+                description={def?.pushed ? t("pushRetriesDescription") : t("retriesDescription")}
+                min={0}
+                max={MAX_RETRIES}
+              />
             </FieldGroup>
           </FieldSet>
         </div>

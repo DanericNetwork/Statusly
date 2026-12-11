@@ -1,7 +1,7 @@
 // Package monitor owns monitors: what to check, how often and from where.
-// It serves the /api/monitors routes. Every write sends NOTIFY
-// monitors_changed in its transaction, so the check engine picks the change
-// up on commit.
+// It serves the /api/monitors routes and the push route, /api/push/{token}.
+// Every write sends NOTIFY monitors_changed in its transaction, so the
+// check engine picks the change up on commit.
 //
 // The instance is shared: every signed-in user sees and changes every
 // monitor, so the handlers check no ownership.
@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
+	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -53,26 +55,35 @@ const (
 
 // Service serves the monitor routes.
 type Service struct {
-	pool   *pgxpool.Pool
-	q      *store.Queries
-	checks *check.Registry
-	box    *crypt.Box
-	log    *slog.Logger
-	now    func() time.Time
+	pool      *pgxpool.Pool
+	q         *store.Queries
+	checks    *check.Registry
+	box       *crypt.Box
+	publicURL func() string
+	log       *slog.Logger
+	now       func() time.Time
+	// The push route's rate limits, per client IP and per monitor.
+	pushByIP, pushByMonitor *ratelimit.Limiter
 }
 
 // New returns a Service backed by pool. checks holds the monitor types a
-// monitor may have; box encrypts the secrets in their configs. A nil logger
-// means slog.Default().
-func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, logger *slog.Logger) *Service {
+// monitor may have; box encrypts the secrets in their configs and the push
+// tokens. publicURL is the site's address, read each time a push URL is
+// shown. A nil logger means slog.Default().
+func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, publicURL func() string, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{pool: pool, q: store.New(pool), checks: checks, box: box, log: logger, now: time.Now}
+	return &Service{
+		pool: pool, q: store.New(pool), checks: checks, box: box, publicURL: publicURL, log: logger, now: time.Now,
+		pushByIP:      ratelimit.New(pushEveryIP, pushBurstIP),
+		pushByMonitor: ratelimit.New(pushEveryMonitor, pushBurstMonitor),
+	}
 }
 
 // Monitor is a monitor as the API returns it. Intervals and timeouts are in
-// seconds. Secrets in Config are masked.
+// seconds. Secrets in Config are masked. A push monitor has its push token
+// and the URL to call with it.
 type Monitor struct {
 	ID              int64           `json:"id"`
 	Name            string          `json:"name"`
@@ -87,6 +98,8 @@ type Monitor struct {
 	StatusSince     time.Time       `json:"status_since"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
+	PushToken       string          `json:"push_token,omitempty"`
+	PushURL         string          `json:"push_url,omitempty"`
 }
 
 func (s *Service) monitorFrom(row store.Monitor) Monitor {
@@ -94,7 +107,7 @@ func (s *Service) monitorFrom(row store.Monitor) Monitor {
 	if tags == nil {
 		tags = []string{}
 	}
-	return Monitor{
+	m := Monitor{
 		ID:              row.ID,
 		Name:            row.Name,
 		Type:            row.Type,
@@ -109,6 +122,10 @@ func (s *Service) monitorFrom(row store.Monitor) Monitor {
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,
 	}
+	if row.PushToken != nil {
+		m.PushToken, m.PushURL = s.pushURL(row.ID, *row.PushToken)
+	}
+	return m
 }
 
 // input is a POST or PATCH body. A missing field keeps its current value
@@ -298,9 +315,9 @@ func notify(ctx context.Context, q *store.Queries, id int64) error {
 	return q.NotifyMonitorsChanged(ctx, strconv.FormatInt(id, 10))
 }
 
-// create stores a new monitor with its master location, due at once. v
-// passed validation; its secrets are encrypted here, and a mask sent as one
-// is an *invalidError.
+// create stores a new monitor with its master location, due at once (a
+// push monitor at its first deadline). v passed validation; its secrets are
+// encrypted here, and a mask sent as one is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 	var row store.Monitor
 	config, fields, err := s.seal(v.typ, v.config, "", nil)
@@ -309,6 +326,13 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 	}
 	if fields != nil {
 		return row, &invalidError{fields: fields}
+	}
+	var token *string
+	var hash []byte
+	if _, pushed := s.pushed(v.typ); pushed {
+		if token, hash, err = s.newPushToken(); err != nil {
+			return row, err
+		}
 	}
 	now := s.now()
 	err = s.inTx(ctx, func(q *store.Queries) error {
@@ -321,13 +345,15 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 			TimeoutSeconds:  v.timeout,
 			Retries:         v.retries,
 			Tags:            v.tags,
+			PushToken:       token,
+			PushTokenHash:   hash,
 			Now:             now,
 		})
 		if err != nil {
 			return err
 		}
 		err = q.CreateMonitorLocation(ctx, store.CreateMonitorLocationParams{
-			MonitorID: row.ID, Location: LocationMaster, NextRunAt: now,
+			MonitorID: row.ID, Location: LocationMaster, NextRunAt: s.firstRun(row, now),
 		})
 		if err != nil {
 			return err
@@ -339,7 +365,9 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 
 // update applies in to a monitor. A validation problem is an *invalidError.
 // Without a new config, the stored one is decrypted, so it is validated and
-// sealed again like a config that was sent, also under a new type.
+// sealed again like a config that was sent, also under a new type. A
+// monitor that becomes a push monitor gets a push token and its first
+// deadline; one that stops being one loses its token.
 func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor, error) {
 	var row store.Monitor
 	now := s.now()
@@ -365,6 +393,17 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		if fields != nil {
 			return &invalidError{fields: fields}
 		}
+		token, hash := old.PushToken, old.PushTokenHash
+		_, pushedBefore := s.pushed(old.Type)
+		_, pushed := s.pushed(v.typ)
+		switch {
+		case !pushed:
+			token, hash = nil, nil
+		case token == nil:
+			if token, hash, err = s.newPushToken(); err != nil {
+				return err
+			}
+		}
 		row, err = q.UpdateMonitor(ctx, store.UpdateMonitorParams{
 			ID:              id,
 			Name:            v.name,
@@ -374,14 +413,20 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 			TimeoutSeconds:  v.timeout,
 			Retries:         v.retries,
 			Tags:            v.tags,
+			PushToken:       token,
+			PushTokenHash:   hash,
 			Now:             now,
 		})
 		if err != nil {
 			return err
 		}
-		err = q.ShortenMonitorRuns(ctx, store.ShortenMonitorRunsParams{
-			MonitorID: id, IntervalSeconds: row.IntervalSeconds, Now: now,
-		})
+		if pushed && !pushedBefore {
+			err = q.SetMonitorRuns(ctx, store.SetMonitorRunsParams{MonitorID: id, NextRunAt: s.firstRun(row, now)})
+		} else {
+			err = q.ShortenMonitorRuns(ctx, store.ShortenMonitorRunsParams{
+				MonitorID: id, WaitSeconds: int32(min(s.wait(row)/time.Second, math.MaxInt32)), Now: now, //nolint:gosec // bounded by min
+			})
+		}
 		if err != nil {
 			return err
 		}
@@ -427,7 +472,8 @@ func (s *Service) pause(ctx context.Context, id int64) (store.Monitor, error) {
 }
 
 // resume starts a paused monitor over: pending, with its locations reset
-// and due at once. Resuming a running monitor changes nothing.
+// and due at once (a push monitor at its first deadline). Resuming a
+// running monitor changes nothing.
 func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
 	var row store.Monitor
 	now := s.now()
@@ -440,7 +486,8 @@ func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
 		if row, err = q.ResumeMonitor(ctx, store.ResumeMonitorParams{ID: id, Now: now}); err != nil {
 			return err
 		}
-		if err := q.ResetMonitorLocations(ctx, store.ResetMonitorLocationsParams{MonitorID: id, Now: now}); err != nil {
+		err = q.ResetMonitorLocations(ctx, store.ResetMonitorLocationsParams{MonitorID: id, NextRunAt: s.firstRun(row, now)})
+		if err != nil {
 			return err
 		}
 		if err := recordChange(ctx, q, id, StatusPaused, StatusPending, now, ""); err != nil {

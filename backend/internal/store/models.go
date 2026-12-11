@@ -68,6 +68,8 @@ type Monitor struct {
 	StatusSince     time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PushToken       *string
+	PushTokenHash   []byte
 }
 
 type MonitorEvent struct {

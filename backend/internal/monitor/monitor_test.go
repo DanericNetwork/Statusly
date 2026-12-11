@@ -18,9 +18,13 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 )
+
+// testPublicURL is the site's address in the tests, the base of push URLs.
+const testPublicURL = "https://status.example.com/"
 
 // testChecker is the monitor type the tests register: its config needs a
 // non-empty "target" string. Check calls answer with the target, or is up
@@ -75,11 +79,12 @@ func newEnv(t *testing.T) *env {
 	checks := check.NewRegistry()
 	checks.Register("test", e.checker)
 	checks.Register("secret", e.secrets)
+	checks.Register(pushcheck.Type, pushcheck.New())
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.s = New(e.pool, checks, box, discard)
+	e.s = New(e.pool, checks, box, func() string { return testPublicURL }, discard)
 	e.s.now = func() time.Time { return e.now }
 
 	mux := http.NewServeMux()
@@ -109,6 +114,7 @@ func (e *env) signIn() {
 type answer struct {
 	status int
 	body   map[string]any
+	header http.Header
 }
 
 // do sends a request with e's cookies and CSRF token. A string body is sent

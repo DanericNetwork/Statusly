@@ -59,10 +59,11 @@ function mockBackend(answer?: { status: number; body: unknown }) {
 
 function renderEditor(monitor: Monitor | null) {
   const onSaved = vi.fn();
+  const onChanged = vi.fn();
   const view = renderWithProviders(
-    <MonitorEditor open onOpenChange={vi.fn()} monitor={monitor} knownTags={["prod", "eu"]} onSaved={onSaved} />,
+    <MonitorEditor open onOpenChange={vi.fn()} monitor={monitor} knownTags={["prod", "eu"]} onSaved={onSaved} onChanged={onChanged} />,
   );
-  return { ...view, onSaved, sheet: screen.getByRole("dialog") };
+  return { ...view, onSaved, onChanged, sheet: screen.getByRole("dialog") };
 }
 
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
@@ -289,5 +290,84 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
     });
+  });
+
+  it("adds a push monitor without a timeout", async () => {
+    const calls = mockBackend();
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("radio", { name: /Push \(heartbeat\)/ }));
+    expect(within(sheet).queryByLabelText("Timeout (seconds)")).not.toBeInTheDocument();
+    expect(within(sheet).getByText("The push URL appears here once you add the monitor.")).toBeInTheDocument();
+    await user.type(within(sheet).getByLabelText("Name"), "Nightly backup");
+    await user.clear(within(sheet).getByLabelText("Grace (seconds)"));
+    await user.type(within(sheet).getByLabelText("Grace (seconds)"), "90000");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Use 0 to 86400 seconds.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(sheet).getByLabelText("Grace (seconds)"));
+    await user.type(within(sheet).getByLabelText("Grace (seconds)"), "300");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true));
+    expect(writes(calls)[0].body).toEqual({
+      name: "Nightly backup",
+      type: "push",
+      config: { grace_seconds: 300 },
+      interval_seconds: 60,
+      timeout_seconds: 10,
+      retries: 0,
+      tags: [],
+    });
+  });
+
+  it("shows a push monitor's URL and makes a new one", async () => {
+    const pushed: Monitor = {
+      ...STORED,
+      type: "push",
+      config: { grace_seconds: 60 },
+      interval_seconds: 60,
+      timeout_seconds: 50,
+      push_token: "OLDTOKEN",
+      push_url: "https://status.example.com/api/push/OLDTOKEN",
+    };
+    const renewed = { ...pushed, push_token: "NEWTOKEN", push_url: "https://status.example.com/api/push/NEWTOKEN" };
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? "GET";
+        const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+        calls.push({ method, url, body });
+        const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+        if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+        if (url === "/api/monitors/7/push-token") return json(200, { monitor: renewed });
+        return json(200, { monitor: { ...pushed, ...(body as object) } });
+      }),
+    );
+    const { user, sheet, onChanged, onSaved, rerender } = renderEditor(pushed);
+
+    expect(within(sheet).getByLabelText("URL to call")).toHaveValue(pushed.push_url);
+    expect(within(sheet).getByLabelText("Report down")).toHaveValue(`curl -fsS -m 10 --retry 3 -o /dev/null "${pushed.push_url}?status=down&msg=Backup%20failed"`);
+    await user.click(within(sheet).getByRole("button", { name: "Copy URL to call" }));
+    expect(await navigator.clipboard.readText()).toBe(pushed.push_url);
+
+    // A new URL needs a confirmation, then goes to the parent.
+    await user.click(within(sheet).getByRole("button", { name: "New push URL" }));
+    expect(writes(calls)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Make a new URL" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(renewed));
+    expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/monitors/7/push-token"]);
+    rerender(
+      <MonitorEditor open onOpenChange={vi.fn()} monitor={renewed} knownTags={[]} onSaved={onSaved} onChanged={onChanged} />,
+    );
+    expect(screen.getByLabelText("URL to call")).toHaveValue(renewed.push_url);
+
+    // The hidden timeout follows a shorter interval, so the backend takes it.
+    await user.clear(screen.getByLabelText("Interval (seconds)"));
+    await user.type(screen.getByLabelText("Interval (seconds)"), "30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls).at(-1)?.body).toEqual(expect.objectContaining({ interval_seconds: 30, timeout_seconds: 29 }));
   });
 });

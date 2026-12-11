@@ -63,6 +63,16 @@ type SecretHolder interface {
 	Secrets() []string
 }
 
+// Pushed is implemented by a Checker whose results are pushed to the
+// backend, by a cron job or a service calling its monitor's push URL, rather
+// than checked. Such a monitor has a push token. Each push moves its
+// deadline to the interval plus Grace(config) from then; when the deadline
+// passes without one, the check engine runs Check, which reports the
+// missing push as down.
+type Pushed interface {
+	Grace(config json.RawMessage) time.Duration
+}
+
 // Run runs one check with a timeout and cleans up its result: a panic
 // becomes a down result (and is logged with its stack), an unknown status
 // counts as down, the message is cut to MaxMessage and a missing latency
@@ -85,9 +95,15 @@ func Run(ctx context.Context, c Checker, config json.RawMessage, timeout time.Du
 		if res.Latency <= 0 {
 			res.Latency = time.Since(start)
 		}
-		res.Message = shorten(strings.TrimSpace(res.Message), MaxMessage)
+		res.Message = Message(res.Message)
 	}()
 	return c.Check(ctx, config)
+}
+
+// Message cleans up a result's message: trimmed and cut to MaxMessage
+// characters, ending in "…" when it was cut.
+func Message(s string) string {
+	return shorten(strings.TrimSpace(s), MaxMessage)
 }
 
 // shorten cuts s to at most n characters, ending in "…" when it cut.

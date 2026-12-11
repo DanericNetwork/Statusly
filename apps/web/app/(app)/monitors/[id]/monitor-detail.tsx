@@ -350,6 +350,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
           setState({ kind: "ready", monitor: saved });
           setEditorOpen(false);
         }}
+        onChanged={(changed) => setState({ kind: "ready", monitor: changed })}
       />
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

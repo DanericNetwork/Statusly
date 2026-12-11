@@ -10,10 +10,11 @@ import (
 const maxBody = 64 << 10
 
 // apiError is the API error format: {"error": "message"}, plus "fields" for
-// validation errors per field.
+// validation errors per field and "code" for a refusal a client acts on.
 type apiError struct {
 	Error  string            `json:"error"`
 	Fields map[string]string `json:"fields,omitempty"`
+	Code   string            `json:"code,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

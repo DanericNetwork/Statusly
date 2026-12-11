@@ -112,7 +112,7 @@ func TestTwoBackendsCheckOnce(t *testing.T) {
 	}
 
 	// A second backend: its own service on the same database.
-	other := New(e.pool, e.s.checks, e.s.box, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	other := New(e.pool, e.s.checks, e.s.box, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	other.now = e.s.now
 	backends := []*Worker{e.worker(3), other.Worker(func() int { return 3 })}
 	run := func() {

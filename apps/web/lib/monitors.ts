@@ -11,7 +11,8 @@ import { change } from "./session";
 export type MonitorStatus = "pending" | "up" | "down" | "paused";
 
 // A monitor as the API returns it. Intervals and timeouts are in seconds;
-// secrets in config are masked.
+// secrets in config are masked. A push monitor has its push token and the
+// URL to call with it.
 export type Monitor = {
   id: number;
   name: string;
@@ -26,6 +27,8 @@ export type Monitor = {
   status_since: string;
   created_at: string;
   updated_at: string;
+  push_token?: string;
+  push_url?: string;
 };
 
 // The newest check of a monitor.
@@ -194,6 +197,11 @@ export async function pauseMonitor(id: number): Promise<Monitor> {
 
 export async function resumeMonitor(id: number): Promise<Monitor> {
   return (await change<{ monitor: Monitor }>("POST", `/api/monitors/${id}/resume`)).monitor;
+}
+
+// A push monitor's new token: the old push URL stops working at once.
+export async function regeneratePushToken(id: number): Promise<Monitor> {
+  return (await change<{ monitor: Monitor }>("POST", `/api/monitors/${id}/push-token`)).monitor;
 }
 
 const HOUR_MS = 60 * 60 * 1000;

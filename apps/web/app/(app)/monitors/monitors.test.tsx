@@ -63,7 +63,8 @@ function mockBackend(monitors: Monitor[], latencies: Record<number, number | nul
       return json(200, { monitors: monitors.map((m) => summary(m, latencies[m.id] ?? null)) });
     }
     if (method === "POST" && url === "/api/monitors") {
-      return json(201, { monitor: monitor(9, body.name, { ...body, status: "pending" }) });
+      const push = body.type === "push" ? { push_token: "TOKEN", push_url: "https://status.example.com/api/push/TOKEN" } : {};
+      return json(201, { monitor: monitor(9, body.name, { ...body, ...push, status: "pending" }) });
     }
     const action = /^\/api\/monitors\/(\d+)\/(pause|resume)$/.exec(url);
     if (method === "POST" && action) {
@@ -166,6 +167,21 @@ describe("Monitors", () => {
     expect(within(row("Shop")).getByRole("img", { name: "Up" })).toBeInTheDocument();
     expect(within(row("Shop")).getByText("100%")).toBeInTheDocument();
     expect(loads(calls)).toBe(before);
+  });
+
+  it("keeps the editor open on a new push monitor to show its URL", async () => {
+    mockBackend([]);
+    const { user } = renderWithProviders(<Monitors />);
+
+    expect(await screen.findByText("No monitors yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add monitor" }));
+    const sheet = await screen.findByRole("dialog", { name: "Add monitor" });
+    await user.click(within(sheet).getByRole("radio", { name: /Push \(heartbeat\)/ }));
+    await user.type(within(sheet).getByLabelText("Name"), "Backup");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    const edit = await screen.findByRole("dialog", { name: "Edit Backup" });
+    expect(within(edit).getByLabelText("URL to call")).toHaveValue("https://status.example.com/api/push/TOKEN");
   });
 
   it("reads everything again when the stream reconnects or names an unknown monitor", async () => {

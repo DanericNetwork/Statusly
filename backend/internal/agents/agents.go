@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
@@ -319,27 +320,13 @@ func (s *Service) remove(ctx context.Context, id int64) error {
 	})
 }
 
-// Report is what an agent says about itself when it enrolls.
-type Report struct {
-	Version  string `json:"version"`
-	Hostname string `json:"hostname"`
-	OS       string `json:"os"`
-	Arch     string `json:"arch"`
-}
-
 // errBadToken means an enrollment token is unknown, used or expired.
 var errBadToken = errors.New("agents: the enrollment token is unknown, used or expired")
 
-// Enrolled is an agent as the agent routes see it.
-type Enrolled struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-}
-
 // enroll trades an enrollment token for a new credential.
-func (s *Service) enroll(ctx context.Context, token string, rep Report, ip *netip.Addr) (Enrolled, string, error) {
+func (s *Service) enroll(ctx context.Context, token string, rep agentapi.Report, ip *netip.Addr) (agentapi.Agent, string, error) {
 	credential, hash := newSecret()
-	var agent Enrolled
+	var agent agentapi.Agent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		now := s.now()
@@ -359,11 +346,11 @@ func (s *Service) enroll(ctx context.Context, token string, rep Report, ip *neti
 		if err != nil {
 			return fmt.Errorf("enroll: %w", err)
 		}
-		agent = Enrolled{ID: row.ID, Name: row.Name}
+		agent = agentapi.Agent{ID: row.ID, Name: row.Name}
 		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now)
 	})
 	if err != nil {
-		return Enrolled{}, "", err
+		return agentapi.Agent{}, "", err
 	}
 	return agent, credential, nil
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 )
@@ -112,7 +113,7 @@ func TestAgentRunsItsMonitors(t *testing.T) {
 
 	got := e.agent(http.MethodGet, "/api/agent/v1/config", credential, "203.0.113.7", nil)
 	want(t, got, http.StatusOK)
-	cfg := decode[agentConfig](t, got.body)
+	cfg := decode[agentapi.Config](t, got.body)
 	if len(cfg.Monitors) != 1 || cfg.Monitors[0].ID != m.ID || cfg.Monitors[0].Type != "http" ||
 		string(cfg.Monitors[0].Config) != `{"url":"https://intranet.example/health"}` {
 		t.Fatalf("config %s", got.raw)
@@ -342,7 +343,7 @@ func TestConfigLongPoll(t *testing.T) {
 	admin := e.signUp("root@example.com", auth.RoleAdmin)
 	a, credential := e.enrolled(admin, "Office")
 	m := admin.addMonitor("Intranet", strconv.FormatInt(a.ID, 10))
-	first := decode[agentConfig](t, e.agentWith(credential, nil, "").body)
+	first := decode[agentapi.Config](t, e.agentWith(credential, nil, "").body)
 	match := map[string]string{"If-None-Match": `"` + first.Revision + `"`}
 
 	got := e.agentWith(credential, match, "?wait=50ms")
@@ -355,7 +356,7 @@ func TestConfigLongPoll(t *testing.T) {
 	select {
 	case got := <-answered:
 		want(t, got, http.StatusOK)
-		next := decode[agentConfig](t, got.body)
+		next := decode[agentapi.Config](t, got.body)
 		if next.Revision == first.Revision || len(next.Monitors) != 1 || next.Monitors[0].Name != "Intranet 2" {
 			t.Errorf("config after the change %s", got.raw)
 		}

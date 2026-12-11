@@ -2,7 +2,6 @@ package monitor
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/state"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
@@ -27,35 +27,24 @@ import (
 // RollupEvery and a tick. An older result asks for a backfill.
 const lateResult = recordTimeout + time.Minute
 
-// AgentMonitor is a monitor as an agent gets it: what to check and how,
-// with its secrets in the clear, since the agent checks with them.
-type AgentMonitor struct {
-	ID              int64           `json:"id"`
-	Name            string          `json:"name"`
-	Type            string          `json:"type"`
-	Config          json.RawMessage `json:"config"`
-	IntervalSeconds int32           `json:"interval_seconds"`
-	TimeoutSeconds  int32           `json:"timeout_seconds"`
-	Retries         int32           `json:"retries"`
-}
-
-// AgentMonitors returns the monitors an agent runs, by id. Paused monitors
-// are left out, since nobody checks them. A monitor whose stored secret
-// doesn't decrypt (another APP_SECRET_KEY) is left out with a warning,
-// rather than sent without its secret.
-func (s *Service) AgentMonitors(ctx context.Context, agentID int64) ([]AgentMonitor, error) {
+// AgentMonitors returns the monitors an agent runs, by id, with their
+// secrets in the clear. Paused monitors are left out, since nobody checks
+// them. A monitor whose stored secret doesn't decrypt (another
+// APP_SECRET_KEY) is left out with a warning, rather than sent without its
+// secret.
+func (s *Service) AgentMonitors(ctx context.Context, agentID int64) ([]agentapi.Monitor, error) {
 	rows, err := s.q.ListAgentMonitors(ctx, AgentLocation(agentID))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]AgentMonitor, 0, len(rows))
+	out := make([]agentapi.Monitor, 0, len(rows))
 	for _, row := range rows {
 		config, err := s.open(row.Type, row.Config)
 		if err != nil {
 			s.log.WarnContext(ctx, "left a monitor out of an agent's config", "monitor_id", row.ID, "agent_id", agentID, "error", err)
 			continue
 		}
-		out = append(out, AgentMonitor{
+		out = append(out, agentapi.Monitor{
 			ID: row.ID, Name: row.Name, Type: row.Type, Config: config,
 			IntervalSeconds: row.IntervalSeconds, TimeoutSeconds: row.TimeoutSeconds, Retries: row.Retries,
 		})

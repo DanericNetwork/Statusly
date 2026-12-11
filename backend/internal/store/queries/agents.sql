@@ -66,15 +66,17 @@ RETURNING a.id, a.name, prev.status AS previous_status;
 
 -- name: TouchAgentByCredential :one
 -- Finds the agent a credential belongs to and records that it was seen,
--- which makes it online. previous_status says whether it was offline. A
--- revoked agent's row is gone, so its credential finds nothing.
+-- which makes it online, and the version it reported, if any.
+-- previous_status says whether it was offline. A revoked agent's row is
+-- gone, so its credential finds nothing.
 WITH prev AS (
     SELECT p.id, p.status FROM agents p WHERE p.credential_hash = sqlc.arg(credential_hash) FOR NO KEY UPDATE
 )
 UPDATE agents a SET
     status = 'online',
     last_seen_at = sqlc.arg(now)::timestamptz,
-    last_ip = coalesce(sqlc.narg(last_ip), a.last_ip)
+    last_ip = coalesce(sqlc.narg(last_ip), a.last_ip),
+    version = coalesce(sqlc.narg(version), a.version)
 FROM prev
 WHERE a.id = prev.id
 RETURNING a.id, a.name, prev.status AS previous_status;

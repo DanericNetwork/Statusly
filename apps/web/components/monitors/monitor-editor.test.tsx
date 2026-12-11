@@ -163,6 +163,32 @@ describe("MonitorEditor", () => {
     expect(toastError).toHaveBeenCalledWith('unknown setting "timeout"');
   });
 
+  it("adds a DNS monitor and checks the expected value against the record type", async () => {
+    const calls = mockBackend();
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("radio", { name: /DNS record/ }));
+    await user.type(within(sheet).getByLabelText("Name"), "Mail");
+    await user.type(within(sheet).getByLabelText("Domain name"), "example.com");
+    // An A record's expected value is an IPv4 address.
+    await user.type(within(sheet).getByLabelText("Expected value"), "mx1.example.com");
+    await user.type(within(sheet).getByLabelText("DNS server"), "1.1.1.1:5353");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Enter an IPv4 address, such as 192.0.2.1.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    // For MX it is the mail server's host name.
+    await user.selectOptions(within(sheet).getByLabelText("Record type"), "MX");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true));
+    expect(writes(calls)[0].body).toMatchObject({
+      name: "Mail",
+      type: "dns",
+      config: { hostname: "example.com", record_type: "MX", resolver: "1.1.1.1:5353", expected: "mx1.example.com" },
+    });
+  });
+
   it("edits a monitor and keeps its saved password", async () => {
     const calls = mockBackend();
     const { user, sheet, onSaved } = renderEditor(STORED);

@@ -28,6 +28,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/dnscheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
@@ -175,6 +176,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	// registered here is refused with 422.
 	checks := check.NewRegistry()
 	checks.Register(httpcheck.Type, httpcheck.New(version))
+	checks.Register(dnscheck.Type, dnscheck.New())
 	monitors := monitor.New(pool, checks, box, logger)
 	hub := events.New(pool, logger)
 

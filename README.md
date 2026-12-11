@@ -52,6 +52,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
+  internal/check/dnscheck/ the DNS record monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -525,6 +526,33 @@ Type `http` (`backend/internal/check/httpcheck`) requests a URL and checks the a
   | JSON | `JSON path "status" is "degraded", not "ok"`, `JSON path "tags" doesn't contain "eu"`, `JSON path "data.status" not found`, `body is not JSON`, `body is over 1 MB, too large for the JSON check` |
 
   An up result says `status 200`.
+
+### DNS monitors
+
+Type `dns` (`backend/internal/check/dnscheck`) looks up one record type of a domain: does it resolve, and when asked, to the value we expect. It uses the standard library's `net.Resolver`, no DNS library. Only `hostname` is required:
+
+| Setting | Default | What it does |
+| -- | -- | -- |
+| `hostname` | | The domain name to look up, such as `example.com` or `_sip._tcp.example.com` (labels of letters, digits, hyphens and underscores; at most 253 characters; a trailing dot is allowed; not an IP address) |
+| `record_type` | `A` | `A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS` or `SRV` |
+| `resolver` | the system's | The DNS server to ask, as `IP` or `IP:port` (port 53 by default; IPv6 as `[2606:4700:4700::1111]:53`) |
+| `expected` | none | The check is up only when one of the records has this value. `A` and `AAAA`: an IPv4 or IPv6 address, compared as an address (`2001:DB8::1` equals `2001:db8::1`). `CNAME`, `MX`, `NS` and `SRV`: a host name (for `MX` the mail server, for `SRV` the target), case-insensitive, a trailing dot ignored. `TXT`: the record's whole text, case-sensitive, at most 1000 characters |
+
+* **Names are looked up as given.** The name is always rooted, so no search domain from `resolv.conf` is tried.
+* **A chosen resolver** gets every query: the checker builds a `net.Resolver` with Go's own resolver (`PreferGo`) and a `Dial` that connects to it, over UDP, or TCP when an answer is truncated. Retries come from the host's `resolv.conf`. Like the system's resolver, it may answer `A`, `AAAA` and `CNAME` from `/etc/hosts` first, where `nsswitch.conf` says so.
+* **`CNAME`** is the name's CNAME target. A name without a CNAME record is down, even when it has addresses.
+* **The timeout bounds the whole lookup**, retries included. **Latency** is the time the lookup took.
+* **One line says why.** An up result lists the records, such as `resolves to 10 mx1.example.com, 20 mx2.example.com` (`MX` with its preference, `SRV` as priority, weight, port and target, `TXT` quoted). A down result says:
+
+  | Failure | Message |
+  | -- | -- |
+  | No such name, or no record of the type | `no MX record found for example.com` (Go's resolver doesn't tell NXDOMAIN from a name without records of the type) |
+  | Value not found | `expected 192.0.2.9, got 192.0.2.1, 192.0.2.2` |
+  | Too slow | `timed out after 10s` |
+  | Nothing listens at the resolver | `no DNS server answers at 192.0.2.53:53` |
+  | The server fails | `DNS: server misbehaving` (`SERVFAIL`, `REFUSED`) |
+
+* **Tests** run the checker against a stub DNS server on `127.0.0.1` (`dnscheck_test.go`) that answers from a small zone, NXDOMAIN and SERVFAIL included.
 
 ### Uptime stats
 

@@ -85,7 +85,15 @@
     "urlTooLong": "Verwende höchstens 2048 Zeichen.",
     "headersInvalid": "Schreib jeden Header als Name: Wert, einen pro Zeile.",
     "statusesRequired": "Akzeptiere mindestens einen Statuscode.",
-    "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299."
+    "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299.",
+    "hostnameRequired": "Gib einen Domainnamen ein.",
+    "hostnameInvalid": "Gib einen Domainnamen ein, etwa example.com.",
+    "hostnameTooLong": "Verwende höchstens 253 Zeichen.",
+    "resolverInvalid": "Gib eine IP-Adresse mit optionalem Port ein, etwa 1.1.1.1:53.",
+    "expectedIPv4": "Gib eine IPv4-Adresse ein, etwa 192.0.2.1.",
+    "expectedIPv6": "Gib eine IPv6-Adresse ein, etwa 2001:db8::1.",
+    "expectedHost": "Gib einen Hostnamen ein, etwa mail.example.com.",
+    "expectedTooLong": "Verwende höchstens 1000 Zeichen."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -214,6 +222,10 @@
     "http": {
       "name": "HTTP(S)-Anfrage",
       "description": "Ruft eine URL ab und prüft die Antwort."
+    },
+    "dns": {
+      "name": "DNS-Eintrag",
+      "description": "Schlägt eine Domain nach und prüft ihre Einträge."
     }
   },
   "MonitorEditor": {
@@ -275,6 +287,33 @@
       "contains": "Enthält"
     },
     "jsonValue": "Wert"
+  },
+  "DnsMonitor": {
+    "hostname": "Domainname",
+    "recordType": "Eintragstyp",
+    "types": {
+      "A": "A (IPv4-Adresse)",
+      "AAAA": "AAAA (IPv6-Adresse)",
+      "CNAME": "CNAME (Alias)",
+      "MX": "MX (Mailserver)",
+      "TXT": "TXT (Text)",
+      "NS": "NS (Nameserver)",
+      "SRV": "SRV (Dienst)"
+    },
+    "expected": "Erwarteter Wert",
+    "expectedDescription": {
+      "A": "Eine IPv4-Adresse, etwa 192.0.2.1.",
+      "AAAA": "Eine IPv6-Adresse, etwa 2001:db8::1.",
+      "CNAME": "Der Hostname, auf den der Alias zeigt.",
+      "MX": "Der Hostname eines Mailservers, ohne Priorität.",
+      "TXT": "Der ganze Text des Eintrags, mit Groß- und Kleinschreibung.",
+      "NS": "Der Hostname eines Nameservers.",
+      "SRV": "Der Hostname des Ziels, ohne Priorität, Gewicht oder Port."
+    },
+    "expectedHint": "Erreichbar, sobald ein Eintrag passt. Leer lassen, um nur zu prüfen, ob der Eintrag existiert.",
+    "resolver": "DNS-Server",
+    "resolverDescription": "Leer lassen, um den Resolver des Systems zu verwenden, oder gib eine IP-Adresse mit optionalem Port ein, etwa 1.1.1.1 oder 1.1.1.1:53.",
+    "resolverPlaceholder": "Resolver des Systems"
   },
   "Settings": {
     "title": "Einstellungen",

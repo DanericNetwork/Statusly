@@ -1,0 +1,32 @@
+{
+  "text": "🔴 DB hat eine Störung: &lt;!here&gt; &amp; &lt;@U123&gt;",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "🔴 DB"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "DB hat eine Störung: <!here> & <@U123>"
+      }
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {
+          "type": "button",
+          "text": {
+            "type": "plain_text",
+            "text": "Monitor öffnen"
+          },
+          "url": "https://status.example.com/monitors/9"
+        }
+      ]
+    }
+  ]
+}

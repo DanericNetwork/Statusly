@@ -30,7 +30,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
@@ -48,8 +47,6 @@ const (
 	// maxWait is the longest rate limit Send waits out itself. A longer
 	// one fails the send, and the outbox tries again later.
 	maxWait = 5 * time.Second
-	// unknownWait is the wait after a 429 that doesn't say how long.
-	unknownWait = time.Second
 )
 
 // Discord's limits on an embed.
@@ -174,32 +171,9 @@ func (n *Notifier) Send(ctx context.Context, config json.RawMessage, msg notify.
 	if err != nil {
 		return err
 	}
-	for try := 1; ; try++ {
-		wait, err := n.post(ctx, cfg.URL, payload)
-		if wait == 0 {
-			return err
-		}
-		if try == maxTries || !fits(ctx, wait) {
-			return &notify.RetryAfterError{After: wait, Err: err}
-		}
-		t := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return &notify.RetryAfterError{After: wait, Err: err}
-		case <-t.C:
-		}
-	}
-}
-
-// fits reports whether a rate limit is short enough to wait out within
-// ctx, with time left for the request after it.
-func fits(ctx context.Context, wait time.Duration) bool {
-	if wait > maxWait {
-		return false
-	}
-	deadline, ok := ctx.Deadline()
-	return !ok || time.Until(deadline) > wait+time.Second
+	return notify.RateLimit{Tries: maxTries, MaxWait: maxWait}.Do(ctx, func() (time.Duration, error) {
+		return n.post(ctx, cfg.URL, payload)
+	})
 }
 
 // post makes one request. A 429 returns how long Discord asks to wait,
@@ -251,19 +225,11 @@ func reason(body []byte) []byte {
 }
 
 // retryAfter is how long a 429 asks to wait: retry_after in the body, in
-// seconds, else the Retry-After header; at least a millisecond, at most a
-// day.
+// seconds, else the Retry-After header (see notify.RetryWait).
 func retryAfter(h http.Header, body []byte) time.Duration {
-	secs := 0.0
 	var a answer
 	if json.Unmarshal(body, &a) == nil && a.RetryAfter != nil {
-		secs = *a.RetryAfter
-	} else if v, err := strconv.ParseFloat(h.Get("Retry-After"), 64); err == nil {
-		secs = v
+		return notify.RetryWait(*a.RetryAfter)
 	}
-	if !(secs > 0) { // also NaN
-		return unknownWait
-	}
-	d := time.Duration(min(secs, 86400) * float64(time.Second))
-	return max(d.Round(time.Millisecond), time.Millisecond)
+	return notify.RetryWait(notify.RetryAfterHeader(h))
 }

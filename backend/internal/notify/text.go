@@ -7,9 +7,13 @@ import (
 )
 
 // texts are the message texts of one language. The verbs take the
-// monitor's name first; test takes the site's name.
+// monitor's name first; test takes the site's name; downtime takes how
+// long a monitor was down.
 type texts struct {
 	down, downReason, up, test string
+	// downtime and openMonitor label the parts of a message that channels
+	// with a layout, such as Slack, show on their own.
+	downtime, openMonitor string
 	// units name a day, an hour, a minute and a second: singular, plural.
 	units [4][2]string
 }
@@ -17,25 +21,31 @@ type texts struct {
 // languages holds the site languages. English is the fallback.
 var languages = map[string]texts{
 	"en": {
-		down:       "%s is down.",
-		downReason: "%s is down: %s",
-		up:         "%s is up again. It was down for %s.",
-		test:       "This is a test notification from %s. The channel works.",
-		units:      [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
+		down:        "%s is down.",
+		downReason:  "%s is down: %s",
+		up:          "%s is up again. It was down for %s.",
+		test:        "This is a test notification from %s. The channel works.",
+		downtime:    "Downtime: %s",
+		openMonitor: "Open the monitor",
+		units:       [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
 	},
 	"nl": {
-		down:       "%s heeft een storing.",
-		downReason: "%s heeft een storing: %s",
-		up:         "%s werkt weer. De storing duurde %s.",
-		test:       "Dit is een testmelding van %s. Het kanaal werkt.",
-		units:      [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
+		down:        "%s heeft een storing.",
+		downReason:  "%s heeft een storing: %s",
+		up:          "%s werkt weer. De storing duurde %s.",
+		test:        "Dit is een testmelding van %s. Het kanaal werkt.",
+		downtime:    "Storingsduur: %s",
+		openMonitor: "Monitor openen",
+		units:       [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
 	},
 	"de": {
-		down:       "%s hat eine Störung.",
-		downReason: "%s hat eine Störung: %s",
-		up:         "%s ist wieder erreichbar. Die Störung dauerte %s.",
-		test:       "Dies ist eine Testbenachrichtigung von %s. Der Kanal funktioniert.",
-		units:      [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},
+		down:        "%s hat eine Störung.",
+		downReason:  "%s hat eine Störung: %s",
+		up:          "%s ist wieder erreichbar. Die Störung dauerte %s.",
+		test:        "Dies ist eine Testbenachrichtigung von %s. Der Kanal funktioniert.",
+		downtime:    "Ausfallzeit: %s",
+		openMonitor: "Monitor öffnen",
+		units:       [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},
 	},
 }
 

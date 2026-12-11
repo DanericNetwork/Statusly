@@ -116,7 +116,9 @@
     "discordUrlInvalid": "Gib eine Discord-Webhook-URL ein, etwa https://discord.com/api/webhooks/…",
     "discordUsernameTooLong": "Verwende höchstens 80 Zeichen.",
     "discordUsernameReserved": "Discord erlaubt „discord“ und „clyde“ nicht im Namen.",
-    "discordRoleInvalid": "Gib die ID der Rolle ein: nur Ziffern."
+    "discordRoleInvalid": "Gib die ID der Rolle ein: nur Ziffern.",
+    "slackUrlRequired": "Gib die Webhook-URL ein.",
+    "slackUrlInvalid": "Gib eine Slack-Webhook-URL ein, etwa https://hooks.slack.com/services/…"
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -654,6 +656,10 @@
       "name": "Discord-Kanal",
       "description": "Postet jede Benachrichtigung als Embed über einen Discord-Webhook."
     },
+    "slack": {
+      "name": "Slack-Kanal",
+      "description": "Postet jede Benachrichtigung als Nachricht über einen eingehenden Slack-Webhook."
+    },
     "email": {
       "name": "E-Mail",
       "description": "Sendet jede Benachrichtigung per Mail an eine oder mehrere Adressen.",
@@ -682,6 +688,11 @@
     "mentionRole": "Eine Rolle",
     "roleId": "Rollen-ID",
     "roleIdDescription": "Aktiviere in Discord den Entwicklermodus, klicke dann mit rechts auf die Rolle und kopiere ihre ID."
+  },
+  "SlackChannel": {
+    "url": "Webhook-URL",
+    "urlDescription": "Füge in Slack die App Incoming Webhooks zum Kanal hinzu und kopiere die Webhook-URL. Sie wird verschlüsselt gespeichert.",
+    "urlKept": "Eine Webhook-URL ist gespeichert ({mask}). Lass das Feld leer, um sie zu behalten."
   },
   "EmailChannel": {
     "to": "Empfänger",

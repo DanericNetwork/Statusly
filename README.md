@@ -52,6 +52,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/notify/     notification channel types: the Notifier interface, a registry and the alert texts
   internal/notify/webhook/ the generic webhook channel type
   internal/notify/discord/ the Discord channel type
+  internal/notify/slack/ the Slack channel type
   internal/notify/email/ the email channel type, sent through internal/mail
   internal/notification/ notification channels: the /api/notifications routes, the notification outbox and its
                        worker
@@ -697,11 +698,11 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 
 ## Notifications
 
-A notification channel is a place alerts go to, such as a webhook or a Discord channel. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+A notification channel is a place alerts go to, such as a webhook, a Discord channel or a Slack channel. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
-* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord` and `email`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook`, `discord`, `slack` and `email`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
-* **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord requires its URL.
+* **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
 * **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down.
 * **Messages** are in the site's `default_language` (nl, en or de) and link to `<public_url>/monitors/{id}`.
@@ -736,7 +737,7 @@ The tables:
 
 ### The notifications page
 
-`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (the webhook's host, or a Discord channel's masked URL), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
+`/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (the webhook's host, or a Discord or Slack channel's masked URL), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
 
 **The channel dialog** (`components/notifications/channel-dialog.tsx`) has a type picker (new channels only), the name, the type's own fields, and the on and default switches. The picker reads `GET /api/notifications/types` and turns off a type that isn't available, with the reason in place of its description (for email: an admin fills in the SMTP settings on the Email tab of `/admin/settings`). "Send test" checks the type's fields, then sends them with `POST /api/notifications/test` (with `channel_id` on an edit, so a saved secret left empty is used). A failed test shows the backend's error in a toast, and `fields` land on the matching fields. A saved secret is shown only as its mask: leave the field empty to keep it, or turn on "Remove the saved secret".
 
@@ -784,6 +785,20 @@ In the channel dialog the URL field starts empty on an edit and keeps the saved 
 Each message has one embed: the monitor's name as the title, linked to its page, the text (with the reason, or how long the monitor was down) as the description, and the time. Its colour is red for down, green for up and blurple for a test; a test has its text as the title, linked to the site. `allowed_mentions` allows only the configured mention, and an embed notifies no one, so a monitor name with `@everyone` in it pings nobody. The payloads are pinned by golden files in `backend/internal/notify/discord/testdata/`; after a deliberate change, rewrite them with `go test ./internal/notify/discord -update`.
 
 A request may take 10 seconds, and redirects are not followed. A `429` is Discord's rate limit: a wait of up to 5 seconds (`retry_after` in the body, else the `Retry-After` header) is waited out and the message sent again, up to 3 requests; a longer one fails the send, and [the outbox](#the-notification-outbox) tries again no sooner than Discord asked. Other errors show Discord's own message, such as `status 404: Unknown Webhook`.
+
+### Slack
+
+The `slack` type posts every message to a Slack channel through an incoming webhook (in Slack: add the Incoming Webhooks app to the channel and copy its webhook URL).
+
+| Setting | What it is |
+| -- | -- |
+| `url` | Required. The incoming webhook's URL: `https://hooks.slack.com/services/<workspace>/<webhook>/<token>` (also on `hooks.slack-gov.com`), without a query. It holds the webhook's token, so it is a secret: stored encrypted and shown masked. |
+
+In the channel dialog the URL field starts empty on an edit and keeps the saved URL unless a new one is typed.
+
+Each message is a Block Kit message: a header with the status emoji (🔴 down, 🟢 up) and the monitor's name, the text (with the reason, or how long the monitor was down) as a section, how long the monitor was down as a context line (up only), and an "Open the monitor" button to its page when the site's public URL is set. A test is one section with 🔔 and its text. The labels are in the site's language. The blocks are plain text and the notification text is escaped, so a monitor name with `<!channel>` in it pings nobody. The payloads are pinned by golden files in `backend/internal/notify/slack/testdata/`; after a deliberate change, rewrite them with `go test ./internal/notify/slack -update`.
+
+A request may take 10 seconds, and redirects are not followed. A `429` is Slack's rate limit: a wait of up to 5 seconds (the `Retry-After` header, else 1 second) is waited out and the message sent again, up to 3 requests; a longer one fails the send, and [the outbox](#the-notification-outbox) tries again no sooner than Slack asked. Other errors show Slack's own answer, such as `status 404: no_service` for a removed webhook.
 
 ### Email alerts
 

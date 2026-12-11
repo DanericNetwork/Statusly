@@ -1,0 +1,12 @@
+{
+  "text": "🔔 This is a test notification from Statusly. The channel works.",
+  "blocks": [
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "🔔 This is a test notification from Statusly. The channel works."
+      }
+    }
+  ]
+}

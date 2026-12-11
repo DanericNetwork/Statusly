@@ -1,0 +1,28 @@
+{
+  "text": "🟢 Web &lt;!channel&gt; werkt weer. De storing duurde 1 uur.",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "🟢 Web <!channel>"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Web <!channel> werkt weer. De storing duurde 1 uur."
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Storingsduur: 1 uur"
+        }
+      ]
+    }
+  ]
+}

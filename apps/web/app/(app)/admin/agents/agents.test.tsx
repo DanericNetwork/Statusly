@@ -1,0 +1,190 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Agent } from "@/lib/agents";
+import { resetCsrfToken } from "@/lib/session";
+import { renderWithProviders } from "@/test/render";
+
+import { Agents } from "./agents";
+
+const toastSuccess = vi.fn();
+const toastError = vi.fn();
+vi.mock("sonner", () => ({
+  toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) },
+}));
+
+const PENDING: Omit<Agent, "id" | "name"> = {
+  status: "pending",
+  enrolled_at: null,
+  last_seen_at: null,
+  version: "",
+  hostname: "",
+  os: "",
+  arch: "",
+  last_ip: null,
+  allow_local_alerts: false,
+  local_alert_channel_ids: [],
+  enrollment_expires_at: "2099-01-01T10:00:00Z",
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+};
+
+const AMSTERDAM: Agent = {
+  ...PENDING,
+  id: 1,
+  name: "Amsterdam",
+  status: "online",
+  enrolled_at: "2026-12-02T10:00:00Z",
+  last_seen_at: "2026-12-10T10:00:00Z",
+  version: "1.4.2",
+  hostname: "ams-1",
+  os: "linux",
+  arch: "amd64",
+  last_ip: "192.0.2.10",
+  enrollment_expires_at: null,
+};
+const BERLIN: Agent = { ...PENDING, id: 2, name: "Berlin" };
+const CORK: Agent = { ...PENDING, id: 3, name: "Cork", enrollment_expires_at: "2020-01-01T10:00:00Z" };
+
+const ENROLLMENT = { token: "tok_secret-123", expires_at: "2099-01-01T10:00:00Z", master_url: "https://status.example.com" };
+
+type Call = { method: string; url: string; body: unknown; headers: Record<string, string> };
+
+function mockBackend(load: { status: number; body: unknown } = { status: 200, body: { agents: [AMSTERDAM, BERLIN, CORK] } }) {
+  const calls: Call[] = [];
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const method = init.method ?? "GET";
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    calls.push({ method, url, body, headers: init.headers as Record<string, string> });
+    const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+    if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+    if (method === "GET" && url === "/api/admin/agents") return json(load.status, load.body);
+    if (method === "POST" && url === "/api/admin/agents") {
+      const { name } = body as { name: string };
+      if (name === "Berlin") return json(409, { error: "An agent with this name already exists.", code: "name_taken" });
+      return json(201, { agent: { ...PENDING, id: 4, name }, enrollment: ENROLLMENT });
+    }
+    if (method === "POST" && url === "/api/admin/agents/1/enrollment-token") {
+      return json(200, { agent: { ...AMSTERDAM, enrollment_expires_at: ENROLLMENT.expires_at }, enrollment: ENROLLMENT });
+    }
+    if (method === "DELETE" && url === "/api/admin/agents/2") return new Response(null, { status: 204 });
+    return json(404, { error: "Not found." });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls, fetchMock };
+}
+
+function row(name: string) {
+  return screen.getByRole("row", { name: new RegExp(name) });
+}
+
+beforeEach(() => resetCsrfToken());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  toastSuccess.mockClear();
+  toastError.mockClear();
+});
+
+describe("Agents", () => {
+  it("lists every agent with its state and machine", async () => {
+    mockBackend();
+    renderWithProviders(<Agents />);
+
+    await screen.findByText("Amsterdam");
+    const amsterdam = row("Amsterdam");
+    expect(within(amsterdam).getByText("Online")).toBeInTheDocument();
+    expect(within(amsterdam).getByText("1.4.2")).toBeInTheDocument();
+    expect(within(amsterdam).getByText("ams-1")).toBeInTheDocument();
+    expect(within(amsterdam).getByText("linux/amd64")).toBeInTheDocument();
+
+    const berlin = row("Berlin");
+    expect(within(berlin).getByText("Pending")).toBeInTheDocument();
+    expect(within(berlin).getByText(/^Waiting for enrollment/)).toBeInTheDocument();
+    expect(within(berlin).getByText("Never")).toBeInTheDocument();
+    expect(within(row("Cork")).getByText("The enrollment token has expired.")).toBeInTheDocument();
+  });
+
+  it("adds an agent and shows its token and commands once", async () => {
+    const { calls } = mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Add agent" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add agent" });
+    await user.type(within(dialog).getByLabelText("Name"), "  Dublin ");
+    await user.click(within(dialog).getByRole("button", { name: "Add agent" }));
+
+    const shown = await screen.findByRole("dialog", { name: "Enroll Dublin" });
+    expect(within(shown).getByLabelText("Enrollment token")).toHaveValue("tok_secret-123");
+    const docker = within(shown).getByLabelText<HTMLTextAreaElement>("Docker commands");
+    expect(docker.value).toContain("agent enroll --master https://status.example.com --token tok_secret-123");
+    const post = calls.find((c) => c.method === "POST" && c.url === "/api/admin/agents");
+    expect(post?.body).toEqual({ name: "Dublin" });
+    expect(post?.headers["X-CSRF-Token"]).toBe("csrf");
+
+    await user.click(within(shown).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByDisplayValue("tok_secret-123")).not.toBeInTheDocument();
+    expect(within(row("Dublin")).getByText("Pending")).toBeInTheDocument();
+  });
+
+  it("shows a taken name on the name field", async () => {
+    mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Add agent" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add agent" });
+    await user.type(within(dialog).getByLabelText("Name"), "Berlin");
+    await user.click(within(dialog).getByRole("button", { name: "Add agent" }));
+
+    expect(await within(dialog).findByText("An agent with this name already exists.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /^Enroll/ })).not.toBeInTheDocument();
+  });
+
+  it("asks before a new token for an enrolled agent", async () => {
+    const { calls } = mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Amsterdam" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New enrollment token" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "New enrollment token for Amsterdam?" });
+    expect(calls.some((c) => c.url.endsWith("/enrollment-token"))).toBe(false);
+    await user.click(within(confirm).getByRole("button", { name: "New enrollment token" }));
+
+    const shown = await screen.findByRole("dialog", { name: "Enroll Amsterdam" });
+    expect(within(shown).getByLabelText("Enrollment token")).toHaveValue("tok_secret-123");
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/admin/agents/1/enrollment-token")).toBe(true);
+  });
+
+  it("asks before revoking, then removes the agent", async () => {
+    const { calls } = mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Berlin" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Revoke" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Revoke Berlin?" });
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    await user.click(within(confirm).getByRole("button", { name: "Revoke" }));
+
+    await waitFor(() => expect(screen.queryByText("Berlin")).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === "DELETE")?.url).toBe("/api/admin/agents/2");
+    expect(toastSuccess).toHaveBeenCalledWith("Berlin is revoked.");
+  });
+
+  it("invites to add the first agent", async () => {
+    mockBackend({ status: 200, body: { agents: [] } });
+    renderWithProviders(<Agents />);
+
+    expect(await screen.findByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add agent" })).toBeInTheDocument();
+  });
+
+  it("offers a retry when the agents can't be loaded", async () => {
+    const { fetchMock } = mockBackend();
+    fetchMock.mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Amsterdam")).toBeInTheDocument();
+  });
+});

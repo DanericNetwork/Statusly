@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityIcon, BellIcon, PanelsTopLeftIcon, SettingsIcon, SirenIcon, UsersIcon, WrenchIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, BellIcon, PanelsTopLeftIcon, ServerIcon, SettingsIcon, SirenIcon, UsersIcon, WrenchIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -25,7 +25,7 @@ import { UserMenu } from "./user-menu";
 
 type Entry = {
   href: string;
-  label: "monitors" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users";
+  label: "monitors" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents";
   icon: LucideIcon;
 };
 
@@ -41,6 +41,7 @@ const MEMBER_ENTRIES: Entry[] = [
 const ADMIN_ENTRIES: Entry[] = [
   { href: "/admin/settings", label: "settings", icon: SettingsIcon },
   { href: "/admin/users", label: "users", icon: UsersIcon },
+  { href: "/admin/agents", label: "agents", icon: ServerIcon },
 ];
 
 function isActive(pathname: string, href: string) {

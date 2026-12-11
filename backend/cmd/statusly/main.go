@@ -26,6 +26,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agents"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/dnscheck"
@@ -228,6 +229,10 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	hub := events.New(pool, logger)
 	pages := statuspage.New(pool, logger)
 	incidents := incident.New(pool, logger)
+	registry := agents.New(pool, agents.Config{
+		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
+		Logger:    logger,
+	})
 	windows := maintenance.New(pool, maintenance.Config{
 		TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },
 		Logger:   logger,
@@ -267,7 +272,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
-		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a)))
+		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.Routes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

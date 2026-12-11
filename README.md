@@ -36,7 +36,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        monitors.ts (monitors client), notifications.ts (notification channels client),
                        status-pages.ts (status pages client), public-status.ts (a status page's public data),
                        incidents.ts (incidents client),
-                       maintenance.ts (maintenance windows client),
+                       maintenance.ts (maintenance windows client), agents.ts (admin agents client and the
+                       install commands),
                        http.ts (URL and header helpers for forms), backend.ts (BACKEND_URL for server code)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup;
                        404s a status page that isn't published
@@ -54,7 +55,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
   internal/setup/      first-run setup: the setup token, the gate and the wizard API
   internal/clientip/   the visitor's address behind Caddy, for rate limits
-  internal/ratelimit/  in-memory rate limits per key (golang.org/x/time/rate), for the push route
+  internal/ratelimit/  in-memory rate limits per key (golang.org/x/time/rate), for the push and enrollment routes
   internal/mail/       email over SMTP: templates, the outbox and its worker
   internal/notify/     notification channel types: the Notifier interface, a registry and the alert texts
   internal/notify/webhook/ the generic webhook channel type
@@ -76,6 +77,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
+  internal/agents/     the agent registry: the /api/admin/agents routes, enrollment and the agents' bearer auth
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
@@ -1059,6 +1061,50 @@ The tables:
 `/maintenance` in the web app (`app/(app)/maintenance/`) lists every window in three groups: in progress, upcoming (a window that is off shows there with a "Disabled" badge) and past. Each row has the title, the recurrence with its local times and time zone, the current or next occurrence in the viewer's time, how many monitors and agents it covers, and a bell when it sends notifications. Each row's menu edits the window, ends it now (in progress only) or deletes it after asking. The list reads again on every `monitor_state` event to or from `maintenance`, and every 30 seconds. The sidebar links to it for every signed-in user.
 
 **The editor** (`components/maintenance/window-dialog.tsx`) asks for the title, description and recurrence: a one-off window has a start and an end, a recurring one a first day, a start time and a duration, plus the weekdays (weekly) or the day of the month (monthly). Then the time zone (the browser's for a new window), the monitors and agents it covers (`master` shows as "This server"), and the enabled and notify switches. The backend's `422` `fields` land on the matching fields.
+
+## Agents
+
+An agent is another server that runs checks for this one (the master), for example inside a network the master can't reach. The registry lives in `backend/internal/agents`. Agents always call the master, never the other way around, so an agent can sit behind NAT.
+
+* **Adding an agent** makes a `pending` agent with a one-time **enrollment token**, valid 24 hours. The answer shows the token once, with `master_url` (the site's `public_url`); only its SHA-256 is stored. A new token replaces the open one.
+* **Enrolling.** The agent sends the token to `POST /api/agent/v1/enroll` as `Authorization: Bearer <token>`, with what it knows about itself. It gets back a long-lived random **credential**, which the master also keeps only as a SHA-256. The token is used up in the same statement that stores the credential, so it works once, even when two agents race for it. An unknown, used or expired token gets `401`. Enrolling is limited to 10 tries per client IP, then one every 6 seconds (`429` with `Retry-After`).
+* **Calling the master.** Every other `/api/agent/v1/` route takes the credential as `Authorization: Bearer <credential>` (`RequireAgent`), never a cookie, so these routes need no CSRF token. Each call sets `last_seen_at` and `last_ip`, and the agent's status to `online`. The path is versioned, so the agent API can change without breaking agents in the field.
+* **Re-enrolling.** A new token for an enrolled agent leaves its credential working until the token is used; enrolling with it replaces the credential, so the old install stops working.
+* **Revoking** an agent deletes it with its credential: its next call gets `401`.
+* **Admins only.** Members get `403` (`"code": "admin_only"`) on every admin route, so they never see a token; the credential is only ever in the enrollment answer to the agent. Signed-out visitors get `401`, writes need the CSRF token, and the gate answers `503` until setup is finished, for the agent routes too.
+* **Status** is `pending` until the agent enrolls, then `online`. Marking an agent `offline` when it stops calling comes with the agent sync API.
+
+The agent itself is the `statusly agent` subcommand of the same image. The commands the web app shows after adding an agent:
+
+```sh
+# Docker: enroll once, then run.
+docker run --rm -v statusly-agent:/var/lib/statusly-agent ghcr.io/danericnetwork/statusly-backend:latest \
+  agent enroll --master https://status.example.com --token <token>
+docker run -d --name statusly-agent --restart unless-stopped -v statusly-agent:/var/lib/statusly-agent \
+  ghcr.io/danericnetwork/statusly-backend:latest agent run
+
+# Binary.
+statusly agent enroll --master https://status.example.com --token <token>
+statusly agent run
+```
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/admin/agents` | admin | `{"agents"}`, by name |
+| `POST /api/admin/agents` | admin, CSRF | `{"name"}` → `201 {"agent", "enrollment"}`; `409` with `"code": "name_taken"` (names are unique, ignoring case), `422` with `fields` |
+| `PATCH /api/admin/agents/{id}` | admin, CSRF | `{"name"}`, `{"allow_local_alerts"}` and/or `{"local_alert_channel_ids"}`; a missing field stays as it is → `{"agent"}`; `400` without any field, `409` with `"code": "name_taken"`, `422` with `fields` (`local_alert_channel_ids` for an unknown channel), `404` for an unknown id |
+| `DELETE /api/admin/agents/{id}` | admin, CSRF | Revokes the agent: it is deleted with its credential → `204`; `404` for an unknown id |
+| `POST /api/admin/agents/{id}/enrollment-token` | admin, CSRF | A new enrollment token, replacing the open one → `{"agent", "enrollment"}`; `404` for an unknown id |
+| `POST /api/agent/v1/enroll` | enrollment token | `{"version", "hostname", "os", "arch"}` (each cut to 100 characters; `{}` is fine) → `{"agent": {"id", "name"}, "credential"}`; `401` with `"code": "unauthenticated"`, `429` past the rate limit |
+| `GET /api/agent/v1/me` | credential | `{"agent": {"id", "name"}}`, so an agent can check its credential; `401` once it is revoked |
+
+An agent is `{"id", "name", "status", "enrolled_at", "last_seen_at", "version", "hostname", "os", "arch", "last_ip", "allow_local_alerts", "local_alert_channel_ids", "enrollment_expires_at", "created_at", "updated_at"}`. `version`, `hostname`, `os` and `arch` are what the agent reported when it enrolled (`""` before); `enrollment_expires_at` is when the open enrollment token expires, or `null` when there is none. An enrollment is `{"token", "expires_at", "master_url"}`. Name: 1 to 100 characters; at most 50 local alert channels. `allow_local_alerts` and `local_alert_channel_ids` (default off and none) say whether the agent may send alerts itself while it can't reach the master, and through which channels; the agent uses them once it can send alerts.
+
+The table `agents` holds the fields above, with the credential's SHA-256 in `credential_hash` and the open enrollment token's in `enrollment_token_hash` (both unique), and `enrollment_expires_at`. Check constraints keep an agent `pending` exactly until it has a credential.
+
+### The agents page
+
+`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired. **Add agent** asks for a name, then shows the token once with the Docker and binary commands to copy. Each row's menu makes a new enrollment token, renames the agent or revokes it after asking. The sidebar links to it for admins only.
 
 ## Background queues
 

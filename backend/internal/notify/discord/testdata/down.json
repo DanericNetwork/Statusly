@@ -1,0 +1,19 @@
+{
+  "username": "Statusly",
+  "content": "<@&987654321012345678>",
+  "allowed_mentions": {
+    "parse": [],
+    "roles": [
+      "987654321012345678"
+    ]
+  },
+  "embeds": [
+    {
+      "title": "API",
+      "description": "API is down: status 500",
+      "url": "https://status.example.com/monitors/7",
+      "color": 15548997,
+      "timestamp": "2026-01-02T03:04:05Z"
+    }
+  ]
+}

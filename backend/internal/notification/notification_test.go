@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/discord"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
 )
 
@@ -33,8 +35,9 @@ import (
 const testPublicURL = "https://status.example.com/"
 
 // env is the notification routes and the auth routes on a fresh database,
-// with the real webhook type, a "gated" type that is available only when
-// the test says so, a browser and a clock the test moves.
+// with the real webhook and Discord types, a rate-limited type, a "gated"
+// type that is available only when the test says so, a browser and a
+// clock the test moves.
 type env struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
@@ -44,6 +47,19 @@ type env struct {
 	client *http.Client
 	csrf   string
 	now    time.Time
+	// rateLimit is the wait every send of type rateLimitedType asks for.
+	rateLimit time.Duration
+}
+
+// rateLimitedType names a channel type whose every send is rate limited.
+const rateLimitedType = "rate_limited"
+
+type rateLimited struct{ wait *time.Duration }
+
+func (rateLimited) Validate(json.RawMessage) error { return nil }
+
+func (r rateLimited) Send(context.Context, json.RawMessage, notify.Message) error {
+	return &notify.RetryAfterError{After: *r.wait, Err: errors.New("status 429")}
 }
 
 // gatedType is a channel type that needs something set up first, as email
@@ -69,6 +85,8 @@ func newEnv(t *testing.T) *env {
 	notifiers := notify.NewRegistry()
 	notifiers.Register(webhook.Type, webhook.New("test"))
 	notifiers.Register("gated", e.gated)
+	notifiers.Register(discord.Type, discord.New("test"))
+	notifiers.Register(rateLimitedType, rateLimited{&e.rateLimit})
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
 	if err != nil {
 		t.Fatal(err)
@@ -377,8 +395,9 @@ func TestUnavailableType(t *testing.T) {
 		}
 		return out
 	}
-	if got := types(); len(got) != 2 || got["gated"] || !got["webhook"] {
-		t.Fatalf("types %v, want gated unavailable and webhook available", got)
+	wantTypes := map[string]bool{"webhook": true, "discord": true, rateLimitedType: true, "gated": false}
+	if got := types(); !maps.Equal(got, wantTypes) {
+		t.Fatalf("types %v, want %v", got, wantTypes)
 	}
 
 	gated := map[string]any{"name": "Gate", "type": "gated", "config": map[string]any{}}
@@ -506,6 +525,79 @@ func TestChannelSecret(t *testing.T) {
 	}
 	want(t, e.do(http.MethodPost, "/api/notifications/test",
 		map[string]any{"type": "webhook", "config": map[string]any{"url": other.srv.URL}, "channel_id": c.ID + 100}), http.StatusNotFound)
+}
+
+// A Discord channel's URL is a required secret: an edit that leaves it out
+// keeps the stored one, and validation sees it.
+func TestChannelRequiredSecret(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	const hookURL = "https://discord.com/api/webhooks/1234567890/tok_EN-abcdefgh"
+	stored := func(id int64) discord.Config {
+		t.Helper()
+		var raw json.RawMessage
+		if err := e.pool.QueryRow(t.Context(), `SELECT config FROM notification_channels WHERE id = $1`, id).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		plain, err := e.s.open(discord.Type, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg discord.Config
+		if err := json.Unmarshal(plain, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+
+	got := e.do(http.MethodPost, "/api/notifications/channels", map[string]any{"name": "Discord", "type": "discord", "config": map[string]any{}})
+	want(t, got, http.StatusUnprocessableEntity)
+	if fields(got)["config.url"] == nil {
+		t.Errorf("fields %v, want config.url", fields(got))
+	}
+
+	c := e.create(map[string]any{"name": "Discord", "type": "discord", "config": map[string]any{"url": hookURL}})
+	var shown discord.Config
+	if err := json.Unmarshal(c.Config, &shown); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown.URL, "…") || strings.Contains(shown.URL, "tok_EN") {
+		t.Errorf("url in the answer %q, want a mask", shown.URL)
+	}
+
+	got = e.do(http.MethodPatch, channelPath(c.ID, ""), map[string]any{"config": map[string]any{"username": "Status bot", "mention": "@here"}})
+	want(t, got, http.StatusOK)
+	if cfg := stored(c.ID); cfg.URL != hookURL || cfg.Username != "Status bot" || cfg.Mention != discord.Here {
+		t.Errorf("stored after an edit without the url %+v", cfg)
+	}
+
+	for name, config := range map[string]map[string]any{
+		"removed": {"url": ""},
+		"masked":  {"url": shown.URL},
+	} {
+		got = e.do(http.MethodPatch, channelPath(c.ID, ""), map[string]any{"config": config})
+		want(t, got, http.StatusUnprocessableEntity)
+		if fields(got)["config.url"] == nil {
+			t.Errorf("%s: fields %v, want config.url", name, fields(got))
+		}
+		got = e.do(http.MethodPost, "/api/notifications/test", map[string]any{"type": "discord", "config": config, "channel_id": c.ID})
+		if got.body["ok"] != false || fields(got)["config.url"] == nil {
+			t.Errorf("%s: test %v, want ok false with config.url", name, got.body)
+		}
+	}
+	if cfg := stored(c.ID); cfg.URL != hookURL {
+		t.Errorf("url after the refusals %q", cfg.URL)
+	}
+
+	// A webhook turned into a Discord channel keeps no secret of the old
+	// type, so it needs a URL.
+	h := newHook(t, nil)
+	w := e.create(webhookChannel("Ops", h.srv.URL))
+	got = e.do(http.MethodPatch, channelPath(w.ID, ""), map[string]any{"type": "discord", "config": map[string]any{}})
+	want(t, got, http.StatusUnprocessableEntity)
+	if fields(got)["config.url"] == nil {
+		t.Errorf("fields %v, want config.url", fields(got))
+	}
 }
 
 func TestTestUnsaved(t *testing.T) {

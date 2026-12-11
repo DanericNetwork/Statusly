@@ -111,7 +111,12 @@
     "recipientsRequired": "Gib mindestens eine E-Mail-Adresse ein.",
     "tooManyRecipients": "Verwende höchstens 20 Adressen.",
     "recipientsInvalid": "Gib E-Mail-Adressen wie ops@example.com ein, eine pro Zeile.",
-    "recipientsTwice": "Gib jede Adresse nur einmal ein."
+    "recipientsTwice": "Gib jede Adresse nur einmal ein.",
+    "discordUrlRequired": "Gib die Webhook-URL ein.",
+    "discordUrlInvalid": "Gib eine Discord-Webhook-URL ein, etwa https://discord.com/api/webhooks/…",
+    "discordUsernameTooLong": "Verwende höchstens 80 Zeichen.",
+    "discordUsernameReserved": "Discord erlaubt „discord“ und „clyde“ nicht im Namen.",
+    "discordRoleInvalid": "Gib die ID der Rolle ein: nur Ziffern."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -645,6 +650,10 @@
       "name": "Allgemeiner Webhook",
       "description": "Sendet jede Meldung als JSON an eine URL."
     },
+    "discord": {
+      "name": "Discord-Kanal",
+      "description": "Postet jede Benachrichtigung als Embed über einen Discord-Webhook."
+    },
     "email": {
       "name": "E-Mail",
       "description": "Sendet jede Benachrichtigung per Mail an eine oder mehrere Adressen.",
@@ -659,6 +668,20 @@
     "secretDescription": "Optional. Signiert jeden Body im Header X-Statusly-Signature.",
     "secretKept": "Ein Geheimnis ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
     "clearSecret": "Gespeichertes Geheimnis entfernen"
+  },
+  "DiscordChannel": {
+    "url": "Webhook-URL",
+    "urlDescription": "Öffne in Discord die Kanaleinstellungen, dann Integrationen, Webhooks, und kopiere die Webhook-URL. Sie wird verschlüsselt gespeichert.",
+    "urlKept": "Eine Webhook-URL ist gespeichert ({mask}). Lass das Feld leer, um sie zu behalten.",
+    "username": "Absendername",
+    "usernameDescription": "Optional. Wird statt des Webhook-Namens als Absender angezeigt.",
+    "mention": "Erwähnung",
+    "mentionDescription": "Wer bei jeder Benachrichtigung einen Hinweis bekommt.",
+    "mentionNone": "Niemand",
+    "mentionHere": "@here (alle, die im Kanal online sind)",
+    "mentionRole": "Eine Rolle",
+    "roleId": "Rollen-ID",
+    "roleIdDescription": "Aktiviere in Discord den Entwicklermodus, klicke dann mit rechts auf die Rolle und kopiere ihre ID."
   },
   "EmailChannel": {
     "to": "Empfänger",

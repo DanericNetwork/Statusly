@@ -147,6 +147,35 @@ func TestOutboxRetries(t *testing.T) {
 	}
 }
 
+// A send that says when to try again is retried no sooner, up to the
+// backoff's limit; a shorter wait keeps the backoff.
+func TestOutboxRetryAfter(t *testing.T) {
+	tests := []struct {
+		name string
+		wait time.Duration
+		want time.Duration
+	}{
+		{name: "longer than the backoff", wait: 10 * time.Minute, want: 10 * time.Minute},
+		{name: "shorter than the backoff", wait: time.Second, want: retryBase},
+		{name: "past the limit", wait: 5 * time.Hour, want: retryLimit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.signIn()
+			e.rateLimit = tt.wait
+			c := e.create(map[string]any{"name": "Limited", "type": rateLimitedType, "config": map[string]any{}})
+			m := e.addMonitor("API", c.ID)
+			e.queue(m, notify.Event{Kind: notify.MonitorDown, At: e.now, Monitor: &notify.Monitor{ID: m, Name: "API"}})
+			drain(t, e.worker())
+			r := e.only(c.ID)
+			if r.attempts != 1 || r.nextAttemptAt == nil || !r.nextAttemptAt.Equal(e.now.Add(tt.want)) {
+				t.Errorf("after a rate-limited try %+v, want the next at +%v", r, tt.want)
+			}
+		})
+	}
+}
+
 func TestOutboxGivesUp(t *testing.T) {
 	e := newEnv(t)
 	e.signIn()

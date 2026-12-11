@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -248,22 +249,50 @@ func (s *Service) secrets(typ string) crypt.ConfigSecrets {
 	return crypt.ConfigSecrets{Box: s.box, Context: secretContext, Paths: paths}
 }
 
-// seal encrypts the secrets of a config that passed validation. A secret
-// left out keeps its value from prev, the stored config it replaces, when
-// that is of the same type. A mask sent back is refused under its field.
-func (s *Service) seal(typ string, config json.RawMessage, prevType string, prev json.RawMessage) (json.RawMessage, map[string]string, error) {
+// resolve completes a config that was sent with the secrets it leaves out,
+// decrypted from prev, the stored config it replaces when that is of the
+// same type, so validation sees what a save would keep: a type may require
+// a secret, such as a Discord webhook URL. "" or null removes a secret; a
+// mask sent back is refused under its field. A config that isn't an object
+// comes back as is, for validation to refuse.
+func (s *Service) resolve(typ string, config json.RawMessage, prevType string, prev json.RawMessage) (json.RawMessage, map[string]string, error) {
+	if !isObject(config) {
+		return config, nil, nil
+	}
 	if prevType != typ {
 		prev = nil
 	}
-	sealed, fields, err := s.secrets(typ).Seal(config, prev)
+	plain, fields, err := s.secrets(typ).Resolve(config, prev)
 	if err != nil || fields == nil {
-		return sealed, nil, err
+		return plain, nil, err
 	}
 	out := make(map[string]string, len(fields))
 	for k, msg := range fields {
 		out["config."+k] = msg
 	}
 	return nil, out, nil
+}
+
+// prepare resolves the secrets of v's config against prev (see resolve)
+// and validates v. It returns v with the plain config, or what is wrong
+// per field.
+func (s *Service) prepare(v values, prevType string, prev json.RawMessage) (values, map[string]string, error) {
+	config, fields, err := s.resolve(v.typ, v.config, prevType, prev)
+	if err != nil || fields != nil {
+		return v, fields, err
+	}
+	v.config = config
+	return v, s.validate(v), nil
+}
+
+// seal encrypts the secrets of a prepared config, for storing.
+func (s *Service) seal(typ string, config json.RawMessage) (json.RawMessage, error) {
+	sealed, fields, err := s.secrets(typ).Seal(config, nil)
+	if err == nil && fields != nil {
+		// prepare refused these already.
+		err = fmt.Errorf("notification: sealing a prepared config: %v", fields)
+	}
+	return sealed, err
 }
 
 // open decrypts the secrets of a stored config, for a send.
@@ -297,15 +326,22 @@ func (s *Service) inTx(ctx context.Context, f func(q *store.Queries) error) erro
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return f(s.q.WithTx(tx)) })
 }
 
-// create stores a new channel. v passed validation; its secrets are
-// encrypted here, and a mask sent as one is an *invalidError.
+// create stores a new channel. A validation problem, or a type that isn't
+// available yet, is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.NotificationChannel, error) {
-	config, fields, err := s.seal(v.typ, v.config, "", nil)
+	v, fields, err := s.prepare(v, "", nil)
 	if err != nil {
 		return store.NotificationChannel{}, err
 	}
+	if fields == nil {
+		fields = s.unavailable(v.typ)
+	}
 	if fields != nil {
 		return store.NotificationChannel{}, &invalidError{fields: fields}
+	}
+	config, err := s.seal(v.typ, v.config)
+	if err != nil {
+		return store.NotificationChannel{}, err
 	}
 	return s.q.CreateNotificationChannel(ctx, store.CreateNotificationChannelParams{
 		Name: v.name, Type: v.typ, Config: config, IsDefault: v.isDefault, Enabled: v.enabled, Now: s.now(),
@@ -314,7 +350,8 @@ func (s *Service) create(ctx context.Context, v values) (store.NotificationChann
 
 // update applies in to a channel. A validation problem is an
 // *invalidError. Without a new config, the stored one is decrypted, so it
-// is validated and sealed again like a config that was sent.
+// is validated and sealed again like a config that was sent; a config sent
+// without a secret keeps the stored one.
 func (s *Service) update(ctx context.Context, id int64, in input) (store.NotificationChannel, error) {
 	var row store.NotificationChannel
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -332,20 +369,19 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Notific
 			}
 		}
 		v.apply(in)
-		if fields := s.validate(v); fields != nil {
-			return &invalidError{fields: fields}
-		}
-		if v.typ != old.Type {
-			if fields := s.unavailable(v.typ); fields != nil {
-				return &invalidError{fields: fields}
-			}
-		}
-		config, fields, err := s.seal(v.typ, v.config, old.Type, old.Config)
+		v, fields, err := s.prepare(v, old.Type, old.Config)
 		if err != nil {
 			return err
 		}
+		if fields == nil && v.typ != old.Type {
+			fields = s.unavailable(v.typ)
+		}
 		if fields != nil {
 			return &invalidError{fields: fields}
+		}
+		config, err := s.seal(v.typ, v.config)
+		if err != nil {
+			return err
 		}
 		row, err = q.UpdateNotificationChannel(ctx, store.UpdateNotificationChannelParams{
 			ID: id, Name: v.name, Type: v.typ, Config: config, IsDefault: v.isDefault, Enabled: v.enabled, Now: s.now(),

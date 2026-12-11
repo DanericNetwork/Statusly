@@ -1,0 +1,13 @@
+{
+  "allowed_mentions": {
+    "parse": []
+  },
+  "embeds": [
+    {
+      "title": "Web @everyone",
+      "description": "Web @everyone heeft een storing: <@&1> & <script>",
+      "color": 15548997,
+      "timestamp": "2026-01-02T03:04:05Z"
+    }
+  ]
+}

@@ -74,6 +74,59 @@ func (c ConfigSecrets) Seal(config, prev json.RawMessage) (sealed json.RawMessag
 	return out, nil, err
 }
 
+// Resolve completes a config that was sent, so that validation sees the
+// secrets a save would store, which matters for a required secret such as
+// a webhook URL that holds a token. A secret left out is decrypted from
+// prev, the stored config it replaces (nil for none); "" or null removes
+// it; a mask sent back is refused, as in Seal. The result holds plain
+// secrets: Seal it with a nil prev to store it.
+func (c ConfigSecrets) Resolve(config, prev json.RawMessage) (plain json.RawMessage, fields map[string]string, err error) {
+	if len(c.Paths) == 0 {
+		return config, nil, nil
+	}
+	doc, err := decodeObject(config)
+	if err != nil {
+		return nil, nil, err
+	}
+	var old map[string]any
+	if prev != nil {
+		if old, err = decodeObject(prev); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, path := range c.Paths {
+		parent, key := locate(doc, path)
+		if parent == nil {
+			continue // the object that would hold it isn't there
+		}
+		v, sent := parent[key]
+		switch str, isString := v.(string); {
+		case !sent:
+			oldParent, _ := locate(old, path)
+			sealed, _ := oldParent[key].(string)
+			if sealed == "" {
+				continue
+			}
+			kept, err := c.Box.Decrypt(sealed, c.Context+path)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", path, err)
+			}
+			parent[key] = string(kept)
+		case v == nil || (isString && str == ""):
+			delete(parent, key)
+		case !isString:
+			fields = addField(fields, path, "Use text.")
+		case IsMasked(str):
+			fields = addField(fields, path, "Enter the secret itself, not its mask. Leave it out to keep the stored one.")
+		}
+	}
+	if fields != nil {
+		return nil, fields, nil
+	}
+	out, err := json.Marshal(doc)
+	return out, nil, err
+}
+
 func addField(fields map[string]string, path, msg string) map[string]string {
 	if fields == nil {
 		fields = map[string]string{}

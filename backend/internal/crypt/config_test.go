@@ -80,6 +80,51 @@ func TestConfigSecretsSeal(t *testing.T) {
 	}
 }
 
+func TestConfigSecretsResolve(t *testing.T) {
+	c := testSecrets(t, "test:")
+	prev, fields, err := c.Seal(json.RawMessage(`{"token":"old","auth":{"password":"oldpw"}}`), nil)
+	if err != nil || fields != nil {
+		t.Fatalf("sealing prev: %v %v", fields, err)
+	}
+	mask := "Enter the secret itself, not its mask. Leave it out to keep the stored one."
+	tests := []struct {
+		name   string
+		config string
+		prev   json.RawMessage
+		want   string // the plain config
+		fields map[string]string
+	}{
+		{"sent as is", `{"token":"abc","n":1.50}`, prev, `{"n":1.50,"token":"abc"}`, nil},
+		{"left out keeps prev", `{"auth":{}}`, prev, `{"auth":{"password":"oldpw"},"token":"old"}`, nil},
+		{"left out without prev", `{"auth":{}}`, nil, `{"auth":{}}`, nil},
+		{"empty removes", `{"token":"","auth":{"password":null}}`, prev, `{"auth":{}}`, nil},
+		{"missing parent skipped", `{"token":"abc"}`, prev, `{"token":"abc"}`, nil},
+		{"mask refused", `{"token":"` + Mask("abcdef") + `"}`, prev, "", map[string]string{"token": mask}},
+		{"non-string refused", `{"token":5}`, nil, "", map[string]string{"token": "Use text."}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plain, fields, err := c.Resolve(json.RawMessage(tt.config), tt.prev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(fields, tt.fields) {
+				t.Fatalf("fields = %v, want %v", fields, tt.fields)
+			}
+			if string(plain) != tt.want {
+				t.Errorf("plain = %s, want %s", plain, tt.want)
+			}
+		})
+	}
+
+	// A kept secret that doesn't decrypt is an error, not a removed secret.
+	other := c
+	other.Context = "other:"
+	if _, _, err := other.Resolve(json.RawMessage(`{}`), prev); err == nil {
+		t.Error("resolved a secret sealed under another context")
+	}
+}
+
 func TestConfigSecretsMask(t *testing.T) {
 	c := testSecrets(t, "test:")
 	sealed, _, err := c.Seal(json.RawMessage(`{"token":"abcdefgh","auth":{"password":"pw"}}`), nil)

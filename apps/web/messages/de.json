@@ -118,7 +118,12 @@
     "discordUsernameReserved": "Discord erlaubt „discord“ und „clyde“ nicht im Namen.",
     "discordRoleInvalid": "Gib die ID der Rolle ein: nur Ziffern.",
     "slackUrlRequired": "Gib die Webhook-URL ein.",
-    "slackUrlInvalid": "Gib eine Slack-Webhook-URL ein, etwa https://hooks.slack.com/services/…"
+    "slackUrlInvalid": "Gib eine Slack-Webhook-URL ein, etwa https://hooks.slack.com/services/…",
+    "telegramTokenRequired": "Gib das Bot-Token ein.",
+    "telegramTokenInvalid": "Gib das Token ein, das @BotFather dem Bot gegeben hat, etwa 123456789:AAH…",
+    "telegramChatRequired": "Gib die Chat-ID ein.",
+    "telegramChatInvalid": "Gib eine Chat-ID ein, etwa -1001234567890, oder den @Benutzernamen eines Kanals.",
+    "telegramThreadInvalid": "Gib die ID des Themas ein: nur Ziffern."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -660,6 +665,10 @@
       "name": "Slack-Kanal",
       "description": "Postet jede Benachrichtigung als Nachricht über einen eingehenden Slack-Webhook."
     },
+    "telegram": {
+      "name": "Telegram-Chat",
+      "description": "Sendet jede Benachrichtigung als Nachricht deines Telegram-Bots."
+    },
     "email": {
       "name": "E-Mail",
       "description": "Sendet jede Benachrichtigung per Mail an eine oder mehrere Adressen.",
@@ -693,6 +702,17 @@
     "url": "Webhook-URL",
     "urlDescription": "Füge in Slack die App Incoming Webhooks zum Kanal hinzu und kopiere die Webhook-URL. Sie wird verschlüsselt gespeichert.",
     "urlKept": "Eine Webhook-URL ist gespeichert ({mask}). Lass das Feld leer, um sie zu behalten."
+  },
+  "TelegramChannel": {
+    "botToken": "Bot-Token",
+    "botTokenDescription": "Schick in Telegram /newbot an @BotFather und folge den Schritten. Als Antwort kommt das Token des Bots. Es wird verschlüsselt gespeichert.",
+    "botTokenKept": "Ein Bot-Token ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
+    "chatId": "Chat-ID",
+    "chatIdDescription": "Füge den Bot der Gruppe hinzu oder mach ihn zum Admin des Kanals, und schick dort eine Nachricht. Öffne dann https://api.telegram.org/botTOKEN/getUpdates mit dem Token des Bots statt TOKEN und kopiere die id des Chats aus der Antwort. Die ID einer Gruppe beginnt mit einem Minuszeichen. Ein öffentlicher Kanal geht auch mit seinem @Benutzernamen. Für Benachrichtigungen an dich selbst: starte einen Chat mit dem Bot.",
+    "threadId": "Themen-ID",
+    "threadIdDescription": "Optional. Für eine Gruppe mit Themen: die ID des Themas, die letzte Zahl in einem Link zum Thema.",
+    "silent": "Lautlos senden",
+    "silentDescription": "Mitglieder bekommen die Benachrichtigungen ohne Ton."
   },
   "EmailChannel": {
     "to": "Empfänger",

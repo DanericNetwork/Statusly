@@ -286,6 +286,81 @@ describe("Channels", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4", body: { name: "War room", config: {} } });
   });
 
+  it("adds a Telegram channel, and shows Telegram's error when its test fails", async () => {
+    const calls = mockBackend([], { ok: false, error: "status 401: Unauthorized" });
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Telegram chat/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "On call");
+
+    // A new channel needs a token and a chat, in Telegram's formats.
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(await within(dialog).findByText("Enter the bot token.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the chat ID.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Bot token"), "not-a-token");
+    await user.type(within(dialog).getByLabelText("Chat ID"), "https://t.me/ops");
+    await user.type(within(dialog).getByLabelText("Topic ID"), "0");
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(await within(dialog).findByText(/Enter the token @BotFather gave the bot/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Enter a chat ID, such as/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the topic's ID: digits only.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    const token = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
+    await user.clear(within(dialog).getByLabelText("Bot token"));
+    await user.type(within(dialog).getByLabelText("Bot token"), token);
+    await user.clear(within(dialog).getByLabelText("Chat ID"));
+    await user.type(within(dialog).getByLabelText("Chat ID"), "-1001234567890");
+    await user.clear(within(dialog).getByLabelText("Topic ID"));
+    await user.type(within(dialog).getByLabelText("Topic ID"), "42");
+    await user.click(within(dialog).getByRole("switch", { name: /Send silently/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError).toHaveBeenCalledWith("The test message wasn't delivered.", { description: "status 401: Unauthorized" });
+    const config = { bot_token: token, chat_id: "-1001234567890", message_thread_id: 42, silent: true };
+    expect(writes(calls)[0]).toEqual({ method: "POST", url: "/api/notifications/test", body: { type: "telegram", config } });
+
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[1]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: { name: "On call", type: "telegram", config, is_default: false, enabled: true },
+    });
+  });
+
+  it("edits a Telegram channel with its saved token kept", async () => {
+    const chat: Channel = {
+      ...OPS,
+      id: 4,
+      name: "On call",
+      type: "telegram",
+      config: { bot_token: "123…Dsaw", chat_id: "@statusly_ops", message_thread_id: 42, silent: true },
+    };
+    const calls = mockBackend([chat]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("On call")).closest("tr")).toHaveTextContent("@statusly_ops");
+    await user.click(screen.getByRole("button", { name: "Actions for On call" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit On call" });
+    expect(within(dialog).getByLabelText("Bot token")).toHaveValue("");
+    expect(within(dialog).getByText("A bot token is saved (123…Dsaw). Leave this empty to keep it.")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Topic ID")).toHaveValue("42");
+
+    await user.clear(within(dialog).getByLabelText("Topic ID"));
+    await user.click(within(dialog).getByRole("switch", { name: /Send silently/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    // The token is left out, so the saved one stays; the topic and silent
+    // flag are gone.
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4" });
+    expect(writes(calls)[0].body).toHaveProperty("config", { chat_id: "@statusly_ops" });
+  });
+
   it("deletes a channel after asking", async () => {
     const calls = mockBackend([OPS]);
     const { user } = renderWithProviders(<Channels />);

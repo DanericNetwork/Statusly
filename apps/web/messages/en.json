@@ -118,7 +118,12 @@
     "discordUsernameReserved": "Discord doesn't allow \"discord\" or \"clyde\" in the name.",
     "discordRoleInvalid": "Enter the role's ID: digits only.",
     "slackUrlRequired": "Enter the webhook URL.",
-    "slackUrlInvalid": "Enter a Slack webhook URL, such as https://hooks.slack.com/services/…"
+    "slackUrlInvalid": "Enter a Slack webhook URL, such as https://hooks.slack.com/services/…",
+    "telegramTokenRequired": "Enter the bot token.",
+    "telegramTokenInvalid": "Enter the token @BotFather gave the bot, such as 123456789:AAH…",
+    "telegramChatRequired": "Enter the chat ID.",
+    "telegramChatInvalid": "Enter a chat ID, such as -1001234567890, or a channel's @username.",
+    "telegramThreadInvalid": "Enter the topic's ID: digits only."
   },
   "LinkRequest": {
     "email": "Email",
@@ -660,6 +665,10 @@
       "name": "Slack channel",
       "description": "Posts each alert as a message through a Slack incoming webhook."
     },
+    "telegram": {
+      "name": "Telegram chat",
+      "description": "Sends each alert as a message from your Telegram bot."
+    },
     "email": {
       "name": "Email",
       "description": "Mails each alert to one or more addresses.",
@@ -693,6 +702,17 @@
     "url": "Webhook URL",
     "urlDescription": "In Slack, add the Incoming Webhooks app to the channel and copy its webhook URL. It is stored encrypted.",
     "urlKept": "A webhook URL is saved ({mask}). Leave this empty to keep it."
+  },
+  "TelegramChannel": {
+    "botToken": "Bot token",
+    "botTokenDescription": "In Telegram, send /newbot to @BotFather and follow its steps. It answers with the bot's token. The token is stored encrypted.",
+    "botTokenKept": "A bot token is saved ({mask}). Leave this empty to keep it.",
+    "chatId": "Chat ID",
+    "chatIdDescription": "Add the bot to the group, or make it an admin of the channel, and send a message there. Then open https://api.telegram.org/botTOKEN/getUpdates with the bot's token in place of TOKEN, and copy the chat's id from the answer. A group's ID starts with a minus sign. A public channel also works as its @username. For alerts to yourself, start a chat with the bot instead.",
+    "threadId": "Topic ID",
+    "threadIdDescription": "Optional. For a group with topics: the topic's ID, the last number in a link to the topic.",
+    "silent": "Send silently",
+    "silentDescription": "Members get the alerts without a sound."
   },
   "EmailChannel": {
     "to": "Recipients",

@@ -1,0 +1,25 @@
+# air rebuilds and restarts `statusly serve` when a .go or .sql file changes.
+# The dev stack (compose.dev.yml) runs it; `air` in backend/ works too.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/statusly ./cmd/statusly"
+  entrypoint = ["./tmp/statusly", "serve"]
+  include_ext = ["go", "sql"]
+  exclude_dir = ["bin", "tmp"]
+  exclude_regex = ["_test\\.go$"]
+  # Wait for a burst of saves to settle before building.
+  delay = 500
+  # Stop the old binary with SIGINT, so it shuts down cleanly, and give it as
+  # long as serve gives open requests before air kills it.
+  send_interrupt = true
+  kill_delay = "25s"
+  # Keep the old binary running when the new code doesn't build.
+  stop_on_error = false
+
+[log]
+  time = false
+
+[misc]
+  clean_on_exit = true

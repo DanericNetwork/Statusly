@@ -1,0 +1,9 @@
+# Dev image for the backend: Go plus air. compose.dev.yml bind-mounts the repo
+# and runs `statusly serve` under air, which rebuilds it on every change.
+FROM golang:1.26-alpine
+
+ARG AIR_VERSION=v1.67.5
+RUN go install github.com/air-verse/air@${AIR_VERSION}
+
+WORKDIR /repo/backend
+CMD ["air", "-c", ".air.toml"]

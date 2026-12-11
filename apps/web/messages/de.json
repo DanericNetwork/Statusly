@@ -2,9 +2,6 @@
   "Metadata": {
     "description": "Uptime-Monitoring und Statusseiten, die du selbst hostest."
   },
-  "Home": {
-    "tagline": "Uptime-Monitoring und Statusseiten, die du selbst hostest."
-  },
   "ThemeToggle": {
     "label": "Design",
     "light": "Hell",
@@ -13,5 +10,91 @@
   },
   "LanguageSwitcher": {
     "label": "Sprache"
+  },
+  "AppShell": {
+    "unreachable": "Statusly erreicht seinen Server gerade nicht.",
+    "retry": "Erneut versuchen",
+    "signOutFailed": "Abmelden hat nicht geklappt. Versuch es erneut.",
+    "adminOnly": "Nur Admins können diese Seite öffnen."
+  },
+  "Sidebar": {
+    "monitors": "Monitore",
+    "admin": "Verwaltung",
+    "settings": "Einstellungen",
+    "users": "Benutzer"
+  },
+  "UserMenu": {
+    "label": "Dein Konto",
+    "account": "Konto",
+    "signOut": "Abmelden",
+    "role": {
+      "admin": "Admin",
+      "member": "Mitglied"
+    }
+  },
+  "SignIn": {
+    "title": "Anmelden",
+    "description": "Melde dich mit deiner E-Mail-Adresse bei Statusly an.",
+    "email": "E-Mail",
+    "password": "Passwort",
+    "submit": "Anmelden",
+    "submitting": "Anmeldung läuft…",
+    "invalidCredentials": "Falsche E-Mail-Adresse oder falsches Passwort.",
+    "tooManyAttempts": "Zu viele Anmeldeversuche. Versuch es in {minutes, plural, one {# Minute} other {# Minuten}} erneut.",
+    "failed": "Anmelden hat nicht geklappt. Versuch es erneut.",
+    "noAccount": "Noch kein Konto? <link>Registrieren</link>"
+  },
+  "SignUp": {
+    "title": "Konto erstellen",
+    "description": "Erstelle ein Konto auf diesem Statusly.",
+    "email": "E-Mail",
+    "password": "Passwort",
+    "passwordHint": "Mindestens {min} Zeichen.",
+    "submit": "Konto erstellen",
+    "failed": "Das Konto konnte nicht erstellt werden. Versuch es erneut.",
+    "closedTitle": "Registrierung geschlossen",
+    "closed": "Frag einen Admin dieses Statusly nach einem Konto.",
+    "haveAccount": "Schon ein Konto? <link>Anmelden</link>"
+  },
+  "AuthErrors": {
+    "emailRequired": "Gib deine E-Mail-Adresse ein.",
+    "emailInvalid": "Gib eine gültige E-Mail-Adresse ein.",
+    "emailTooLong": "Diese E-Mail-Adresse ist zu lang.",
+    "passwordRequired": "Gib dein Passwort ein.",
+    "passwordTooShort": "Verwende mindestens {min} Zeichen.",
+    "passwordTooLong": "Verwende höchstens {max} Zeichen.",
+    "passwordsDiffer": "Die Passwörter stimmen nicht überein.",
+    "wrongPassword": "Das ist nicht dein aktuelles Passwort.",
+    "emailTaken": "Es gibt schon ein Konto mit dieser E-Mail-Adresse."
+  },
+  "Monitors": {
+    "title": "Monitore",
+    "empty": "Noch keine Monitore."
+  },
+  "Settings": {
+    "title": "Einstellungen",
+    "empty": "Noch nichts zu sehen."
+  },
+  "Users": {
+    "title": "Benutzer",
+    "empty": "Noch nichts zu sehen."
+  },
+  "Account": {
+    "title": "Konto",
+    "profile": "Profil",
+    "email": "E-Mail",
+    "role": "Rolle",
+    "roles": {
+      "admin": "Admin",
+      "member": "Mitglied"
+    },
+    "passwordTitle": "Passwort",
+    "passwordDescription": "Wenn du dein Passwort änderst, wirst du in allen anderen Browsern abgemeldet.",
+    "currentPassword": "Aktuelles Passwort",
+    "newPassword": "Neues Passwort",
+    "confirmPassword": "Neues Passwort wiederholen",
+    "changePassword": "Passwort ändern",
+    "passwordChanged": "Passwort geändert. Andere Browser sind abgemeldet.",
+    "passwordFailed": "Das Passwort konnte nicht geändert werden. Versuch es erneut."
   }
 }

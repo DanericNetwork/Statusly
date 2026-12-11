@@ -24,7 +24,7 @@ const geistMono = Geist_Mono({
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Metadata");
   return {
-    title: "Statusly",
+    title: { template: "%s · Statusly", default: "Statusly" },
     description: t("description"),
     icons: { apple: "/icons/apple-touch-icon.png" },
   };

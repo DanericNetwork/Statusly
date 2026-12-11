@@ -6,10 +6,24 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly body: Record<string, unknown>,
+    readonly headers: Headers = new Headers(),
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+// The backend's machine-readable error code, such as "csrf_invalid", if any.
+export function errorCode(err: unknown): string | undefined {
+  return err instanceof ApiError && typeof err.body.code === "string" ? err.body.code : undefined;
+}
+
+// The backend's per-field messages from a 422 answer, if any.
+export function fieldErrors(err: unknown): Record<string, string> {
+  if (!(err instanceof ApiError) || typeof err.body.fields !== "object" || err.body.fields === null) return {};
+  return Object.fromEntries(
+    Object.entries(err.body.fields).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
 }
 
 export async function request<T>(
@@ -31,7 +45,7 @@ export async function request<T>(
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(typeof data?.error === "string" ? data.error : `HTTP ${res.status}`, res.status, data ?? {});
+    throw new ApiError(typeof data?.error === "string" ? data.error : `HTTP ${res.status}`, res.status, data ?? {}, res.headers);
   }
   return data as T;
 }

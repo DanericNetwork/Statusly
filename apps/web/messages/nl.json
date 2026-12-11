@@ -2,9 +2,6 @@
   "Metadata": {
     "description": "Uptime-monitoring en statuspagina’s die je zelf host."
   },
-  "Home": {
-    "tagline": "Uptime-monitoring en statuspagina’s die je zelf host."
-  },
   "ThemeToggle": {
     "label": "Thema",
     "light": "Licht",
@@ -13,5 +10,91 @@
   },
   "LanguageSwitcher": {
     "label": "Taal"
+  },
+  "AppShell": {
+    "unreachable": "Statusly kan zijn server nu niet bereiken.",
+    "retry": "Opnieuw proberen",
+    "signOutFailed": "Uitloggen is niet gelukt. Probeer het opnieuw.",
+    "adminOnly": "Alleen beheerders kunnen deze pagina openen."
+  },
+  "Sidebar": {
+    "monitors": "Monitoren",
+    "admin": "Beheer",
+    "settings": "Instellingen",
+    "users": "Gebruikers"
+  },
+  "UserMenu": {
+    "label": "Je account",
+    "account": "Je account",
+    "signOut": "Uitloggen",
+    "role": {
+      "admin": "Beheerder",
+      "member": "Lid"
+    }
+  },
+  "SignIn": {
+    "title": "Inloggen",
+    "description": "Log in bij Statusly met je e-mailadres.",
+    "email": "E-mail",
+    "password": "Wachtwoord",
+    "submit": "Inloggen",
+    "submitting": "Bezig met inloggen…",
+    "invalidCredentials": "Verkeerd e-mailadres of wachtwoord.",
+    "tooManyAttempts": "Te veel inlogpogingen. Probeer het over {minutes, plural, one {# minuut} other {# minuten}} opnieuw.",
+    "failed": "Inloggen is niet gelukt. Probeer het opnieuw.",
+    "noAccount": "Nog geen account? <link>Registreer je</link>"
+  },
+  "SignUp": {
+    "title": "Account maken",
+    "description": "Maak een account op deze Statusly.",
+    "email": "E-mail",
+    "password": "Wachtwoord",
+    "passwordHint": "Minstens {min} tekens.",
+    "submit": "Account maken",
+    "failed": "Het account maken is niet gelukt. Probeer het opnieuw.",
+    "closedTitle": "Registreren is gesloten",
+    "closed": "Vraag een beheerder van deze Statusly om een account.",
+    "haveAccount": "Heb je al een account? <link>Log in</link>"
+  },
+  "AuthErrors": {
+    "emailRequired": "Vul je e-mailadres in.",
+    "emailInvalid": "Vul een geldig e-mailadres in.",
+    "emailTooLong": "Dit e-mailadres is te lang.",
+    "passwordRequired": "Vul je wachtwoord in.",
+    "passwordTooShort": "Gebruik minstens {min} tekens.",
+    "passwordTooLong": "Gebruik hoogstens {max} tekens.",
+    "passwordsDiffer": "De wachtwoorden zijn niet gelijk.",
+    "wrongPassword": "Dit is niet je huidige wachtwoord.",
+    "emailTaken": "Er bestaat al een account met dit e-mailadres."
+  },
+  "Monitors": {
+    "title": "Monitoren",
+    "empty": "Nog geen monitoren."
+  },
+  "Settings": {
+    "title": "Instellingen",
+    "empty": "Nog niets te zien."
+  },
+  "Users": {
+    "title": "Gebruikers",
+    "empty": "Nog niets te zien."
+  },
+  "Account": {
+    "title": "Je account",
+    "profile": "Profiel",
+    "email": "E-mail",
+    "role": "Rol",
+    "roles": {
+      "admin": "Beheerder",
+      "member": "Lid"
+    },
+    "passwordTitle": "Wachtwoord",
+    "passwordDescription": "Als je je wachtwoord wijzigt, word je in elke andere browser uitgelogd.",
+    "currentPassword": "Huidig wachtwoord",
+    "newPassword": "Nieuw wachtwoord",
+    "confirmPassword": "Nieuw wachtwoord nogmaals",
+    "changePassword": "Wachtwoord wijzigen",
+    "passwordChanged": "Wachtwoord gewijzigd. Andere browsers zijn uitgelogd.",
+    "passwordFailed": "Het wachtwoord wijzigen is niet gelukt. Probeer het opnieuw."
   }
 }

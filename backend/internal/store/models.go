@@ -14,3 +14,16 @@ type HousekeepingRun struct {
 	FinishedAt *time.Time
 	Error      *string
 }
+
+type SecretKeyCheck struct {
+	ID         bool
+	Ciphertext string
+	CreatedAt  time.Time
+}
+
+type Setting struct {
+	Key       string
+	Value     []byte
+	Encrypted bool
+	UpdatedAt time.Time
+}

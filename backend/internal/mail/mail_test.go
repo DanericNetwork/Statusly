@@ -10,6 +10,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -71,11 +72,14 @@ func TestBuildMessage(t *testing.T) {
 		Text:    "Line one\nLine two with a long tail " + strings.Repeat("x", 100),
 		HTML:    "<p>Hallo wereld</p>",
 	}
-	raw, err := buildMessage(from, "admin@example.com", c, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
+	raw, err := buildMessage(from, []string{"admin@example.com", "ops@example.com"}, c, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := parse(t, raw)
+	if to, err := p.header.AddressList("To"); err != nil || len(to) != 2 || to[0].Address != "admin@example.com" || to[1].Address != "ops@example.com" {
+		t.Errorf("To %q: %v, %v", p.header.Get("To"), to, err)
+	}
 	if got, err := p.header.AddressList("From"); err != nil || got[0].Name != from.Name || got[0].Address != from.Address {
 		t.Errorf("From %q: %v, %v", p.header.Get("From"), got, err)
 	}
@@ -150,7 +154,7 @@ func TestSend(t *testing.T) {
 			s := server{host: "127.0.0.1", port: f.port, username: tt.user, password: tt.pass, security: tt.security, helo: "status.example.com", roots: testRoots}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			err := s.send(ctx, "status@example.com", "admin@example.com", msg)
+			err := s.send(ctx, "status@example.com", []string{"admin@example.com"}, msg)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("send = %v, want an error with %q", err, tt.wantErr)
@@ -161,16 +165,39 @@ func TestSend(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, ok := f.next(time.Second)
-			if !ok || got.from != "status@example.com" || got.to != "admin@example.com" || !bytes.Contains(got.data, []byte("hello")) {
+			if !ok || got.from != "status@example.com" || !slices.Equal(got.to, []string{"admin@example.com"}) || !bytes.Contains(got.data, []byte("hello")) {
 				t.Errorf("received %+v, %v", got, ok)
 			}
 		})
 	}
 }
 
+// A mail to several addresses is one transaction, so one refused address
+// stops it for all of them: a retry then sends nobody a second copy.
+func TestSendToSeveral(t *testing.T) {
+	f := (&fakeSMTP{refuse: "gone@example.com"}).start(t, 0)
+	s := server{host: "127.0.0.1", port: f.port, security: "none", helo: "localhost"}
+	msg := []byte("Subject: hi\r\n\r\nhello\r\n")
+	to := []string{"ann@example.com", "bob@example.com"}
+	if err := s.send(t.Context(), "status@example.com", to, msg); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := f.next(time.Second); !ok || !slices.Equal(got.to, to) {
+		t.Fatalf("received %+v, %v", got, ok)
+	}
+
+	err := s.send(t.Context(), "status@example.com", []string{"ann@example.com", "gone@example.com"}, msg)
+	if err == nil || !strings.Contains(err.Error(), "RCPT TO gone@example.com: 550") {
+		t.Fatalf("send with a refused address = %v", err)
+	}
+	if got, ok := f.next(100 * time.Millisecond); ok {
+		t.Errorf("a refused address still let a mail through: %+v", got)
+	}
+}
+
 func TestSendToNothing(t *testing.T) {
 	s := server{host: "127.0.0.1", port: freePort(t), security: "none", helo: "localhost"}
-	err := s.send(t.Context(), "a@example.com", "b@example.com", nil)
+	err := s.send(t.Context(), "a@example.com", []string{"b@example.com"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "connection refused") {
 		t.Errorf("send = %v", err)
 	}
@@ -253,8 +280,8 @@ func TestTestMail(t *testing.T) {
 		t.Fatal("no mail")
 	}
 	p := parse(t, got.data)
-	if from, _ := p.header.AddressList("From"); got.to != "admin@example.com" || from[0].Name != "Acme status" || from[0].Address != "status@example.com" {
-		t.Errorf("to %s, From %q", got.to, p.header.Get("From"))
+	if from, _ := p.header.AddressList("From"); !slices.Equal(got.to, []string{"admin@example.com"}) || from[0].Name != "Acme status" || from[0].Address != "status@example.com" {
+		t.Errorf("to %v, From %q", got.to, p.header.Get("From"))
 	}
 	if p.subject != "Testmail van Acme status" || !strings.Contains(p.text, "testmail") || !strings.Contains(p.html, "<p") {
 		t.Errorf("subject %q, text %q, html %q", p.subject, p.text, p.html)
@@ -310,7 +337,7 @@ func TestOutboxRetriesUntilTheServerIsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, ok := f.next(time.Second)
-	if !ok || got.to != "admin@example.com" || parse(t, got.data).subject != "Reset" {
+	if !ok || !slices.Equal(got.to, []string{"admin@example.com"}) || parse(t, got.data).subject != "Reset" {
 		t.Fatalf("received %+v, %v", got, ok)
 	}
 	if _, err := e.q.NextMailRun(t.Context()); err == nil {

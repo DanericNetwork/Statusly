@@ -39,9 +39,10 @@ type server struct {
 	roots *x509.CertPool
 }
 
-// send delivers msg to one recipient. Every error says which step failed,
-// with the server's own answer, so the admin can act on it.
-func (s server) send(ctx context.Context, from, to string, msg []byte) error {
+// send delivers msg to every address in to, in one transaction: a refused
+// address fails it before anything is sent. Every error says which step
+// failed, with the server's own answer, so the admin can act on it.
+func (s server) send(ctx context.Context, from string, to []string, msg []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 
@@ -91,8 +92,10 @@ func (s server) send(ctx context.Context, from, to string, msg []byte) error {
 	if err := c.Mail(from); err != nil {
 		return fmt.Errorf("MAIL FROM %s: %w", from, err)
 	}
-	if err := c.Rcpt(to); err != nil {
-		return fmt.Errorf("RCPT TO %s: %w", to, err)
+	for _, addr := range to {
+		if err := c.Rcpt(addr); err != nil {
+			return fmt.Errorf("RCPT TO %s: %w", addr, err)
+		}
 	}
 	w, err := c.Data()
 	if err != nil {

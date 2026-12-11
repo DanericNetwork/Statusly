@@ -107,7 +107,11 @@
     "channelNameTooLong": "Gebruik hoogstens 100 tekens.",
     "channelTypeRequired": "Kies een soort kanaal.",
     "secretTooLong": "Gebruik hoogstens 256 tekens.",
-    "tooManyChannels": "Kies hoogstens 50 kanalen."
+    "tooManyChannels": "Kies hoogstens 50 kanalen.",
+    "recipientsRequired": "Vul minstens één e-mailadres in.",
+    "tooManyRecipients": "Gebruik hoogstens 20 adressen.",
+    "recipientsInvalid": "Vul e-mailadressen in zoals ops@example.com, één per regel.",
+    "recipientsTwice": "Vul elk adres één keer in."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -640,6 +644,11 @@
     "webhook": {
       "name": "Algemene webhook",
       "description": "Stuurt elke melding als JSON naar een URL."
+    },
+    "email": {
+      "name": "E-mail",
+      "description": "Mailt elke melding naar een of meer adressen.",
+      "unavailable": "E-mail is nog niet ingesteld. Een beheerder vult de SMTP-server en het afzenderadres in onder Instellingen, op het tabblad E-mail."
     }
   },
   "WebhookChannel": {
@@ -650,6 +659,10 @@
     "secretDescription": "Optioneel. Ondertekent elke body in de header X-Statusly-Signature.",
     "secretKept": "Er is een geheim opgeslagen ({mask}). Laat dit leeg om het te houden.",
     "clearSecret": "Het opgeslagen geheim verwijderen"
+  },
+  "EmailChannel": {
+    "to": "Ontvangers",
+    "toDescription": "Eén adres per regel. Elke melding is één mail aan allemaal."
   },
   "ChannelDialog": {
     "createTitle": "Kanaal toevoegen",
@@ -673,7 +686,8 @@
     "save": "Opslaan",
     "created": "{name} is toegevoegd.",
     "saved": "{name} is opgeslagen.",
-    "saveFailed": "Het kanaal opslaan is niet gelukt. Probeer het opnieuw."
+    "saveFailed": "Het kanaal opslaan is niet gelukt. Probeer het opnieuw.",
+    "typeUnavailable": "Dit type kan nog niet worden gebruikt."
   },
   "Channels": {
     "title": "Meldingen",

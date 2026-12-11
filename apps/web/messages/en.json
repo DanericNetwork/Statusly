@@ -107,7 +107,11 @@
     "channelNameTooLong": "Use at most 100 characters.",
     "channelTypeRequired": "Choose a channel type.",
     "secretTooLong": "Use at most 256 characters.",
-    "tooManyChannels": "Pick at most 50 channels."
+    "tooManyChannels": "Pick at most 50 channels.",
+    "recipientsRequired": "Enter at least one email address.",
+    "tooManyRecipients": "Use at most 20 addresses.",
+    "recipientsInvalid": "Enter email addresses such as ops@example.com, one per line.",
+    "recipientsTwice": "Enter each address once."
   },
   "LinkRequest": {
     "email": "Email",
@@ -640,6 +644,11 @@
     "webhook": {
       "name": "Generic webhook",
       "description": "Posts each alert as JSON to a URL."
+    },
+    "email": {
+      "name": "Email",
+      "description": "Mails each alert to one or more addresses.",
+      "unavailable": "Email isn't set up yet. An admin fills in the SMTP server and the From address under Settings, on the Email tab."
     }
   },
   "WebhookChannel": {
@@ -650,6 +659,10 @@
     "secretDescription": "Optional. Signs each body in the X-Statusly-Signature header.",
     "secretKept": "A secret is saved ({mask}). Leave this empty to keep it.",
     "clearSecret": "Remove the saved secret"
+  },
+  "EmailChannel": {
+    "to": "Recipients",
+    "toDescription": "One address per line. Each alert is one mail to all of them."
   },
   "ChannelDialog": {
     "createTitle": "Add channel",
@@ -673,7 +686,8 @@
     "save": "Save",
     "created": "{name} is added.",
     "saved": "{name} is saved.",
-    "saveFailed": "Saving the channel didn't work. Try again."
+    "saveFailed": "Saving the channel didn't work. Try again.",
+    "typeUnavailable": "This type can't be used yet."
   },
   "Channels": {
     "title": "Notifications",

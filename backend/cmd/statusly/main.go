@@ -41,6 +41,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/email"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
@@ -191,6 +192,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	// that isn't registered here is refused with 422.
 	notifiers := notify.NewRegistry()
 	notifiers.Register(webhook.Type, webhook.New(version))
+	notifiers.Register(email.Type, email.New(mailer, func() string { return settings.Get(cfg, settings.TimeZone) }))
 	alerts := notification.New(pool, notifiers, box, notification.Config{
 		SiteName:  func() string { return settings.Get(cfg, settings.SiteName) },
 		Language:  func() string { return settings.Get(cfg, settings.DefaultLanguage) },

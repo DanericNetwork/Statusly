@@ -16,8 +16,9 @@ import (
 
 // buildMessage writes the whole message: headers and a multipart/
 // alternative body with the text part first and the HTML part last, as
-// mail clients prefer the last part they can show.
-func buildMessage(from mail.Address, to string, c Content, now time.Time) ([]byte, error) {
+// mail clients prefer the last part they can show. Every address in to goes
+// in the To header.
+func buildMessage(from mail.Address, to []string, c Content, now time.Time) ([]byte, error) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	for _, part := range []struct{ kind, content string }{
@@ -46,7 +47,11 @@ func buildMessage(from mail.Address, to string, c Content, now time.Time) ([]byt
 	var msg bytes.Buffer
 	header := func(k, v string) { fmt.Fprintf(&msg, "%s: %s\r\n", k, v) }
 	header("From", from.String())
-	header("To", (&mail.Address{Address: to}).String())
+	addrs := make([]string, len(to))
+	for i, addr := range to {
+		addrs[i] = (&mail.Address{Address: addr}).String()
+	}
+	header("To", strings.Join(addrs, ", "))
 	header("Subject", mime.QEncoding.Encode("utf-8", oneLine(c.Subject)))
 	header("Date", now.Format(time.RFC1123Z))
 	header("Message-ID", messageID(from.Address))

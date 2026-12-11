@@ -18,6 +18,7 @@
     "adminOnly": "Alleen beheerders kunnen deze pagina openen."
   },
   "Sidebar": {
+    "monitoring": "Bewaking",
     "monitors": "Monitoren",
     "admin": "Beheer",
     "settings": "Instellingen",

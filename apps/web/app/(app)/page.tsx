@@ -19,7 +19,9 @@ export default async function MonitorsPage() {
   return (
     <>
       <PageHeader title={t("title")} />
-      <p className="text-muted-foreground">{t("empty")}</p>
+      <div className="flex min-h-48 items-center justify-center border border-dashed border-input bg-card/50 px-6 py-16 text-center text-sm text-muted-foreground">
+        {t("empty")}
+      </div>
     </>
   );
 }

@@ -5,9 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 
+import { Logo } from "@/components/logo";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -18,6 +20,8 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/auth";
+
+import { UserMenu } from "./user-menu";
 
 type Entry = { href: string; label: "monitors" | "settings" | "users"; icon: LucideIcon };
 
@@ -58,21 +62,21 @@ export function AppSidebar({ role, siteName }: { role: Role; siteName: string })
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader>
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg">
+            <SidebarMenuButton asChild className="hover:bg-transparent active:bg-transparent">
               <Link href="/">
-                {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-                <img src="/icon.svg" alt="" className="size-8 rounded-md" />
-                <span className="truncate font-heading text-base font-semibold">{siteName}</span>
+                <Logo className="size-4! text-foreground" />
+                <span className="truncate font-heading text-[0.9375rem] font-medium text-foreground">{siteName}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="pt-2">
         <SidebarGroup>
+          <SidebarGroupLabel>{t("monitoring")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <EntryList entries={MEMBER_ENTRIES} />
           </SidebarGroupContent>
@@ -86,6 +90,9 @@ export function AppSidebar({ role, siteName }: { role: Role; siteName: string })
           </SidebarGroup>
         )}
       </SidebarContent>
+      <SidebarFooter className="p-3">
+        <UserMenu />
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

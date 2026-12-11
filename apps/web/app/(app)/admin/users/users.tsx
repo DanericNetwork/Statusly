@@ -156,7 +156,7 @@ export function Users() {
         {t("add")}
       </Button>
 
-      <div className="rounded-xl border">
+      <div className="border bg-card shadow-node">
         <Table>
           <TableHeader>
             <TableRow>

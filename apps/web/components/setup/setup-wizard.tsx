@@ -207,16 +207,16 @@ function Steps({ state, setState, lost, leave }: StepsProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold">{t("title")}</h1>
+        <h1 className="text-xl font-medium tracking-tight">{t("title")}</h1>
         <p className="text-sm text-muted-foreground">{t("description")}</p>
       </div>
 
       <nav aria-label={t("stepsLabel")}>
-        <ol className="flex flex-wrap gap-1.5">
+        <ol className="flex flex-wrap gap-1">
           {steps.map((s, i) => (
             <li key={s.name}>
               <Button
-                variant={s.name === step.name ? "secondary" : "ghost"}
+                variant={s.name === step.name ? "outline" : "ghost"}
                 size="sm"
                 aria-current={s.name === step.name ? "step" : undefined}
                 onClick={() => go(s.name)}

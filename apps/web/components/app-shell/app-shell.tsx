@@ -9,14 +9,12 @@ import { SignedOutFrame } from "@/components/auth/signed-out-frame";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { SIDEBAR_STORAGE_KEY, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { getMe, getOptions, signOut as endSession, type User } from "@/lib/auth";
 import { SIGNED_OUT_EVENT } from "@/lib/session";
 
 import { AppSidebar } from "./app-sidebar";
 import { SessionContext, type Session } from "./session-context";
-import { UserMenu } from "./user-menu";
 
 // Shown until the backend says otherwise.
 const DEFAULT_SITE_NAME = "Statusly";
@@ -111,17 +109,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <SessionContext value={session}>
       <SidebarProvider defaultOpen={localStorage.getItem(SIDEBAR_STORAGE_KEY) !== "false"}>
         <AppSidebar role={session.user.role} siteName={siteName} />
-        <SidebarInset>
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+        <SidebarInset className="dot-canvas">
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-sidebar/95 px-4 backdrop-blur">
             <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-1.5">
               <LanguageSwitcher />
               <ThemeToggle />
-              <UserMenu />
             </div>
           </header>
-          <div className="flex flex-1 flex-col p-4 md:p-6">{children}</div>
+          <div className="flex flex-1 flex-col px-4 py-6 md:px-8 md:py-8">{children}</div>
         </SidebarInset>
       </SidebarProvider>
     </SessionContext>

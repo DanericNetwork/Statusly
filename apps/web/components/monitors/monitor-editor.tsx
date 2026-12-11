@@ -2,21 +2,35 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
-import { FormProvider, useForm, useWatch, type Resolver } from "react-hook-form";
+import { useEffect, useId, useState } from "react";
+import { Controller, FormProvider, useForm, useFormContext, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { applyFieldErrors } from "@/components/form-field";
+import { applyFieldErrors, useErrorText } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle, Field, FieldContent } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+  Field,
+  FieldContent,
+} from "@/components/ui/field";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
-import { agentForLocation, MASTER, type AgentSummary } from "@/lib/agents";
+import { agentForLocation, compareLocations, MASTER, type AgentSummary } from "@/lib/agents";
 import { fieldErrors } from "@/lib/api";
 import {
+  CONFIRMATIONS,
   createMonitor,
+  DEFAULT_CONFIRMATION,
   DEFAULT_INTERVAL,
   DEFAULT_TIMEOUT,
   MAX_INTERVAL,
@@ -37,7 +51,18 @@ import { MONITOR_TYPES, monitorType, useTypeText } from "./types";
 
 type Values = z.infer<typeof monitorBaseSchema> & { config: Record<string, unknown> };
 
-const BASE_FIELDS = ["name", "type", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids", "location"] as const;
+const BASE_FIELDS = [
+  "name",
+  "type",
+  "interval_seconds",
+  "timeout_seconds",
+  "retries",
+  "tags",
+  "channel_ids",
+  "locations",
+  "confirmation",
+] as const;
+
 
 function initialValues(monitor: Monitor | null): Values {
   if (monitor) {
@@ -49,7 +74,8 @@ function initialValues(monitor: Monitor | null): Values {
       retries: monitor.retries,
       tags: monitor.tags,
       channel_ids: monitor.channel_ids,
-      location: monitor.location,
+      locations: monitor.locations,
+      confirmation: monitor.confirmation,
       config: monitorType(monitor.type)?.fromConfig(monitor.config) ?? monitor.config,
     };
   }
@@ -63,7 +89,8 @@ function initialValues(monitor: Monitor | null): Values {
     tags: [],
     // The default channels, once they are loaded.
     channel_ids: [],
-    location: MASTER,
+    locations: [MASTER],
+    confirmation: DEFAULT_CONFIRMATION,
     config: def.newConfig(),
   };
 }
@@ -138,8 +165,9 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
     };
   }, [form, isNew]);
 
-  // An agent-only type has no place on this server: picking it moves "Run
-  // from" to an agent, an online one if there is one.
+  // An agent-only type has no place on this server and runs from one agent:
+  // picking it keeps the first agent picked, or else moves "Run from" to an
+  // agent, an online one if there is one.
   const firstAgent = agents?.find((a) => a.status === "online") ?? agents?.[0];
 
   function pickType(next: string) {
@@ -148,8 +176,9 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
     form.setValue("type", next);
     form.setValue("config", nextDef.newConfig());
     form.clearErrors("config");
-    if (nextDef.agentOnly && form.getValues("location") === MASTER && firstAgent) {
-      form.setValue("location", String(firstAgent.id));
+    if (nextDef.agentOnly) {
+      const agent = form.getValues("locations").find((l) => l !== MASTER) ?? (firstAgent && String(firstAgent.id));
+      if (agent) form.setValue("locations", [agent]);
     }
   }
 
@@ -168,7 +197,8 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
       retries: values.retries,
       tags: values.tags,
       // A push monitor is called, not checked, so only this server has it.
-      location: def.pushed ? MASTER : values.location,
+      locations: def.pushed ? [MASTER] : [...new Set(values.locations)].sort(compareLocations),
+      confirmation: values.confirmation,
       // A new monitor whose channel list didn't load gets the defaults from
       // the backend, as the picker would have.
       ...(monitor !== null || channels.kind === "ready" ? { channel_ids: values.channel_ids } : {}),
@@ -252,7 +282,7 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
             {def?.pushed ? (
               <FieldDescription>{t("pushLocation")}</FieldDescription>
             ) : (
-              <LocationField agents={agents} stored={monitor?.location ?? null} agentOnly={def?.agentOnly === true} />
+              <LocationsField agents={agents} stored={monitor?.locations ?? null} agentOnly={def?.agentOnly === true} />
             )}
           </FieldSet>
 
@@ -273,38 +303,149 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
   );
 }
 
-// Where the monitor runs from: this server or one agent. An agent that
-// isn't online says so. The stored place stays selectable when the list
-// doesn't have it, such as when the list didn't load. An agent-only type
-// leaves this server out, unless the monitor is there now (its agent was
-// revoked), so the field shows where it is.
-function LocationField({
+// The label of a place to run from: an agent that isn't online says so.
+function useLocationLabel(agents: readonly AgentSummary[] | null): (location: string) => string {
+  const t = useTranslations("MonitorEditor");
+  const locationName = useLocationName(agents);
+  return (location) => {
+    const agent = agentForLocation(location, agents ?? []);
+    if (!agent || agent.status === "online") return locationName(location);
+    return t(agent.status === "offline" ? "locationOffline" : "locationPending", { name: agent.name });
+  };
+}
+
+// Where the monitor runs from. An agent-only type runs from one agent;
+// another type from this server and online agents, one or more, with the
+// rule for when it counts as down once there are several.
+function LocationsField({
   agents,
   stored,
   agentOnly,
 }: {
   agents: readonly AgentSummary[] | null;
-  stored: string | null;
+  stored: string[] | null;
   agentOnly: boolean;
 }) {
   const t = useTranslations("MonitorEditor");
-  const locationName = useLocationName(agents);
-  const location = useWatch<Values, "location">({ name: "location" });
+  const locations = useWatch<Values, "locations">({ name: "locations" });
+  if (agentOnly) return <AgentField agents={agents} stored={stored} />;
+
+  const list = agents ?? [];
+  const statuses = locations.map((l) => agentForLocation(l, list)?.status);
+  const changed = stored !== null && [...stored].sort(compareLocations).join() !== [...locations].sort(compareLocations).join();
+  const description = statuses.includes("offline")
+    ? t("locationsOfflineHint")
+    : statuses.includes("pending")
+      ? t("locationsPendingHint")
+      : changed
+        ? t("locationsChangeHint")
+        : t("locationDescription");
+
+  return (
+    <>
+      <LocationsPicker agents={agents} stored={stored} description={description} />
+      {locations.length > 1 && <ConfirmationField />}
+    </>
+  );
+}
+
+// One checkbox per place: this server, the online agents, and the places
+// picked or stored that aren't online or that the list doesn't have, such
+// as when it didn't load.
+function LocationsPicker({
+  agents,
+  stored,
+  description,
+}: {
+  agents: readonly AgentSummary[] | null;
+  stored: string[] | null;
+  description: string;
+}) {
+  const t = useTranslations("MonitorEditor");
+  const label = useLocationLabel(agents);
+  const errorText = useErrorText();
+  const { control } = useFormContext<Values>();
+  const picked = useWatch<Values, "locations">({ name: "locations" });
+  const list = agents ?? [];
+  const kept = new Set([...(stored ?? []), ...picked]);
+  const options = [
+    MASTER,
+    ...list.filter((a) => a.status === "online" || kept.has(String(a.id))).map((a) => String(a.id)),
+    ...[...kept].filter((l) => l !== MASTER && !agentForLocation(l, list)),
+  ];
+
+  return (
+    <Controller
+      control={control}
+      name="locations"
+      render={({ field, fieldState }) => {
+        const message = errorText(fieldState.error);
+        const on = new Set(field.value);
+        return (
+          <FieldSet data-invalid={fieldState.invalid || undefined}>
+            <FieldLegend variant="label">{t("location")}</FieldLegend>
+            <FieldDescription>{description}</FieldDescription>
+            <FieldGroup data-slot="checkbox-group" className="gap-3">
+              {options.map((location) => {
+                const id = `location-${location}`;
+                return (
+                  <Field key={location} orientation="horizontal">
+                    <Checkbox
+                      id={id}
+                      checked={on.has(location)}
+                      aria-invalid={fieldState.invalid || undefined}
+                      onCheckedChange={(checked) =>
+                        field.onChange(checked === true ? [...field.value, location] : field.value.filter((l) => l !== location))
+                      }
+                    />
+                    <FieldLabel htmlFor={id} className="font-normal">
+                      {label(location)}
+                    </FieldLabel>
+                  </Field>
+                );
+              })}
+            </FieldGroup>
+            {message && <FieldError>{message}</FieldError>}
+          </FieldSet>
+        );
+      }}
+    />
+  );
+}
+
+// When a monitor with several locations counts as down.
+function ConfirmationField() {
+  const t = useTranslations("MonitorEditor");
+  const confirmation = useWatch<Values, "confirmation">({ name: "confirmation" });
+  return (
+    <SelectField
+      name="confirmation"
+      label={t("confirmation")}
+      description={t(`confirmationDescription.${confirmation}`)}
+      options={CONFIRMATIONS.map((c) => ({ value: c, label: t(`confirmations.${c}`) }))}
+    />
+  );
+}
+
+// The one agent an agent-only type runs from. An agent that isn't online
+// says so. The stored agent stays selectable when the list doesn't have
+// it, such as when the list didn't load. This server is left out, unless
+// the monitor is there now (its agent was revoked), so the field shows
+// where it is.
+function AgentField({ agents, stored }: { agents: readonly AgentSummary[] | null; stored: string[] | null }) {
+  const t = useTranslations("MonitorEditor");
+  const label = useLocationLabel(agents);
+  const errorText = useErrorText();
+  const { control } = useFormContext<Values>();
+  const location = useWatch<Values, "locations">({ name: "locations" })[0] ?? "";
+  const id = useId();
   const list = agents ?? [];
 
   const options = [
-    ...(agentOnly && location !== MASTER ? [] : [{ value: MASTER, label: locationName(MASTER) }]),
-    ...list.map((a) => ({
-      value: String(a.id),
-      label:
-        a.status === "online"
-          ? a.name
-          : t(a.status === "offline" ? "locationOffline" : "locationPending", { name: a.name }),
-    })),
+    ...(location === MASTER ? [MASTER] : []),
+    ...list.map((a) => String(a.id)),
+    ...(stored ?? []).filter((l) => l !== MASTER && !agentForLocation(l, list)),
   ];
-  if (stored !== null && stored !== MASTER && !agentForLocation(stored, list)) {
-    options.push({ value: stored, label: locationName(stored) });
-  }
 
   const status = agentForLocation(location, list)?.status;
   const description =
@@ -312,13 +453,41 @@ function LocationField({
       ? t("locationOfflineHint")
       : status === "pending"
         ? t("locationPendingHint")
-        : agentOnly && location === MASTER
-          ? t("locationAgentOnly")
-          : stored !== null && location !== stored
-            ? t("locationChangeHint")
-            : agentOnly
-              ? t("locationAgentOnly")
-              : t("locationDescription");
+        : stored !== null && location !== MASTER && location !== stored[0]
+          ? t("locationChangeHint")
+          : t("locationAgentOnly");
 
-  return <SelectField name="location" label={t("location")} description={description} options={options} />;
+  return (
+    <Controller
+      control={control}
+      name="locations"
+      render={({ field, fieldState }) => {
+        const message = errorText(fieldState.error);
+        return (
+          <Field data-invalid={fieldState.invalid || undefined}>
+            <FieldLabel htmlFor={id}>{t("location")}</FieldLabel>
+            <NativeSelect
+              id={id}
+              className="w-full"
+              ref={field.ref}
+              name={field.name}
+              value={field.value[0] ?? ""}
+              onChange={(e) => field.onChange([e.target.value])}
+              onBlur={field.onBlur}
+              aria-invalid={fieldState.invalid || undefined}
+              aria-describedby={message ? `${id}-description ${id}-error` : `${id}-description`}
+            >
+              {options.map((o) => (
+                <NativeSelectOption key={o} value={o}>
+                  {label(o)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <FieldDescription id={`${id}-description`}>{description}</FieldDescription>
+            {message && <FieldError id={`${id}-error`}>{message}</FieldError>}
+          </Field>
+        );
+      }}
+    />
+  );
 }

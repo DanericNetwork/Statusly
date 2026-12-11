@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -301,6 +302,10 @@ func TestCreateValidation(t *testing.T) {
 	for i := range tooManyTags {
 		tooManyTags[i] = fmt.Sprintf("tag%d", i)
 	}
+	tooManyLocations := []string{LocationMaster}
+	for i := range MaxLocations {
+		tooManyLocations = append(tooManyLocations, strconv.Itoa(i+1))
+	}
 	tests := []struct {
 		name  string
 		body  map[string]any
@@ -322,6 +327,11 @@ func TestCreateValidation(t *testing.T) {
 		{"too many retries", with(map[string]any{"retries": MaxRetries + 1}), "retries"},
 		{"too many tags", with(map[string]any{"tags": tooManyTags}), "tags"},
 		{"long tag", with(map[string]any{"tags": []string{strings.Repeat("x", MaxTagLength+1)}}), "tags"},
+		{"no locations", with(map[string]any{"locations": []string{}}), "locations"},
+		{"blank location", with(map[string]any{"locations": []string{" "}}), "locations"},
+		{"not a location", with(map[string]any{"locations": []string{LocationMaster, "agent-eu"}}), "locations"},
+		{"too many locations", with(map[string]any{"locations": tooManyLocations}), "locations"},
+		{"unknown rule", with(map[string]any{"confirmation": "most"}), "confirmation"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

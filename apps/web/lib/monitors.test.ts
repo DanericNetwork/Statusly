@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   chartPoints,
   dayBar,
+  locationChart,
   scaleBytes,
   serverChartPoints,
   usedPercent,
@@ -17,7 +18,7 @@ function point(at: string, latency: number | null, checks = 1, up = 1): StatsPoi
 }
 
 function stats(resolution: Stats["resolution"], from: string, to: string, series: StatsPoint[]): Stats {
-  return { range: "24h", from, to, resolution, checks: 0, up: 0, uptime: null, latency_avg_ms: null, series };
+  return { range: "24h", from, to, resolution, checks: 0, up: 0, uptime: null, latency_avg_ms: null, series, locations: [] };
 }
 
 const ms = (at: string) => Date.parse(at);
@@ -73,6 +74,33 @@ describe("chartPoints", () => {
       ["2026-11-30T00:00:00.000Z", 80],
       ["2026-12-01T00:00:00.000Z", null],
     ]);
+  });
+});
+
+describe("locationChart", () => {
+  it("draws a line per location, cut where it has a gap, on one list of points", () => {
+    const st = stats("raw", "2026-12-01T00:00:00Z", "2026-12-01T12:00:00Z", []);
+    st.locations = [
+      // Every minute, then paused from 10:02 to 10:30.
+      {
+        location: "master",
+        series: [point("2026-12-01T10:00:00Z", 100), point("2026-12-01T10:01:00Z", 110), point("2026-12-01T10:30:00Z", 90)],
+      },
+      { location: "4", series: [point("2026-12-01T10:00:30Z", 200), point("2026-12-01T10:01:30Z", 210)] },
+    ];
+    expect(locationChart(st, 60)).toEqual({
+      points: [
+        { at: ms("2026-12-01T10:00:00Z"), l0s0: 100 },
+        { at: ms("2026-12-01T10:00:30Z"), l1s0: 200 },
+        { at: ms("2026-12-01T10:01:00Z"), l0s0: 110 },
+        { at: ms("2026-12-01T10:01:30Z"), l1s0: 210 },
+        { at: ms("2026-12-01T10:30:00Z"), l0s1: 90 },
+      ],
+      lines: [
+        { location: "master", keys: ["l0s0", "l0s1"] },
+        { location: "4", keys: ["l1s0"] },
+      ],
+    });
   });
 });
 

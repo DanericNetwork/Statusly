@@ -309,11 +309,17 @@ type stateNotice struct {
 // changed records that an agent's status went from one to another, in q's
 // transaction: NOTIFY agent_state, and an alert when it went offline or
 // came back from offline. The alert goes to the channels of the agent's
-// monitors, like a maintenance window's. A status that stayed the same
-// changes nothing.
+// monitors, like a maintenance window's. An agent that comes online counts
+// toward its monitors' rules again, so their statuses are derived again.
+// A status that stayed the same changes nothing.
 func (s *Service) changed(ctx context.Context, q *store.Queries, a agentapi.Agent, from, to string, at time.Time) error {
 	if from == to {
 		return nil
+	}
+	if to == StatusOnline {
+		if err := monitor.AgentOnline(ctx, q, a.ID, at); err != nil {
+			return fmt.Errorf("derive monitor statuses: %w", err)
+		}
 	}
 	payload, err := json.Marshal(stateNotice{AgentID: a.ID, Name: a.Name, From: from, To: to, At: at})
 	if err != nil {

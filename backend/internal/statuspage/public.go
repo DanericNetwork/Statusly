@@ -59,16 +59,20 @@ func worse(a, b Overall) Overall {
 	return a
 }
 
-// overall is operational while every monitor that is up or down is up, a
-// major outage when all of them are down, and a partial outage in between.
-// Pending, paused and maintenance monitors don't count. The web app's
-// preview computes the same (overallStatus in lib/public-status.ts).
+// overall is operational while every monitor that is up, degraded or down
+// is up, degraded when some are degraded and none is down, a major outage
+// when all of them are down, and a partial outage in between. Pending,
+// paused and maintenance monitors don't count. The web app's preview
+// computes the same (overallStatus in lib/public-status.ts).
 func overall(statuses []string) Overall {
-	var known, down int
+	var known, down, degraded int
 	for _, s := range statuses {
 		switch s {
 		case monitor.StatusUp:
 			known++
+		case monitor.StatusDegraded:
+			known++
+			degraded++
 		case monitor.StatusDown:
 			known++
 			down++
@@ -77,8 +81,10 @@ func overall(statuses []string) Overall {
 	switch {
 	case known == 0:
 		return OverallUnknown
-	case down == 0:
+	case down == 0 && degraded == 0:
 		return OverallOperational
+	case down == 0:
+		return OverallDegraded
 	case down == known:
 		return OverallMajorOutage
 	default:

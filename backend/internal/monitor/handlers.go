@@ -28,6 +28,7 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		"POST /api/monitors":                    member(s.serveCreate),
 		"GET /api/monitors/{id}":                member(s.serveGet),
 		"GET /api/monitors/{id}/stats":          member(s.serveStats),
+		"GET /api/monitors/{id}/locations":      member(s.serveLocations),
 		"GET /api/monitors/{id}/server-metrics": member(s.serveServerMetrics),
 		"GET /api/monitors/{id}/results":        member(s.serveResults),
 		"GET /api/monitors/{id}/outages":        member(s.serveOutages),
@@ -62,11 +63,9 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request, _ auth.User)
 	for _, l := range links {
 		channels[l.MonitorID] = append(channels[l.MonitorID], l.ChannelID)
 	}
-	locations := map[int64]string{}
+	locations := map[int64][]string{}
 	for _, p := range places {
-		if _, seen := locations[p.MonitorID]; !seen {
-			locations[p.MonitorID] = p.Location
-		}
+		locations[p.MonitorID] = append(locations[p.MonitorID], p.Location)
 	}
 	monitors := make([]Monitor, len(rows))
 	for i, row := range rows {
@@ -167,12 +166,12 @@ func (s *Service) writeMonitor(w http.ResponseWriter, r *http.Request, status in
 		s.internalError(w, r, fmt.Errorf("list monitor channels: %w", err))
 		return
 	}
-	location, err := s.q.GetMonitorLocationName(r.Context(), row.ID)
+	locations, err := s.q.ListMonitorLocations(r.Context(), row.ID)
 	if err != nil {
-		s.internalError(w, r, fmt.Errorf("read monitor location: %w", err))
+		s.internalError(w, r, fmt.Errorf("list monitor locations: %w", err))
 		return
 	}
-	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row, channels, location)})
+	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row, channels, locations)})
 }
 
 func writeInvalid(w http.ResponseWriter, fields map[string]string) {

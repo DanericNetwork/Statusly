@@ -9,8 +9,18 @@ import { request } from "./api";
 import { change } from "./session";
 
 // "maintenance": a maintenance window covers the monitor. Its checks still
-// run, but don't alert or count as down time.
-export type MonitorStatus = "pending" | "up" | "down" | "paused" | "maintenance";
+// run, but don't alert or count as down time. "degraded": some of its
+// locations are down, but not enough for its confirmation rule, so it
+// doesn't alert.
+export type MonitorStatus = "pending" | "up" | "down" | "degraded" | "paused" | "maintenance";
+
+// When a monitor that runs from several locations counts as down: when one
+// location is down (any), more than half of them (quorum), or every one
+// (all). Offline agents don't count.
+export const CONFIRMATIONS = ["any", "quorum", "all"] as const;
+export type Confirmation = (typeof CONFIRMATIONS)[number];
+export const DEFAULT_CONFIRMATION: Confirmation = "quorum";
+export const MAX_LOCATIONS = 10;
 
 // A monitor as the API returns it. Intervals and timeouts are in seconds;
 // secrets in config are masked. A push monitor has its push token and the
@@ -27,8 +37,9 @@ export type Monitor = {
   tags: string[];
   /** The notification channels its alerts go to. */
   channel_ids: number[];
-  /** Where it runs from: MASTER (this server) or an agent's id. */
-  location: string;
+  /** Where it runs from: MASTER (this server) and agents' ids, MASTER first, then agents by id. */
+  locations: string[];
+  confirmation: Confirmation;
   status: MonitorStatus;
   status_since: string;
   created_at: string;
@@ -63,8 +74,9 @@ export type MonitorSummary = {
 
 // A POST body, and a PATCH body with every field set. Without channel_ids,
 // a new monitor gets the default channels and an edit keeps its channels.
-// A new location starts the monitor over there, as pending; a push monitor
-// always runs on MASTER.
+// A new location starts as pending; a removed one stops being checked. A
+// push monitor always runs on MASTER only, an agent-only type on exactly
+// one agent.
 export type MonitorInput = {
   name: string;
   type: string;
@@ -73,27 +85,45 @@ export type MonitorInput = {
   timeout_seconds: number;
   retries: number;
   tags: string[];
-  location: string;
+  locations: string[];
+  confirmation?: Confirmation;
   channel_ids?: number[];
+};
+
+// One location of a monitor in GET /api/monitors/{id}/locations. counts is
+// false for an agent that is offline or never enrolled: it doesn't count
+// toward the confirmation rule. last_check is its newest result.
+export type LocationState = {
+  location: string;
+  status: "pending" | "up" | "down";
+  failures: number;
+  counts: boolean;
+  last_check: LastCheck | null;
 };
 
 export type StatsRange = "24h" | "7d" | "30d" | "90d";
 export const STATS_RANGES: readonly StatsRange[] = ["24h", "7d", "30d", "90d"];
 
-// One point of a stats series: a bucket of checks, or one check when the
-// resolution is "raw". Latencies are null when no check in it measured one.
-export type StatsPoint = {
+// The response times of one point of a series: a bucket of checks, or one
+// check when the resolution is "raw". Null when no check in it measured one.
+export type LatencyPoint = {
   at: string;
-  checks: number;
-  up: number;
   latency_avg_ms: number | null;
   latency_min_ms: number | null;
   latency_max_ms: number | null;
   latency_p95_ms: number | null;
 };
 
-// GET /api/monitors/{id}/stats. The series is oldest first and leaves out
-// buckets without checks, such as paused time.
+// One point of the monitor's stats series, with its checks and how many
+// were up by the monitor's own status.
+export type StatsPoint = LatencyPoint & { checks: number; up: number };
+
+// The response times measured from one location.
+export type LocationSeries = { location: string; series: LatencyPoint[] };
+
+// GET /api/monitors/{id}/stats. The series are oldest first and leave out
+// buckets without checks, such as paused time. locations has one series
+// per location with checks in the range, past ones too, MASTER first.
 export type Stats = {
   range: StatsRange;
   from: string;
@@ -104,6 +134,7 @@ export type Stats = {
   uptime: number | null;
   latency_avg_ms: number | null;
   series: StatsPoint[];
+  locations: LocationSeries[];
 };
 
 // One mount of a server, as GET /api/monitors/{id}/server-metrics returns
@@ -220,7 +251,8 @@ export const monitorBaseSchema = z.object({
   retries: wholeNumber().min(0, "retriesRange").max(MAX_RETRIES, "retriesRange"),
   tags: z.array(z.string().max(MAX_TAG_LENGTH, "tagTooLong")).max(MAX_TAGS, "tooManyTags"),
   channel_ids: z.array(z.number().int()).max(MAX_CHANNELS, "tooManyChannels"),
-  location: z.string().min(1),
+  locations: z.array(z.string().min(1)).min(1, "locationsRequired").max(MAX_LOCATIONS, "tooManyLocations"),
+  confirmation: z.enum(CONFIRMATIONS),
 });
 
 // The backend refuses a timeout that isn't shorter than the interval.
@@ -251,12 +283,22 @@ export async function serverMetrics(id: number, range: StatsRange): Promise<Serv
   return request<ServerMetrics>("GET", `/api/monitors/${id}/server-metrics?range=${range}`);
 }
 
-function pageQuery(before: string | null): string {
-  return before ? `?before=${encodeURIComponent(before)}` : "";
+// In the order of the monitor's locations.
+export async function monitorLocations(id: number): Promise<LocationState[]> {
+  return (await request<{ locations: LocationState[] }>("GET", `/api/monitors/${id}/locations`)).locations;
 }
 
-export async function monitorResults(id: number, before: string | null = null): Promise<ResultsPage> {
-  return request<ResultsPage>("GET", `/api/monitors/${id}/results${pageQuery(before)}`);
+function pageQuery(before: string | null, location: string | null = null): string {
+  const params = new URLSearchParams();
+  if (location) params.set("location", location);
+  if (before) params.set("before", before);
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+// With a location, only the checks from there.
+export async function monitorResults(id: number, before: string | null = null, location: string | null = null): Promise<ResultsPage> {
+  return request<ResultsPage>("GET", `/api/monitors/${id}/results${pageQuery(before, location)}`);
 }
 
 export async function monitorOutages(id: number, before: string | null = null): Promise<OutagesPage> {
@@ -381,10 +423,45 @@ function timeline<P extends { at: string }, V extends object>(
   return points;
 }
 
-// The response-time chart of a range: one point per check (24h) or per
+// A response-time series over a range: one point per check (24h) or per
 // bucket, null where no check ran.
-export function chartPoints(stats: Stats, intervalSeconds: number): ChartPoint[] {
-  return timeline(stats, intervalSeconds, (p) => ({ latency: p.latency_avg_ms }), { latency: null });
+export function chartPoints(
+  range: { resolution: Stats["resolution"]; from: string; to: string; series: readonly LatencyPoint[] },
+  intervalSeconds: number,
+): ChartPoint[] {
+  return timeline(range, intervalSeconds, (p) => ({ latency: p.latency_avg_ms }), { latency: null });
+}
+
+// The response-time chart of a range, a line per location. Each location's
+// line is cut into stretches at the gaps chartPoints leaves, one key per
+// stretch, so the points share one list: a line may join over the other
+// locations' points (which don't have its key), but never over a gap.
+export type LocationChart = {
+  points: ({ at: number } & Record<string, number>)[];
+  lines: { location: string; keys: string[] }[];
+};
+
+export function locationChart(stats: Stats, intervalSeconds: number): LocationChart {
+  const rows = new Map<number, { at: number } & Record<string, number>>();
+  const lines = stats.locations.map(({ location, series }, i) => {
+    const keys: string[] = [];
+    let open = false;
+    for (const p of chartPoints({ ...stats, series }, intervalSeconds)) {
+      if (p.latency === null) {
+        open = false;
+        continue;
+      }
+      if (!open) {
+        keys.push(`l${i}s${keys.length}`);
+        open = true;
+      }
+      const row = rows.get(p.at) ?? { at: p.at };
+      row[keys[keys.length - 1]] = p.latency;
+      rows.set(p.at, row);
+    }
+    return { location, keys };
+  });
+  return { points: [...rows.values()].sort((a, b) => a.at - b.at), lines };
 }
 
 // One point of the server charts, at a time in ms; percentages are 0–100.

@@ -7,6 +7,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { DegradedBadge } from "@/components/monitors/degraded-badge";
 import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { MonitorEditor } from "@/components/monitors/monitor-editor";
 import { StatusDot } from "@/components/monitors/status-dot";
@@ -34,7 +35,7 @@ import {
   type MonitorStateEvent,
   type NotificationResultEvent,
 } from "@/hooks/use-live-events";
-import { MASTER } from "@/lib/agents";
+import { compareLocations, MASTER } from "@/lib/agents";
 import { ApiError } from "@/lib/api";
 import {
   barUptime,
@@ -51,6 +52,7 @@ import {
   type StatsRange,
 } from "@/lib/monitors";
 
+import { Locations } from "./locations";
 import { Notifications } from "./notifications";
 import { Outages } from "./outages";
 import { ResponseChart } from "./response-chart";
@@ -59,22 +61,26 @@ import { ServerMetricsSection } from "./server-metrics";
 
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "failed" } | { kind: "ready"; monitor: Monitor };
 
-const STATUSES: readonly MonitorStatus[] = ["up", "down", "pending", "paused", "maintenance"];
+const STATUSES: readonly MonitorStatus[] = ["up", "down", "degraded", "pending", "paused", "maintenance"];
 
-// Adds a live check to the 24h stats, whose series is every check. One the
-// stats already hold, an older one, or one during maintenance (which the
-// backend leaves out of its stats) changes nothing.
+// Adds a live check to its location's series in the 24h stats, whose
+// series are every check. One the series already holds, an older one, or
+// one during maintenance (which the backend leaves out of its stats)
+// changes nothing.
 function addCheck(stats: Stats, e: CheckResultEvent): Stats {
-  const last = stats.series.at(-1);
-  if (e.maintenance || (last && Date.parse(last.at) >= Date.parse(e.checked_at))) return stats;
-  const up = e.status === "up" ? 1 : 0;
+  if (e.maintenance) return stats;
   const ms = e.latency_ms;
+  const point = { at: e.checked_at, latency_avg_ms: ms, latency_min_ms: ms, latency_max_ms: ms, latency_p95_ms: ms };
+  const had = stats.locations.find((l) => l.location === e.location);
+  if (!had) {
+    const locations = [...stats.locations, { location: e.location, series: [point] }];
+    return { ...stats, locations: locations.sort((a, b) => compareLocations(a.location, b.location)) };
+  }
+  const last = had.series.at(-1);
+  if (last && Date.parse(last.at) >= Date.parse(e.checked_at)) return stats;
   return {
     ...stats,
-    series: [
-      ...stats.series,
-      { at: e.checked_at, checks: 1, up, latency_avg_ms: ms, latency_min_ms: ms, latency_max_ms: ms, latency_p95_ms: ms },
-    ],
+    locations: stats.locations.map((l) => (l === had ? { ...l, series: [...l.series, point] } : l)),
   };
 }
 
@@ -99,6 +105,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
   const [outagesReload, setOutagesReload] = useState(0);
   const [notificationsReload, setNotificationsReload] = useState(0);
   const [resultsReload, setResultsReload] = useState(0);
+  const [locationsReload, setLocationsReload] = useState(0);
   const [agentsReload, setAgentsReload] = useState(0);
   // Bumped to read a server monitor's metrics again; every check brings new
   // ones.
@@ -136,6 +143,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
       setOutagesReload((n) => n + 1);
       setNotificationsReload((n) => n + 1);
       setResultsReload((n) => n + 1);
+      setLocationsReload((n) => n + 1);
       setAgentsReload((n) => n + 1);
       setServerReload((n) => n + 1);
     },
@@ -143,6 +151,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
       if (e.monitor_id !== id) return;
       setStats((all) => (all["24h"] ? { ...all, "24h": addCheck(all["24h"], e) } : all));
       setResultsReload((n) => n + 1);
+      setLocationsReload((n) => n + 1);
       setServerReload((n) => n + 1);
     },
     monitor_state: (e: MonitorStateEvent) => {
@@ -154,6 +163,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
           : s,
       );
       setOutagesReload((n) => n + 1);
+      setLocationsReload((n) => n + 1);
       // A change of status queues notifications.
       setNotificationsReload((n) => n + 1);
     },
@@ -254,6 +264,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
               <StatusDot status={monitor.status} pulse />
               <span className="truncate">{monitor.name}</span>
               {monitor.status === "maintenance" && <MaintenanceBadge />}
+              {monitor.status === "degraded" && <DegradedBadge />}
             </h1>
             <p className="text-sm">
               <span className="font-medium">{tm(`status.${monitor.status}`)}</span>{" "}
@@ -265,6 +276,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
                 })}
               </span>
             </p>
+            {monitor.status === "degraded" && <p className="text-sm text-warning">{t("degradedExplanation")}</p>}
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               {target && <span className="truncate font-mono">{target}</span>}
               <span>{typeText.name(monitor.type)}</span>
@@ -273,7 +285,9 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
                   interval: format.number(monitor.interval_seconds, { style: "unit", unit: "second", unitDisplay: "short" }),
                 })}
               </span>
-              {monitor.location !== MASTER && <span>{t("runsFrom", { location: locationName(monitor.location) })}</span>}
+              {(monitor.locations.length > 1 || monitor.locations[0] !== MASTER) && (
+                <span>{t("runsFrom", { locations: format.list(monitor.locations.map(locationName)) })}</span>
+              )}
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -346,13 +360,21 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
           </CardHeader>
           <CardContent>
             {chartStats ? (
-              <ResponseChart stats={chartStats} intervalSeconds={monitor.interval_seconds} />
+              <ResponseChart stats={chartStats} intervalSeconds={monitor.interval_seconds} agents={agents} />
             ) : (
               <Skeleton className="h-64 w-full" />
             )}
           </CardContent>
         </Card>
       )}
+
+      <section aria-labelledby="locations" className="flex flex-col gap-3">
+        <h2 id="locations" className="label-caps text-muted-foreground">
+          {t("locations")}
+        </h2>
+        {/* Saved with other locations, the monitor's states change too. */}
+        <Locations key={monitor.locations.join()} monitorId={monitor.id} reload={locationsReload} agents={agents} />
+      </section>
 
       <Card>
         <CardHeader>
@@ -386,7 +408,13 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
         <h2 id="results" className="label-caps text-muted-foreground">
           {t("results")}
         </h2>
-        <Results monitorId={monitor.id} reload={resultsReload} agents={agents} />
+        <Results
+          key={monitor.locations.join()}
+          monitorId={monitor.id}
+          reload={resultsReload}
+          agents={agents}
+          locations={monitor.locations}
+        />
       </section>
 
       <MonitorEditor

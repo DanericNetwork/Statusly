@@ -230,7 +230,8 @@ func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRo
 // resultNotice is the payload of NOTIFY check_result. LatencyMs is null
 // when the result measured none, such as a push without a ping.
 // Maintenance marks a check that ran during maintenance, which counts
-// toward no uptime.
+// toward no uptime. MonitorDown says whether the monitor as a whole
+// counted as down at this check, which is what uptime counts.
 type resultNotice struct {
 	MonitorID   int64        `json:"monitor_id"`
 	Location    string       `json:"location"`
@@ -239,6 +240,7 @@ type resultNotice struct {
 	LatencyMs   *int32       `json:"latency_ms"`
 	Message     string       `json:"message"`
 	Maintenance bool         `json:"maintenance"`
+	MonitorDown bool         `json:"monitor_down"`
 }
 
 // stateNotice is the payload of NOTIFY monitor_state.
@@ -294,19 +296,39 @@ type outcome struct {
 
 // apply writes one result of a locked monitor's locked location, in q's
 // transaction: the result, the location's new state and the monitor's
-// status derived from its locations, with an event, NOTIFY monitor_state
-// and the alerts when that changes. A monitor in maintenance keeps its
-// status: the result is recorded as a maintenance check, and its location
-// state is worked out again when the maintenance ends.
+// status derived from its locations with its rule, with an event, NOTIFY
+// monitor_state and the alerts when that changes. A monitor in maintenance
+// keeps its status: the result is recorded as a maintenance check, and its
+// location state is worked out again when the maintenance ends.
+//
+// The result also records whether the monitor as a whole counted as down
+// for uptime: the rule applied to the newest result of each location up to
+// this one, without the retries, as uptime always counted a failed check.
 //
 // A status change happens at the result's time, but never before the
 // monitor's last change, so the events stay in order when an agent
 // delivers results it held back.
 func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, loc store.MonitorLocation, r outcome) error {
 	maintenance := m.Status == StatusMaintenance
-	err := q.InsertCheckResult(ctx, store.InsertCheckResultParams{
+	views, err := q.ListMonitorLocationViews(ctx, store.ListMonitorLocationViewsParams{MonitorID: m.ID, At: r.at})
+	if err != nil {
+		return err
+	}
+	results := make([]state.View, len(views))
+	for i, v := range views {
+		st := state.Pending
+		switch {
+		case v.Location == loc.Location:
+			st = resultState(r.status)
+		case v.ResultStatus != nil:
+			st = resultState(check.Status(*v.ResultStatus))
+		}
+		results[i] = state.View{State: st, Offline: v.Offline}
+	}
+	monitorDown := state.Derive(state.Rule(m.Confirmation), results) == state.Down
+	err = q.InsertCheckResult(ctx, store.InsertCheckResultParams{
 		MonitorID: m.ID, CheckedAt: r.at, Status: string(r.status), LatencyMs: r.latency,
-		Message: r.message, Source: loc.Location, Maintenance: maintenance,
+		Message: r.message, Source: loc.Location, Maintenance: maintenance, MonitorDown: monitorDown,
 	})
 	if err != nil {
 		return err
@@ -315,16 +337,29 @@ func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, 
 	if err := setLocationState(ctx, q, m.ID, loc.Location, next); err != nil {
 		return err
 	}
+	for i := range views {
+		if views[i].Location == loc.Location {
+			views[i].Status = string(next.State)
+		}
+	}
 	if err := notifyJSON(ctx, q.NotifyCheckResult, resultNotice{
 		MonitorID: m.ID, Location: loc.Location, CheckedAt: r.at, Status: r.status, LatencyMs: r.latency, Message: r.message,
-		Maintenance: maintenance,
+		Maintenance: maintenance, MonitorDown: monitorDown,
 	}); err != nil {
 		return err
 	}
 	if maintenance {
 		return nil
 	}
-	return settle(ctx, q, m, r.at, r.message, r.sent)
+	return settleViews(ctx, q, m, views, r.at, r.message, r.sent)
+}
+
+// resultState is the location state a single result stands for.
+func resultState(s check.Status) state.State {
+	if s == check.Up {
+		return state.Up
+	}
+	return state.Down
 }
 
 // setLocationState stores a location's state.
@@ -335,23 +370,28 @@ func setLocationState(ctx context.Context, q *store.Queries, id int64, location 
 	})
 }
 
-// settle derives a locked monitor's status from its locations, in q's
-// transaction, and when that differs from m's records the change and
-// queues its alerts. message says why, such as the last check's message;
-// sent says which alerts an agent already sent itself, or nil to queue
-// them all. The change happens at at, but never before the monitor's last
-// change, so the events stay in order when an agent delivers results it
-// held back.
+// settle derives a locked monitor's status from its locations with its
+// rule, in q's transaction, and when that differs from m's records the
+// change and queues its alerts. message says why, such as the last check's
+// message; sent says which alerts an agent already sent itself, or nil to
+// queue them all. The change happens at at, but never before the monitor's
+// last change, so the events stay in order when an agent delivers results
+// it held back.
 func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time, message string, sent *notification.SentLocally) error {
-	locations, err := q.ListMonitorLocationStates(ctx, m.ID)
+	views, err := q.ListMonitorLocationViews(ctx, store.ListMonitorLocationViewsParams{MonitorID: m.ID, At: at})
 	if err != nil {
 		return err
 	}
-	states := make([]state.State, len(locations))
-	for i, s := range locations {
-		states[i] = state.State(s)
+	return settleViews(ctx, q, m, views, at, message, sent)
+}
+
+// settleViews is settle with the monitor's locations already read.
+func settleViews(ctx context.Context, q *store.Queries, m store.Monitor, views []store.ListMonitorLocationViewsRow, at time.Time, message string, sent *notification.SentLocally) error {
+	states := make([]state.View, len(views))
+	for i, v := range views {
+		states[i] = state.View{State: state.State(v.Status), Offline: v.Offline}
 	}
-	overall := string(state.Overall(states))
+	overall := string(state.Derive(state.Rule(m.Confirmation), states))
 	if overall == m.Status {
 		return nil
 	}
@@ -364,20 +404,51 @@ func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time
 	if err := recordChange(ctx, q, m.ID, m.Status, overall, at, message); err != nil {
 		return err
 	}
-	return queueAlert(ctx, q, m, overall, at, message, sent)
+	return queueAlert(ctx, q, m, overall, at, message, downLocations(views), sent)
+}
+
+// downLocations names the locations that are down for a down alert, out of
+// those that count, or nil when only one counts: then there is nothing to
+// say about locations.
+func downLocations(views []store.ListMonitorLocationViewsRow) *notify.Locations {
+	l := &notify.Locations{Down: []string{}}
+	for _, v := range views {
+		if v.Offline {
+			continue
+		}
+		l.Total++
+		if v.Status == string(state.Down) {
+			l.Down = append(l.Down, locationName(v.Location, v.AgentName))
+		}
+	}
+	if l.Total < 2 {
+		return nil
+	}
+	return l
+}
+
+// locationName is how alerts name a location: "master", or the agent's
+// name (its id if it has none).
+func locationName(location, agentName string) string {
+	if location == LocationMaster || agentName == "" {
+		return location
+	}
+	return agentName
 }
 
 // queueAlert queues the alerts for a change of a monitor's status, in q's
-// transaction: down (from up or pending) with the reason, and up again
-// after being down with how long that lasted. A first success (pending to
-// up) is no news. The monitor's retries already keep a flapping target
-// from alerting on every failed check.
-func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to string, at time.Time, reason string, sent *notification.SentLocally) error {
+// transaction: down (from up, degraded or pending) with the reason and the
+// locations that are down, and up again after being down (up, or degraded:
+// no longer down by its rule) with how long that lasted. A first success
+// (pending to up) is no news, and neither is degraded from up. The
+// monitor's retries already keep a flapping target from alerting on every
+// failed check.
+func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to string, at time.Time, reason string, locations *notify.Locations, sent *notification.SentLocally) error {
 	ev := notify.Event{At: at, Monitor: &notify.Monitor{ID: m.ID, Name: m.Name}}
 	switch {
 	case to == StatusDown:
-		ev.Kind, ev.Reason = notify.MonitorDown, reason
-	case to == StatusUp && m.Status == StatusDown:
+		ev.Kind, ev.Reason, ev.Locations = notify.MonitorDown, reason, locations
+	case (to == StatusUp || to == StatusDegraded) && m.Status == StatusDown:
 		ev.Kind = notify.MonitorUp
 		ev.DowntimeSeconds = int64(at.Sub(m.StatusSince).Round(time.Second) / time.Second)
 	default:

@@ -178,7 +178,9 @@
     "mountInvalid": "Enter a path that starts with /, such as /data.",
     "mountTooLong": "Use at most 256 characters.",
     "mountTwice": "Enter each mount once.",
-    "tooManyDisks": "Use at most 32 mounts."
+    "tooManyDisks": "Use at most 32 mounts.",
+    "locationsRequired": "Pick at least one location to run from.",
+    "tooManyLocations": "Pick at most 10 locations."
   },
   "LinkRequest": {
     "email": "Email",
@@ -237,7 +239,8 @@
       "down": "Down",
       "pending": "Pending",
       "paused": "Paused",
-      "maintenance": "Maintenance"
+      "maintenance": "Maintenance",
+      "degraded": "Degraded"
     },
     "untagged": "No tag",
     "noMatch": "No monitors match these filters.",
@@ -325,8 +328,14 @@
     "attempts": "{attempts, plural, =0 {Not tried yet} one {# try} other {# tries}}",
     "actions": "Actions",
     "createIncident": "Create incident",
-    "runsFrom": "from {location}",
-    "source": "Checked from"
+    "runsFrom": "from {locations}",
+    "source": "Checked from",
+    "locations": "Locations",
+    "locationNotCounted": "Offline, doesn't count",
+    "locationNoChecks": "No checks yet",
+    "degradedExplanation": "Some locations fail, but not enough to count as down.",
+    "allLocations": "All locations",
+    "locationFilter": "Filter by location"
   },
   "ServerMetrics": {
     "title": "Latest metrics",
@@ -427,14 +436,28 @@
     "channelDefault": "Default",
     "channelOff": "Off",
     "location": "Run from",
-    "locationDescription": "This server, or an agent that checks from its own network.",
+    "locationDescription": "This server and agents that check from their own networks. Pick one or more.",
     "locationOffline": "{name} (offline)",
     "locationPending": "{name} (not enrolled yet)",
     "locationOfflineHint": "This agent is offline. The monitor stays pending until it is back.",
     "locationPendingHint": "This agent isn't enrolled yet. The monitor stays pending until it reports in.",
     "locationChangeHint": "The monitor starts over from the new place, as pending.",
     "locationAgentOnly": "This type checks the server it runs on, so it runs from an agent.",
-    "pushLocation": "Push monitors run on this server."
+    "pushLocation": "Push monitors run on this server.",
+    "locationsOfflineHint": "An offline agent doesn't check or count until it is back.",
+    "locationsPendingHint": "An agent that isn't enrolled yet doesn't check or count until it reports in.",
+    "locationsChangeHint": "A new location starts as pending. A removed location stops checking; its past checks stay.",
+    "confirmation": "Confirm down when",
+    "confirmations": {
+      "any": "One location fails",
+      "quorum": "Most locations fail",
+      "all": "All locations fail"
+    },
+    "confirmationDescription": {
+      "any": "The first location that fails is enough. Fast, but one bad network can send an alert.",
+      "quorum": "More than half of the locations must fail. Offline agents don't count.",
+      "all": "Every location must fail. Offline agents don't count."
+    }
   },
   "HttpMonitor": {
     "url": "URL to check",
@@ -1301,7 +1324,8 @@
       "down": "Down",
       "pending": "No data yet",
       "paused": "Paused",
-      "maintenance": "Under maintenance"
+      "maintenance": "Under maintenance",
+      "degraded": "Degraded"
     },
     "uptime": "{percent} uptime",
     "uptimeDays": "{percent} in {days} days",

@@ -67,7 +67,8 @@ function useContainers(location: string): AgentContainers | null {
 
 function DockerFields() {
   const t = useTranslations("DockerMonitor");
-  const location = useWatch<{ location: string }, "location">({ name: "location" });
+  // An agent-only type runs from exactly one location.
+  const location = useWatch<{ locations: string[] }, "locations">({ name: "locations" })[0] ?? MASTER;
   const containers = useContainers(location);
   const names = containers?.names ?? [];
 

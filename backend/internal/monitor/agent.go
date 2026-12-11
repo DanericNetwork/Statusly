@@ -66,6 +66,7 @@ func (s *Service) AgentMonitors(ctx context.Context, agentID int64) ([]agentapi.
 		out = append(out, agentapi.Monitor{
 			ID: row.ID, Name: row.Name, Type: row.Type, Config: config,
 			IntervalSeconds: row.IntervalSeconds, TimeoutSeconds: row.TimeoutSeconds, Retries: row.Retries,
+			Locations: row.Locations,
 		})
 	}
 	return out, nil
@@ -155,13 +156,15 @@ func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agen
 	return recorded, nil
 }
 
-// AgentOffline starts every monitor that runs on an agent over, in q's
-// transaction, because nothing checks it any more: its location is pending
-// with no failed checks counted, and the monitor's status follows with
-// message as the reason. That makes a monitor pending rather than down, so
-// an agent that stops calling sends no down alerts for its monitors. A
-// paused monitor, and one in maintenance, keeps its status. It returns the
-// monitors.
+// AgentOffline starts the agent's location of every monitor that runs on
+// it over, in q's transaction, because nothing checks it there any more:
+// the location is pending with no failed checks counted, and the monitor's
+// status follows with message as the reason. Call it once the agent is
+// marked offline: an offline agent's location doesn't count toward the
+// monitor's rule, so a monitor that runs only there becomes pending rather
+// than down, and an agent that stops calling sends no down alerts for its
+// monitors. A paused monitor, and one in maintenance, keeps its status. It
+// returns the monitors.
 func AgentOffline(ctx context.Context, q *store.Queries, agentID int64, at time.Time, message string) ([]int64, error) {
 	location := AgentLocation(agentID)
 	ids, err := q.LockLocationMonitors(ctx, location)
@@ -186,25 +189,57 @@ func AgentOffline(ctx context.Context, q *store.Queries, agentID int64, at time.
 	return ids, nil
 }
 
+// AgentOnline derives the status of every monitor that runs on an agent
+// again, in q's transaction, once the agent is marked online: its location
+// counts toward the monitor's rule again, which can change how many
+// locations the rule needs. A paused monitor, and one in maintenance,
+// keeps its status.
+func AgentOnline(ctx context.Context, q *store.Queries, agentID int64, at time.Time) error {
+	ids, err := q.LockLocationMonitors(ctx, AgentLocation(agentID))
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		m, err := q.GetMonitor(ctx, id)
+		if err != nil {
+			return err
+		}
+		if m.Paused || m.Status == StatusMaintenance {
+			continue
+		}
+		if err := settle(ctx, q, m, at, "", nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // AgentMonitorIDs returns the monitors that run on an agent.
 func AgentMonitorIDs(ctx context.Context, q *store.Queries, agentID int64) ([]int64, error) {
 	return q.ListLocationMonitorIDs(ctx, AgentLocation(agentID))
 }
 
-// MoveAgentMonitors moves every monitor of an agent that is being revoked
-// to the master, in q's transaction, so they go on being checked: each
-// starts over there, pending and due at once, and its status follows with
-// message as the reason. A paused monitor, and one in maintenance, keeps
-// its status.
+// MoveAgentMonitors takes an agent that is being revoked out of every
+// monitor that runs on it, in q's transaction, so they go on being
+// checked: a monitor that also runs from another location goes on there,
+// and one that ran only on the agent moves to the master, where it starts
+// over, pending and due at once. The results the agent sent stay. Each
+// monitor's status follows with message as the reason; a paused monitor,
+// and one in maintenance, keeps its status.
 func MoveAgentMonitors(ctx context.Context, q *store.Queries, agentID int64, now time.Time, message string) error {
 	location := AgentLocation(agentID)
 	if _, err := q.LockLocationMonitors(ctx, location); err != nil {
+		return err
+	}
+	dropped, err := q.DropSharedLocation(ctx, location)
+	if err != nil {
 		return err
 	}
 	moved, err := q.MoveLocation(ctx, store.MoveLocationParams{ToLocation: LocationMaster, NextRunAt: now, FromLocation: location})
 	if err != nil {
 		return err
 	}
+	moved = append(moved, dropped...)
 	slices.Sort(moved)
 	for _, id := range moved {
 		m, err := q.GetMonitor(ctx, id)
@@ -212,6 +247,10 @@ func MoveAgentMonitors(ctx context.Context, q *store.Queries, agentID int64, now
 			return err
 		}
 		if err := q.NotifyMonitorsChanged(ctx, strconv.FormatInt(id, 10)); err != nil {
+			return err
+		}
+		// The agents it still runs on hear that it has fewer locations.
+		if err := q.NotifyAgentConfigChanged(ctx, id); err != nil {
 			return err
 		}
 		if m.Paused || m.Status == StatusMaintenance {

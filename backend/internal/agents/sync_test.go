@@ -33,7 +33,7 @@ func (b *browser) addMonitor(name, location string, channels ...int64) monitor.M
 	}
 	got := b.do(http.MethodPost, "/api/monitors", map[string]any{
 		"name": name, "type": "http", "config": map[string]any{"url": "https://intranet.example/health"},
-		"location": location, "channel_ids": channels,
+		"locations": []string{location}, "channel_ids": channels,
 	})
 	want(b.e.t, got, http.StatusCreated)
 	return decode[monitor.Monitor](b.e.t, got.body["monitor"])
@@ -107,8 +107,8 @@ func TestAgentRunsItsMonitors(t *testing.T) {
 	loc := strconv.FormatInt(a.ID, 10)
 
 	m := member.addMonitor("Intranet", loc)
-	if m.Location != loc {
-		t.Fatalf("location %q, want %q", m.Location, loc)
+	if !slices.Equal(m.Locations, []string{loc}) {
+		t.Fatalf("locations %q, want %q", m.Locations, loc)
 	}
 	onMaster := member.addMonitor("Website", monitor.LocationMaster)
 	if e.count("SELECT count(*) FROM monitor_locations WHERE location = 'master'") != 1 {
@@ -394,18 +394,19 @@ func TestLocationRules(t *testing.T) {
 	docker := map[string]any{"name": "Web", "type": "docker", "config": map[string]any{"container": "web"}}
 
 	for _, body := range []map[string]any{
-		{"name": "Ghost", "type": "http", "config": map[string]any{"url": "https://example.com"}, "location": "999"},
-		{"name": "Ghost", "type": "http", "config": map[string]any{"url": "https://example.com"}, "location": "agent-eu"},
-		{"name": "Cron", "type": "push", "location": loc},
+		{"name": "Ghost", "type": "http", "config": map[string]any{"url": "https://example.com"}, "locations": []string{"999"}},
+		{"name": "Ghost", "type": "http", "config": map[string]any{"url": "https://example.com"}, "locations": []string{"agent-eu"}},
+		{"name": "Cron", "type": "push", "locations": []string{loc}},
+		{"name": "Cron", "type": "push", "locations": []string{monitor.LocationMaster, loc}},
 		docker, // on the master by default
 	} {
 		got := member.do(http.MethodPost, "/api/monitors", body)
 		want(t, got, http.StatusUnprocessableEntity)
-		if fields, _ := got.body["fields"].(map[string]any); fields["location"] == nil {
+		if fields, _ := got.body["fields"].(map[string]any); fields["locations"] == nil {
 			t.Errorf("%v: fields %s", body, got.raw)
 		}
 	}
-	docker["location"] = loc
+	docker["locations"] = []string{loc}
 	want(t, member.do(http.MethodPost, "/api/monitors", docker), http.StatusCreated)
 
 	got := member.do(http.MethodGet, "/api/agents", nil)
@@ -417,22 +418,42 @@ func TestLocationRules(t *testing.T) {
 	// A monitor moved to the agent starts over there, pending.
 	m := member.addMonitor("Intranet", monitor.LocationMaster)
 	path := "/api/monitors/" + strconv.FormatInt(m.ID, 10)
-	got = member.do(http.MethodPatch, path, map[string]any{"location": loc})
+	got = member.do(http.MethodPatch, path, map[string]any{"locations": []string{loc}})
 	want(t, got, http.StatusOK)
-	if moved := decode[monitor.Monitor](t, got.body["monitor"]); moved.Location != loc || moved.Status != "pending" {
-		t.Errorf("after the move: location %q, status %q", moved.Location, moved.Status)
+	if moved := decode[monitor.Monitor](t, got.body["monitor"]); !slices.Equal(moved.Locations, []string{loc}) || moved.Status != "pending" {
+		t.Errorf("after the move: locations %q, status %q", moved.Locations, moved.Status)
 	}
 	want(t, e.sendBatch(credential, 1, sentResult{MonitorID: m.ID, CheckedAt: e.now, Status: "up"}), http.StatusOK)
 	if s := e.monitorStatus(m.ID); s != "up" {
 		t.Fatalf("monitor %s after the agent's check, want up", s)
 	}
 
-	// Revoking the agent moves it back to the master, pending again.
+	// A monitor that also runs from the master goes on there alone.
+	got = member.do(http.MethodPost, "/api/monitors", map[string]any{
+		"name": "Both", "type": "http", "config": map[string]any{"url": "https://example.com"},
+		"locations": []string{loc, monitor.LocationMaster}, "channel_ids": []int64{},
+	})
+	want(t, got, http.StatusCreated)
+	both := decode[monitor.Monitor](t, got.body["monitor"])
+	if !slices.Equal(both.Locations, []string{monitor.LocationMaster, loc}) {
+		t.Errorf("locations %q, want master first", both.Locations)
+	}
+
+	// Revoking the agent moves the first back to the master, pending
+	// again, and takes it out of the second.
 	want(t, admin.do(http.MethodDelete, agentPath(a.ID, ""), nil), http.StatusNoContent)
 	got = member.do(http.MethodGet, "/api/monitors/"+strconv.FormatInt(m.ID, 10), nil)
 	want(t, got, http.StatusOK)
-	if moved := decode[monitor.Monitor](t, got.body["monitor"]); moved.Location != monitor.LocationMaster || moved.Status != "pending" {
-		t.Errorf("after the revoke: location %q, status %q", moved.Location, moved.Status)
+	if moved := decode[monitor.Monitor](t, got.body["monitor"]); !slices.Equal(moved.Locations, []string{monitor.LocationMaster}) || moved.Status != "pending" {
+		t.Errorf("after the revoke: locations %q, status %q", moved.Locations, moved.Status)
+	}
+	got = member.do(http.MethodGet, "/api/monitors/"+strconv.FormatInt(both.ID, 10), nil)
+	want(t, got, http.StatusOK)
+	if left := decode[monitor.Monitor](t, got.body["monitor"]); !slices.Equal(left.Locations, []string{monitor.LocationMaster}) {
+		t.Errorf("after the revoke: locations %q, want only master", left.Locations)
+	}
+	if n := e.count("SELECT count(*) FROM check_results WHERE monitor_id = $1", m.ID); n != 1 {
+		t.Errorf("%d results after the revoke, want the agent's 1", n)
 	}
 }
 

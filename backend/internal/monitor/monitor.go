@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/state"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
@@ -31,10 +32,13 @@ import (
 
 // Monitor statuses. A monitor in a maintenance window in effect is
 // maintenance: it is still checked, but makes no status changes or alerts.
+// A degraded monitor has locations that are down, but not enough for its
+// confirmation rule: it sends no alert.
 const (
 	StatusPending     = "pending"
 	StatusUp          = "up"
 	StatusDown        = "down"
+	StatusDegraded    = "degraded"
 	StatusPaused      = "paused"
 	StatusMaintenance = "maintenance"
 )
@@ -70,6 +74,10 @@ const (
 	MaxTagLength    = 40
 	// MaxChannels bounds the notification channels of one monitor.
 	MaxChannels = 50
+	// MaxLocations bounds the locations one monitor runs from.
+	MaxLocations = 10
+	// DefaultConfirmation is the rule of a new monitor.
+	DefaultConfirmation = state.Quorum
 )
 
 // Service serves the monitor routes.
@@ -103,8 +111,9 @@ func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, publicURL f
 // Monitor is a monitor as the API returns it. Intervals and timeouts are in
 // seconds. Secrets in Config are masked. A push monitor has its push token
 // and the URL to call with it. ChannelIDs are the notification channels
-// its alerts go to. Location is where it runs from: LocationMaster or an
-// agent's id.
+// its alerts go to. Locations are where it runs from (LocationMaster or an
+// agent's id), master first; Confirmation is the rule that derives its
+// status from theirs.
 type Monitor struct {
 	ID              int64           `json:"id"`
 	Name            string          `json:"name"`
@@ -120,18 +129,22 @@ type Monitor struct {
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
 	ChannelIDs      []int64         `json:"channel_ids"`
-	Location        string          `json:"location"`
+	Locations       []string        `json:"locations"`
+	Confirmation    string          `json:"confirmation"`
 	PushToken       string          `json:"push_token,omitempty"`
 	PushURL         string          `json:"push_url,omitempty"`
 }
 
-func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, location string) Monitor {
+func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, locations []string) Monitor {
 	tags := row.Tags
 	if tags == nil {
 		tags = []string{}
 	}
 	if channelIDs == nil {
 		channelIDs = []int64{}
+	}
+	if locations == nil {
+		locations = []string{}
 	}
 	m := Monitor{
 		ID:              row.ID,
@@ -148,7 +161,8 @@ func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, location st
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,
 		ChannelIDs:      channelIDs,
-		Location:        location,
+		Locations:       locations,
+		Confirmation:    row.Confirmation,
 	}
 	if row.PushToken != nil {
 		m.PushToken, m.PushURL = s.pushURL(row.ID, *row.PushToken)
@@ -158,8 +172,8 @@ func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, location st
 
 // input is a POST or PATCH body. A missing field keeps its current value
 // (PATCH) or gets its default (POST); a new monitor without channel_ids
-// gets the default notification channels, and one without location runs
-// on the master.
+// gets the default notification channels, one without locations runs on
+// the master, and one without confirmation gets DefaultConfirmation.
 type input struct {
 	Name            *string         `json:"name"`
 	Type            *string         `json:"type"`
@@ -169,13 +183,15 @@ type input struct {
 	Retries         *int32          `json:"retries"`
 	Tags            *[]string       `json:"tags"`
 	ChannelIDs      *[]int64        `json:"channel_ids"`
-	Location        *string         `json:"location"`
+	Locations       *[]string       `json:"locations"`
+	Confirmation    *string         `json:"confirmation"`
 }
 
 // empty reports whether in changes nothing.
 func (in input) empty() bool {
 	return in.Name == nil && in.Type == nil && !present(in.Config) && in.IntervalSeconds == nil &&
-		in.TimeoutSeconds == nil && in.Retries == nil && in.Tags == nil && in.ChannelIDs == nil && in.Location == nil
+		in.TimeoutSeconds == nil && in.Retries == nil && in.Tags == nil && in.ChannelIDs == nil &&
+		in.Locations == nil && in.Confirmation == nil
 }
 
 // present reports whether a JSON field was sent with a value other than null.
@@ -192,10 +208,13 @@ type values struct {
 	timeout  int32
 	retries  int32
 	tags     []string
-	// location is where the monitor runs from: LocationMaster or an
-	// agent's id. Whether the agent exists is checked in the write's
+	// locations are where the monitor runs from: LocationMaster or
+	// agents' ids. Whether the agents exist is checked in the write's
 	// transaction.
-	location string
+	locations []string
+	// confirmation is the rule that derives the monitor's status from its
+	// locations'.
+	confirmation state.Rule
 	// channelIDs are the channels to link, or nil to keep the links (an
 	// update) or take the default channels (a new monitor). The links
 	// live in their own table, so valuesFrom leaves this nil.
@@ -205,13 +224,13 @@ type values struct {
 func defaults() values {
 	return values{
 		config: json.RawMessage("{}"), interval: DefaultInterval, timeout: DefaultTimeout, tags: []string{},
-		location: LocationMaster,
+		locations: []string{LocationMaster}, confirmation: DefaultConfirmation,
 	}
 }
 
-// valuesFrom returns a stored monitor's values; location is where it runs
-// from.
-func valuesFrom(row store.Monitor, location string) values {
+// valuesFrom returns a stored monitor's values; locations are where it
+// runs from.
+func valuesFrom(row store.Monitor, locations []string) values {
 	return values{
 		name:     row.Name,
 		typ:      row.Type,
@@ -220,7 +239,9 @@ func valuesFrom(row store.Monitor, location string) values {
 		timeout:  row.TimeoutSeconds,
 		retries:  row.Retries,
 		tags:     row.Tags,
-		location: location,
+
+		locations:    locations,
+		confirmation: state.Rule(row.Confirmation),
 	}
 }
 
@@ -251,9 +272,47 @@ func (v *values) apply(in input) {
 		ids := cleanIDs(*in.ChannelIDs)
 		v.channelIDs = &ids
 	}
-	if in.Location != nil {
-		v.location = strings.TrimSpace(*in.Location)
+	if in.Locations != nil {
+		v.locations = cleanLocations(*in.Locations)
 	}
+	if in.Confirmation != nil {
+		v.confirmation = state.Rule(strings.TrimSpace(*in.Confirmation))
+	}
+}
+
+// cleanLocations trims the locations and drops empty ones and repeats,
+// and puts them in the order they are listed in: master first, then the
+// agents by id.
+func cleanLocations(locations []string) []string {
+	out := cleanTags(locations)
+	slices.SortStableFunc(out, compareLocations)
+	return out
+}
+
+// compareLocations orders locations as the queries do: master first, then
+// the agents by id, and anything else (refused by validate) last.
+func compareLocations(a, b string) int {
+	rank := func(l string) (int, int64) {
+		if l == LocationMaster {
+			return 0, 0
+		}
+		if id, ok := agentOf(l); ok {
+			return 1, id
+		}
+		return 2, 0
+	}
+	ra, ia := rank(a)
+	rb, ib := rank(b)
+	if ra != rb {
+		return ra - rb
+	}
+	if ia != ib {
+		if ia < ib {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a, b)
 }
 
 // cleanIDs drops repeats, keeping the order the ids were sent in.
@@ -327,20 +386,11 @@ func (s *Service) validate(v values) map[string]string {
 	if v.channelIDs != nil && len(*v.channelIDs) > MaxChannels {
 		fields["channel_ids"] = "Use at most " + strconv.Itoa(MaxChannels) + " channels."
 	}
-	_, isAgent := agentOf(v.location)
-	switch {
-	case v.location == "":
-		fields["location"] = "Choose where the monitor runs from."
-	case v.location != LocationMaster && !isAgent:
-		fields["location"] = "This agent doesn't exist."
-	case isAgent:
-		// A push arrives at the master, and the master notices a missed
-		// one, so a push monitor can only run there.
-		if _, pushed := s.pushed(v.typ); pushed {
-			fields["location"] = "Push monitors run on this server."
-		}
-	case s.agentOnly(v.typ):
-		fields["location"] = "Choose an agent: this monitor type checks the server it runs on."
+	if msg := s.checkLocations(v.typ, v.locations); msg != "" {
+		fields["locations"] = msg
+	}
+	if !v.confirmation.Valid() {
+		fields["confirmation"] = "Choose any, quorum or all."
 	}
 
 	checker, known := s.checks.Lookup(v.typ)
@@ -368,6 +418,33 @@ func (s *Service) validate(v values) map[string]string {
 	return fields
 }
 
+// checkLocations returns what is wrong with the locations of a monitor of
+// type typ, or "".
+func (s *Service) checkLocations(typ string, locations []string) string {
+	agents := 0
+	for _, l := range locations {
+		if _, isAgent := agentOf(l); isAgent {
+			agents++
+		} else if l != LocationMaster {
+			return "This agent doesn't exist."
+		}
+	}
+	_, pushed := s.pushed(typ)
+	switch {
+	case len(locations) == 0:
+		return "Choose where the monitor runs from."
+	case len(locations) > MaxLocations:
+		return "Use at most " + strconv.Itoa(MaxLocations) + " locations."
+	case pushed && agents > 0:
+		// A push arrives at the master, and the master notices a missed
+		// one, so a push monitor can only run there.
+		return "Push monitors run on this server."
+	case s.agentOnly(typ) && (agents == 0 || len(locations) > 1):
+		return "Choose one agent: this monitor type checks the server it runs on."
+	}
+	return ""
+}
+
 func isObject(raw json.RawMessage) bool {
 	raw = bytes.TrimSpace(raw)
 	return len(raw) > 0 && raw[0] == '{'
@@ -385,24 +462,29 @@ func (s *Service) onePerAgent(typ string) bool {
 }
 
 // checkOnePerAgent checks, in q's transaction, that a monitor of type typ
-// may run at location: an agent runs at most one monitor of a
+// may run at locations: an agent runs at most one monitor of a
 // check.OnePerAgent type, since it describes the whole host. Monitor id,
 // if it is stored, doesn't count against itself. Every write that puts
 // such a monitor at a location takes the location's lock first, so two of
 // them can't both find it free. A taken location is an *invalidError.
-func (s *Service) checkOnePerAgent(ctx context.Context, q *store.Queries, typ, location string, id int64) error {
-	if _, isAgent := agentOf(location); !isAgent || !s.onePerAgent(typ) {
+func (s *Service) checkOnePerAgent(ctx context.Context, q *store.Queries, typ string, locations []string, id int64) error {
+	if !s.onePerAgent(typ) {
 		return nil
 	}
-	if err := q.LockOnePerAgentLocation(ctx, location); err != nil {
-		return err
-	}
-	types, err := q.ListLocationMonitorTypes(ctx, store.ListLocationMonitorTypesParams{Location: location, ExceptID: id})
-	if err != nil {
-		return err
-	}
-	if slices.Contains(types, typ) {
-		return &invalidError{fields: map[string]string{"location": "This agent already has a monitor of this type."}}
+	for _, location := range locations {
+		if _, isAgent := agentOf(location); !isAgent {
+			continue
+		}
+		if err := q.LockOnePerAgentLocation(ctx, location); err != nil {
+			return err
+		}
+		types, err := q.ListLocationMonitorTypes(ctx, store.ListLocationMonitorTypesParams{Location: location, ExceptID: id})
+		if err != nil {
+			return err
+		}
+		if slices.Contains(types, typ) {
+			return &invalidError{fields: map[string]string{"locations": "This agent already has a monitor of this type."}}
+		}
 	}
 	return nil
 }
@@ -440,19 +522,24 @@ func notifyChanged(ctx context.Context, q *store.Queries, id int64) error {
 	return q.NotifyAgentConfigChanged(ctx, id)
 }
 
-// lockLocation checks, in q's transaction, that an agent location names an
-// agent, and keeps the agent from being revoked until the transaction ends.
-// An unknown agent is an *invalidError.
-func lockLocation(ctx context.Context, q *store.Queries, location string) error {
-	id, ok := agentOf(location)
-	if !ok {
-		return nil
+// lockLocations checks, in q's transaction, that the agent locations name
+// agents, and keeps the agents from being revoked until the transaction
+// ends. An unknown agent is an *invalidError.
+func lockLocations(ctx context.Context, q *store.Queries, locations []string) error {
+	for _, location := range locations {
+		id, ok := agentOf(location)
+		if !ok {
+			continue
+		}
+		_, err := q.LockAgentKey(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &invalidError{fields: map[string]string{"locations": "This agent doesn't exist."}}
+		}
+		if err != nil {
+			return err
+		}
 	}
-	_, err := q.LockAgentKey(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return &invalidError{fields: map[string]string{"location": "This agent doesn't exist."}}
-	}
-	return err
+	return nil
 }
 
 // linkChannels sets the notification channels of a monitor to ids, in q's
@@ -481,8 +568,8 @@ func linkChannels(ctx context.Context, q *store.Queries, id int64, ids *[]int64,
 	return q.AddMonitorChannels(ctx, store.AddMonitorChannelsParams{MonitorID: id, ChannelIds: *ids})
 }
 
-// create stores a new monitor with its location, due at once (a push
-// monitor at its first deadline). v passed validation; its secrets are
+// create stores a new monitor with its locations, each due at once (a
+// push monitor at its first deadline). v passed validation; its secrets are
 // encrypted here, and a mask sent as one is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 	var row store.Monitor
@@ -502,10 +589,10 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 	}
 	now := s.now()
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		if err := lockLocation(ctx, q, v.location); err != nil {
+		if err := lockLocations(ctx, q, v.locations); err != nil {
 			return err
 		}
-		if err := s.checkOnePerAgent(ctx, q, v.typ, v.location, 0); err != nil {
+		if err := s.checkOnePerAgent(ctx, q, v.typ, v.locations, 0); err != nil {
 			return err
 		}
 		var err error
@@ -517,6 +604,7 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 			TimeoutSeconds:  v.timeout,
 			Retries:         v.retries,
 			Tags:            v.tags,
+			Confirmation:    string(v.confirmation),
 			PushToken:       token,
 			PushTokenHash:   hash,
 			Now:             now,
@@ -524,11 +612,13 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 		if err != nil {
 			return err
 		}
-		err = q.CreateMonitorLocation(ctx, store.CreateMonitorLocationParams{
-			MonitorID: row.ID, Location: v.location, NextRunAt: s.firstRun(row, now),
-		})
-		if err != nil {
-			return err
+		for _, location := range v.locations {
+			err = q.CreateMonitorLocation(ctx, store.CreateMonitorLocationParams{
+				MonitorID: row.ID, Location: location, NextRunAt: s.firstRun(row, now),
+			})
+			if err != nil {
+				return err
+			}
 		}
 		if err := linkChannels(ctx, q, row.ID, v.channelIDs, true); err != nil {
 			return err
@@ -542,8 +632,10 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 // Without a new config, the stored one is decrypted, so it is validated and
 // sealed again like a config that was sent, also under a new type. A
 // monitor that becomes a push monitor gets a push token and its first
-// deadline; one that stops being one loses its token. A monitor that moves
-// to another location starts over there, like a resumed one.
+// deadline; one that stops being one loses its token. A location added
+// starts over there, like a resumed monitor; a location removed stops
+// being checked, and its results stay. A change of locations or rule
+// derives the monitor's status again.
 func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor, error) {
 	var row store.Monitor
 	now := s.now()
@@ -552,11 +644,11 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		if err != nil {
 			return err
 		}
-		location, err := q.GetMonitorLocationName(ctx, id)
+		locations, err := q.ListMonitorLocations(ctx, id)
 		if err != nil {
 			return err
 		}
-		v := valuesFrom(old, location)
+		v := valuesFrom(old, locations)
 		if !present(in.Config) {
 			if v.config, err = s.open(old.Type, old.Config); err != nil {
 				return err
@@ -566,8 +658,9 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		if fields := s.validate(v); fields != nil {
 			return &invalidError{fields: fields}
 		}
-		if v.typ != old.Type || v.location != location {
-			if err := s.checkOnePerAgent(ctx, q, v.typ, v.location, id); err != nil {
+		moved := !slices.Equal(v.locations, locations)
+		if v.typ != old.Type || moved {
+			if err := s.checkOnePerAgent(ctx, q, v.typ, v.locations, id); err != nil {
 				return err
 			}
 		}
@@ -598,6 +691,7 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 			TimeoutSeconds:  v.timeout,
 			Retries:         v.retries,
 			Tags:            v.tags,
+			Confirmation:    string(v.confirmation),
 			PushToken:       token,
 			PushTokenHash:   hash,
 			Now:             now,
@@ -605,11 +699,20 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		if err != nil {
 			return err
 		}
-		switch {
-		case v.location != location:
-			if err = s.move(ctx, q, row, v.location, now); err == nil {
-				row, err = q.GetMonitor(ctx, id) // with the status the move left
+		if moved {
+			if err := s.setLocations(ctx, q, row, locations, v.locations, now); err != nil {
+				return err
 			}
+		}
+		if (moved || row.Confirmation != old.Confirmation) && !row.Paused && row.Status != StatusMaintenance {
+			if err := settle(ctx, q, row, now, "", nil); err != nil {
+				return err
+			}
+			if row, err = q.GetMonitor(ctx, id); err != nil { // with the status that left
+				return err
+			}
+		}
+		switch {
 		case pushed && !pushedBefore:
 			err = q.SetMonitorRuns(ctx, store.SetMonitorRunsParams{MonitorID: id, NextRunAt: s.firstRun(row, now)})
 		default:
@@ -628,26 +731,38 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 	return row, err
 }
 
-// move puts a locked monitor at another location, in q's transaction: the
-// new location is pending, with no failed checks counted, and due at once
-// (a push monitor at its first deadline). The monitor's status follows, as
-// after a check; paused and in maintenance, it stays as it is. The agent
-// the monitor leaves hears about it.
-func (s *Service) move(ctx context.Context, q *store.Queries, m store.Monitor, location string, now time.Time) error {
-	if err := lockLocation(ctx, q, location); err != nil {
+// setLocations changes where a locked monitor runs from, in q's
+// transaction, from the locations from to those in to. A location added is
+// pending, with no failed checks counted, and due at once (a push monitor
+// at its first deadline); a location removed stops being checked, and its
+// results stay. The agents the monitor leaves hear about it. The caller
+// derives the monitor's status again.
+func (s *Service) setLocations(ctx context.Context, q *store.Queries, m store.Monitor, from, to []string, now time.Time) error {
+	if err := lockLocations(ctx, q, to); err != nil {
 		return err
 	}
+	// While the locations it leaves are still stored.
 	if err := q.NotifyAgentConfigChanged(ctx, m.ID); err != nil {
 		return err
 	}
-	if err := q.DeleteMonitorLocations(ctx, m.ID); err != nil {
-		return err
+	for _, location := range from {
+		if slices.Contains(to, location) {
+			continue
+		}
+		if err := q.DeleteMonitorLocation(ctx, store.DeleteMonitorLocationParams{MonitorID: m.ID, Location: location}); err != nil {
+			return err
+		}
 	}
-	err := q.CreateMonitorLocation(ctx, store.CreateMonitorLocationParams{MonitorID: m.ID, Location: location, NextRunAt: s.firstRun(m, now)})
-	if err != nil || m.Paused || m.Status == StatusMaintenance {
-		return err
+	for _, location := range to {
+		if slices.Contains(from, location) {
+			continue
+		}
+		err := q.CreateMonitorLocation(ctx, store.CreateMonitorLocationParams{MonitorID: m.ID, Location: location, NextRunAt: s.firstRun(m, now)})
+		if err != nil {
+			return err
+		}
 	}
-	return settle(ctx, q, m, now, "", nil)
+	return nil
 }
 
 // remove deletes a monitor with its locations, results and events.

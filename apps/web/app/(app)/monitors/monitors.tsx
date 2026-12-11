@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { DegradedBadge } from "@/components/monitors/degraded-badge";
 import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { MonitorEditor } from "@/components/monitors/monitor-editor";
 import { StatusDot } from "@/components/monitors/status-dot";
@@ -34,7 +35,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
 import { useLiveEvents, type CheckResultEvent, type MonitorStateEvent } from "@/hooks/use-live-events";
+import { MASTER, type AgentSummary } from "@/lib/agents";
 import {
   barUptime,
   countCheck,
@@ -59,7 +62,7 @@ type State =
   | { kind: "failed" }
   | { kind: "ready"; monitors: Monitor[]; checks: Record<number, Checks> };
 
-const STATUSES: readonly MonitorStatus[] = ["up", "down", "pending", "maintenance", "paused"];
+const STATUSES: readonly MonitorStatus[] = ["up", "down", "degraded", "pending", "maintenance", "paused"];
 const ALL = "";
 
 // The newer of two checks. A load that started before a live event may
@@ -85,6 +88,7 @@ export function Monitors() {
   const [deleting, setDeleting] = useState<Monitor | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const loading = useRef(false);
+  const agents = useAgentSummaries();
 
   const load = useCallback(() => {
     loading.current = true;
@@ -128,8 +132,12 @@ export function Monitors() {
           ...s,
           checks: {
             ...s.checks,
-            // A check during maintenance doesn't count toward uptime.
-            [e.monitor_id]: { last: newer(was.last, last), bar: e.maintenance ? was.bar : countCheck(was.bar, e.checked_at, e.status === "up") },
+            // A check during maintenance doesn't count toward uptime. Uptime
+            // follows the monitor's own status, not this location's.
+            [e.monitor_id]: {
+              last: newer(was.last, last),
+              bar: e.maintenance ? was.bar : countCheck(was.bar, e.checked_at, !e.monitor_down),
+            },
           },
         };
       });
@@ -364,6 +372,7 @@ export function Monitors() {
             <MonitorTable
               monitors={group.monitors}
               checks={state.checks}
+              agents={agents}
               onEdit={openEditor}
               onTogglePause={(m) => void togglePause(m)}
               onDelete={(m) => {
@@ -424,15 +433,19 @@ function StatusChip({
 type TableProps = {
   monitors: Monitor[];
   checks: Record<number, Checks>;
+  // To name the agents monitors run from; null while they aren't known.
+  agents: readonly AgentSummary[] | null;
   onEdit: (monitor: Monitor) => void;
   onTogglePause: (monitor: Monitor) => void;
   onDelete: (monitor: Monitor) => void;
 };
 
-function MonitorTable({ monitors, checks, onEdit, onTogglePause, onDelete }: TableProps) {
+function MonitorTable({ monitors, checks, agents, onEdit, onTogglePause, onDelete }: TableProps) {
   const t = useTranslations("Monitors");
+  const tm = useTranslations("Monitor");
   const format = useFormatter();
   const typeText = useTypeText();
+  const locationName = useLocationName(agents);
 
   return (
     <div className="border bg-card shadow-node">
@@ -465,8 +478,14 @@ function MonitorTable({ monitors, checks, onEdit, onTogglePause, onDelete }: Tab
                           {monitor.name}
                         </Link>
                         {monitor.status === "maintenance" && <MaintenanceBadge />}
+                        {monitor.status === "degraded" && <DegradedBadge />}
                       </span>
                       {target && <span className="truncate font-mono text-xs text-muted-foreground">{target}</span>}
+                      {(monitor.locations.length > 1 || monitor.locations[0] !== MASTER) && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {tm("runsFrom", { locations: format.list(monitor.locations.map(locationName)) })}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </TableCell>

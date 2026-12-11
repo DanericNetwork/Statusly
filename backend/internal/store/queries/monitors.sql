@@ -11,11 +11,11 @@ SELECT * FROM monitors WHERE id = $1 FOR UPDATE;
 
 -- name: CreateMonitor :one
 INSERT INTO monitors (
-    name, type, config, interval_seconds, timeout_seconds, retries, tags,
+    name, type, config, interval_seconds, timeout_seconds, retries, tags, confirmation,
     push_token, push_token_hash, status_since, created_at, updated_at
 ) VALUES (
     sqlc.arg(name), sqlc.arg(type), sqlc.arg(config), sqlc.arg(interval_seconds),
-    sqlc.arg(timeout_seconds), sqlc.arg(retries), sqlc.arg(tags),
+    sqlc.arg(timeout_seconds), sqlc.arg(retries), sqlc.arg(tags), sqlc.arg(confirmation),
     sqlc.narg(push_token), sqlc.narg(push_token_hash),
     sqlc.arg(now), sqlc.arg(now), sqlc.arg(now)
 )
@@ -34,6 +34,7 @@ UPDATE monitors SET
     timeout_seconds = sqlc.arg(timeout_seconds),
     retries = sqlc.arg(retries),
     tags = sqlc.arg(tags),
+    confirmation = sqlc.arg(confirmation),
     push_token = sqlc.narg(push_token),
     push_token_hash = sqlc.narg(push_token_hash),
     updated_at = sqlc.arg(now)
@@ -132,8 +133,56 @@ SELECT * FROM monitor_locations WHERE monitor_id = $1 AND location = $2 FOR UPDA
 UPDATE monitor_locations SET status = $3, failures = $4
 WHERE monitor_id = $1 AND location = $2;
 
--- name: ListMonitorLocationStates :many
-SELECT status FROM monitor_locations WHERE monitor_id = $1 ORDER BY location;
+-- name: ListMonitorLocationViews :many
+-- Each location of a monitor as its rule sees it: its state, whether it is
+-- offline (an agent that isn't online doesn't count), the agent's name for
+-- the alerts, and the status of its newest result checked at or before
+-- at, if any. The lateral walks the (monitor_id, source, checked_at) index
+-- back from at. Master first, then the agents by id.
+SELECT
+    l.location,
+    l.status,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    coalesce(a.name, '')::text AS agent_name,
+    r.status AS result_status
+FROM monitor_locations l
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location AND c.checked_at <= sqlc.arg(at)
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = sqlc.arg(monitor_id)
+ORDER BY l.location <> 'master', length(l.location), l.location;
+
+-- name: ListMonitorLocationStatus :many
+-- Each location of a monitor with its state, whether it is offline, and
+-- its newest result, for the monitor page. Ordered like
+-- ListMonitorLocationViews.
+SELECT
+    l.location,
+    l.status,
+    l.failures,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    r.checked_at AS last_checked_at,
+    r.status AS last_status,
+    r.latency_ms AS last_latency_ms,
+    r.message AS last_message
+FROM monitor_locations l
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = $1
+ORDER BY l.location <> 'master', length(l.location), l.location;
 
 -- name: ListLatestLocationResults :many
 -- Each location of a monitor with its newest result, if any, for a monitor
@@ -159,8 +208,8 @@ UPDATE monitors SET status = sqlc.arg(status), status_since = sqlc.arg(now)
 WHERE id = sqlc.arg(id);
 
 -- name: InsertCheckResult :exec
-INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance, monitor_down)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: NotifyCheckResult :exec
 -- Sent inside the result's transaction. The payload is a small JSON object.
@@ -171,15 +220,20 @@ SELECT pg_notify('check_result', sqlc.arg(payload)::text);
 SELECT pg_notify('monitor_state', sqlc.arg(payload)::text);
 
 -- name: ListMonitorLocationNames :many
--- Where every monitor runs from, for the monitor list.
-SELECT monitor_id, location FROM monitor_locations ORDER BY monitor_id, location;
+-- Where every monitor runs from, for the monitor list: master first, then
+-- the agents by id.
+SELECT monitor_id, location FROM monitor_locations
+ORDER BY monitor_id, location <> 'master', length(location), location;
 
--- name: GetMonitorLocationName :one
--- Where one monitor runs from. A monitor has one location for now.
-SELECT location FROM monitor_locations WHERE monitor_id = $1 ORDER BY location LIMIT 1;
+-- name: ListMonitorLocations :many
+-- Where one monitor runs from, ordered like ListMonitorLocationNames.
+SELECT location FROM monitor_locations WHERE monitor_id = $1
+ORDER BY location <> 'master', length(location), location;
 
--- name: DeleteMonitorLocations :exec
-DELETE FROM monitor_locations WHERE monitor_id = $1;
+-- name: DeleteMonitorLocation :exec
+-- Stops checking a monitor from a location. Its results stay: they name
+-- the location, but don't depend on this row.
+DELETE FROM monitor_locations WHERE monitor_id = $1 AND location = $2;
 
 -- name: LockAgentKey :one
 -- Checks that an agent exists, and keeps it from being deleted until the
@@ -195,8 +249,10 @@ FROM monitor_locations
 WHERE monitor_id = $1 AND location <> 'master';
 
 -- name: ListAgentMonitors :many
--- The running monitors of a location, for an agent's config.
-SELECT m.id, m.name, m.type, m.config, m.interval_seconds, m.timeout_seconds, m.retries
+-- The running monitors of a location, for an agent's config, with how
+-- many locations each runs from.
+SELECT m.id, m.name, m.type, m.config, m.interval_seconds, m.timeout_seconds, m.retries,
+    (SELECT count(*) FROM monitor_locations x WHERE x.monitor_id = m.id)::integer AS locations
 FROM monitors m
 JOIN monitor_locations l ON l.monitor_id = m.id
 WHERE l.location = $1 AND NOT m.paused
@@ -216,10 +272,19 @@ FOR UPDATE OF m;
 -- Locks the monitors among ids that exist, in id order.
 SELECT id FROM monitors WHERE id = ANY(sqlc.arg(ids)::bigint[]) ORDER BY id FOR UPDATE;
 
+-- name: DropSharedLocation :many
+-- Stops checking from a location the monitors that also run from another
+-- one; they go on there.
+DELETE FROM monitor_locations l
+WHERE l.location = sqlc.arg(location)
+  AND EXISTS (SELECT 1 FROM monitor_locations o WHERE o.monitor_id = l.monitor_id AND o.location <> l.location)
+RETURNING l.monitor_id;
+
 -- name: MoveLocation :many
 -- Moves every monitor of one location to another, starting over there:
--- pending, with no failed checks counted, due at next_run_at. A monitor has
--- one location for now, so the new one is never taken.
+-- pending, with no failed checks counted, due at next_run_at. Run it after
+-- DropSharedLocation, so each monitor it moves has no other location and
+-- the new one is never taken.
 UPDATE monitor_locations
 SET location = sqlc.arg(to_location), status = 'pending', failures = 0, next_run_at = sqlc.arg(next_run_at)
 WHERE location = sqlc.arg(from_location)

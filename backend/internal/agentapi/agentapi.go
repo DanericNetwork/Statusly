@@ -83,7 +83,10 @@ type Config struct {
 }
 
 // Monitor is a monitor as an agent gets it: what to check and how, with
-// its secrets in the clear, since the agent checks with them.
+// its secrets in the clear, since the agent checks with them. Locations is
+// how many locations the monitor runs from, this agent included: with more
+// than one, an alert the agent sends itself says it is the agent's view
+// only.
 type Monitor struct {
 	ID              int64           `json:"id"`
 	Name            string          `json:"name"`
@@ -92,6 +95,7 @@ type Monitor struct {
 	IntervalSeconds int32           `json:"interval_seconds"`
 	TimeoutSeconds  int32           `json:"timeout_seconds"`
 	Retries         int32           `json:"retries"`
+	Locations       int32           `json:"locations"`
 }
 
 // MaintenanceWindow is an enabled maintenance window, in effect or still

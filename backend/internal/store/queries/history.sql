@@ -2,10 +2,12 @@
 -- One monitor's results, newest first, a page at a time: the page after
 -- (before_at, before_id), or the newest without them. The id breaks ties
 -- between results checked at the same moment. The (monitor_id, checked_at)
--- index covers it.
+-- index covers it; with source, only that location's results, on the
+-- (monitor_id, source, checked_at) index.
 SELECT id, checked_at, status, latency_ms, message, source, maintenance
 FROM check_results
 WHERE monitor_id = sqlc.arg(monitor_id)
+  AND (sqlc.narg(source)::text IS NULL OR source = sqlc.narg(source)::text)
   AND (sqlc.narg(before_at)::timestamptz IS NULL
        OR (checked_at, id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::bigint))
 ORDER BY checked_at DESC, id DESC

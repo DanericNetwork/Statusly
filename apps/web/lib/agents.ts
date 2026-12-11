@@ -78,6 +78,13 @@ export function agentForLocation<T extends Pick<Agent, "id">>(location: string, 
   return agents.find((a) => String(a.id) === location);
 }
 
+// Orders locations as the backend keeps them: MASTER first, then agents by
+// id.
+export function compareLocations(a: string, b: string): number {
+  const rank = (l: string) => (l === MASTER ? -1 : Number(l));
+  return rank(a) - rank(b);
+}
+
 // The Docker containers on an agent's host, by name, as the agent last
 // reported them with its polls: names is null until it reports, and error
 // says why it couldn't list them (no access to the Docker socket, say).

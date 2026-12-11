@@ -33,7 +33,8 @@ const STORED: Monitor = {
   paused: false,
   tags: ["prod"],
   channel_ids: [],
-  location: "master",
+  locations: ["master"],
+  confirmation: "quorum",
   status: "up",
   status_since: "2026-12-10T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",
@@ -137,7 +138,8 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: ["prod", "eu"],
       channel_ids: [],
-      location: "master",
+      locations: ["master"],
+      confirmation: "quorum",
     });
   });
 
@@ -191,7 +193,8 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
-      location: "master",
+      locations: ["master"],
+      confirmation: "quorum",
     });
   });
 
@@ -290,7 +293,8 @@ describe("MonitorEditor", () => {
       retries: 2,
       tags: ["prod"],
       channel_ids: [],
-      location: "master",
+      locations: ["master"],
+      confirmation: "quorum",
     });
   });
 
@@ -323,7 +327,8 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
-      location: "master",
+      locations: ["master"],
+      confirmation: "quorum",
     });
   });
 
@@ -354,7 +359,8 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
-      location: "master",
+      locations: ["master"],
+      confirmation: "quorum",
     });
   });
 
@@ -454,7 +460,7 @@ describe("MonitorEditor", () => {
     expect(writes(calls)[0].body).not.toHaveProperty("channel_ids");
   });
 
-  it("runs a new monitor from the agent picked, and says which agents aren't online", async () => {
+  it("runs a new monitor from the locations picked, with the rule for when it is down", async () => {
     const calls = mockBackend(undefined, [], [
       { id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" },
       { id: 5, name: "Frankfurt", status: "offline", last_seen_at: "2026-12-09T10:00:00Z" },
@@ -462,41 +468,76 @@ describe("MonitorEditor", () => {
     ]);
     const { user, sheet, onSaved } = renderEditor(null);
 
-    const runFrom = within(sheet).getByLabelText("Run from");
-    expect(runFrom).toHaveValue("master");
-    await within(sheet).findByRole("option", { name: "Amsterdam" });
-    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "This server",
-      "Amsterdam",
-      "Frankfurt (offline)",
-      "Paris (not enrolled yet)",
-    ]);
-    await user.selectOptions(runFrom, "Frankfurt (offline)");
-    expect(within(sheet).getByText("This agent is offline. The monitor stays pending until it is back.")).toBeInTheDocument();
-    await user.selectOptions(runFrom, "Amsterdam");
+    const runFrom = within(sheet).getByRole("group", { name: "Run from" });
+    await within(runFrom).findByRole("checkbox", { name: "Amsterdam" });
+    // Only online agents are offered for a new pick.
+    expect(within(runFrom).getAllByRole("checkbox").map((c) => c.getAttribute("id"))).toEqual(["location-master", "location-4"]);
+    expect(within(runFrom).getByRole("checkbox", { name: "This server" })).toBeChecked();
+    expect(within(sheet).queryByLabelText("Confirm down when")).not.toBeInTheDocument();
+
+    await user.click(within(runFrom).getByRole("checkbox", { name: "Amsterdam" }));
+    const rule = within(sheet).getByLabelText("Confirm down when");
+    expect(rule).toHaveValue("quorum");
+    expect(within(sheet).getByText("More than half of the locations must fail. Offline agents don't count.")).toBeInTheDocument();
+    await user.selectOptions(rule, "All locations fail");
+    expect(within(sheet).getByText("Every location must fail. Offline agents don't count.")).toBeInTheDocument();
 
     await user.type(within(sheet).getByLabelText("Name"), "Website");
     await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
     await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(writes(calls)[0].body).toMatchObject({ location: "4" });
+    expect(writes(calls)[0].body).toMatchObject({ locations: ["master", "4"], confirmation: "all" });
+  });
+
+  it("hides the rule with one location left, and refuses none", async () => {
+    const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
+    const { user, sheet } = renderEditor({ ...STORED, locations: ["master", "4"], confirmation: "any" });
+
+    const runFrom = within(sheet).getByRole("group", { name: "Run from" });
+    expect(within(sheet).getByLabelText("Confirm down when")).toHaveValue("any");
+    await user.click(within(runFrom).getByRole("checkbox", { name: "This server" }));
+    expect(within(sheet).queryByLabelText("Confirm down when")).not.toBeInTheDocument();
+    await user.click(await within(runFrom).findByRole("checkbox", { name: "Amsterdam" }));
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    expect(await within(sheet).findByText("Pick at least one location to run from.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("keeps a stored agent that isn't online, and says so", async () => {
+    const calls = mockBackend(undefined, [], [
+      { id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" },
+      { id: 5, name: "Frankfurt", status: "offline", last_seen_at: "2026-12-09T10:00:00Z" },
+    ]);
+    const { user, sheet, onSaved } = renderEditor({ ...STORED, locations: ["5"] });
+
+    const runFrom = within(sheet).getByRole("group", { name: "Run from" });
+    expect(await within(runFrom).findByRole("checkbox", { name: "Frankfurt (offline)" })).toBeChecked();
+    expect(within(sheet).getByText("An offline agent doesn't check or count until it is back.")).toBeInTheDocument();
+    await user.click(within(runFrom).getByRole("checkbox", { name: "Amsterdam" }));
+    await user.click(within(runFrom).getByRole("checkbox", { name: "This server" }));
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    // In the backend's order, whatever order they were picked in.
+    expect(writes(calls)[0].body).toMatchObject({ locations: ["master", "4", "5"], confirmation: "quorum" });
   });
 
   it("runs a push monitor on this server, whatever was picked", async () => {
     const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
     const { user, sheet, onSaved } = renderEditor(null);
 
-    await within(sheet).findByRole("option", { name: "Amsterdam" });
-    await user.selectOptions(within(sheet).getByLabelText("Run from"), "Amsterdam");
+    await user.click(await within(sheet).findByRole("checkbox", { name: "Amsterdam" }));
     await user.click(within(sheet).getByRole("radio", { name: /Push \(heartbeat\)/ }));
-    expect(within(sheet).queryByLabelText("Run from")).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole("group", { name: "Run from" })).not.toBeInTheDocument();
+    expect(within(sheet).queryByLabelText("Confirm down when")).not.toBeInTheDocument();
     expect(within(sheet).getByText("Push monitors run on this server.")).toBeInTheDocument();
 
     await user.type(within(sheet).getByLabelText("Name"), "Nightly backup");
     await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(writes(calls)[0].body).toMatchObject({ location: "master" });
+    expect(writes(calls)[0].body).toMatchObject({ locations: ["master"] });
   });
 
   it("runs a server monitor on an agent, never this server, and sends its thresholds", async () => {
@@ -506,7 +547,7 @@ describe("MonitorEditor", () => {
     ]);
     const { user, sheet, onSaved } = renderEditor(null);
 
-    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    await within(sheet).findByRole("checkbox", { name: "Amsterdam" });
     await user.click(within(sheet).getByRole("radio", { name: /Server health/ }));
     const runFrom = within(sheet).getByLabelText("Run from");
     // The online agent, though it isn't the first.
@@ -547,7 +588,8 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
-      location: "4",
+      locations: ["4"],
+      confirmation: "quorum",
     });
   });
 
@@ -557,7 +599,7 @@ describe("MonitorEditor", () => {
         status: 422,
         body: {
           error: "Check the highlighted fields.",
-          fields: { location: "This agent already has a monitor of this type.", "config.disks.0.mount": "Use each mount once." },
+          fields: { locations: "This agent already has a monitor of this type.", "config.disks.0.mount": "Use each mount once." },
         },
       },
       [],
@@ -565,7 +607,7 @@ describe("MonitorEditor", () => {
     );
     const { user, sheet } = renderEditor(null);
 
-    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    await within(sheet).findByRole("checkbox", { name: "Amsterdam" });
     await user.click(within(sheet).getByRole("radio", { name: /Server health/ }));
     const runFrom = within(sheet).getByLabelText("Run from");
     expect(runFrom).toHaveValue("4");
@@ -579,12 +621,12 @@ describe("MonitorEditor", () => {
     expect(within(sheet).getByText("Use each mount once.")).toBeInTheDocument();
     expect(within(sheet).getByLabelText("Mount")).toHaveAttribute("aria-invalid", "true");
     expect(toastError).not.toHaveBeenCalled();
-    expect(writes(calls)[0].body).toMatchObject({ type: "server", location: "4" });
+    expect(writes(calls)[0].body).toMatchObject({ type: "server", locations: ["4"] });
   });
 
   it("edits a stored server monitor with settings missing from its config", async () => {
     const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
-    const { user, sheet, onSaved } = renderEditor({ ...STORED, type: "server", config: { cpu_percent: 0, disks: [{ mount: "/" }] }, location: "4" });
+    const { user, sheet, onSaved } = renderEditor({ ...STORED, type: "server", config: { cpu_percent: 0, disks: [{ mount: "/" }] }, locations: ["4"] });
 
     expect(within(sheet).getByLabelText("CPU usage (%)")).toHaveValue(0);
     expect(within(sheet).getByLabelText("Memory usage (%)")).toHaveValue(90);
@@ -594,26 +636,26 @@ describe("MonitorEditor", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(writes(calls)[0].body).toMatchObject({
       config: { cpu_percent: 0, memory_percent: 90, disk_percent: 90, load: 0, disks: [{ mount: "/", percent: 90 }] },
-      location: "4",
+      locations: ["4"],
     });
   });
 
   it("keeps the stored agent when the agent list doesn't load, and shows a refused location", async () => {
     const calls = mockBackend(
-      { status: 422, body: { error: "Check the highlighted fields.", fields: { location: "Pick an agent that exists." } } },
+      { status: 422, body: { error: "Check the highlighted fields.", fields: { locations: "Pick an agent that exists." } } },
       [],
       null,
     );
-    const { user, sheet } = renderEditor({ ...STORED, location: "9" });
+    const { user, sheet } = renderEditor({ ...STORED, locations: ["9"] });
 
-    const runFrom = within(sheet).getByLabelText("Run from");
-    expect(runFrom).toHaveValue("9");
-    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["This server", "Agent #9"]);
+    const runFrom = within(sheet).getByRole("group", { name: "Run from" });
+    expect(within(runFrom).getAllByRole("checkbox").map((c) => c.getAttribute("id"))).toEqual(["location-master", "location-9"]);
+    expect(within(runFrom).getByRole("checkbox", { name: "Agent #9" })).toBeChecked();
     await user.click(within(sheet).getByRole("button", { name: "Save" }));
 
     expect(await within(sheet).findByText("Pick an agent that exists.")).toBeInTheDocument();
-    expect(runFrom).toHaveAttribute("aria-invalid", "true");
-    expect(writes(calls)[0].body).toMatchObject({ location: "9" });
+    expect(within(runFrom).getByRole("checkbox", { name: "Agent #9" })).toHaveAttribute("aria-invalid", "true");
+    expect(writes(calls)[0].body).toMatchObject({ locations: ["9"] });
   });
 
   it("offers the agent-only types only once there is an agent to run them from", async () => {
@@ -639,7 +681,7 @@ describe("MonitorEditor", () => {
     );
     const { user, sheet, onSaved } = renderEditor(null);
 
-    await within(sheet).findByRole("option", { name: "Berlin" });
+    await within(sheet).findByRole("checkbox", { name: "Berlin" });
     await user.click(within(sheet).getByRole("radio", { name: /Docker container/ }));
     const runFrom = within(sheet).getByLabelText("Run from");
     expect(runFrom).toHaveValue("5");
@@ -662,7 +704,7 @@ describe("MonitorEditor", () => {
     expect(writes(calls)[0].body).toMatchObject({
       type: "docker",
       config: { container: "web", require_healthy: true },
-      location: "5",
+      locations: ["5"],
     });
     expect(calls.map((c) => c.url)).toContain("/api/agents/5/containers");
   });

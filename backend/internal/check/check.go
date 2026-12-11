@@ -7,12 +7,41 @@
 package check
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
+	"runtime/debug"
 	"slices"
 	"strings"
+	"time"
+	"unicode/utf8"
 )
+
+// Status is the outcome of one check.
+type Status string
+
+// The outcomes. A check that can't tell is down.
+const (
+	Up   Status = "up"
+	Down Status = "down"
+)
+
+// MaxMessage is the longest Result.Message that is kept, in characters.
+// Results stay small: a short reason, never a response body.
+const MaxMessage = 200
+
+// Result is what one check found.
+type Result struct {
+	Status Status
+	// Latency is how long the target took to answer. A checker that can
+	// measure it more precisely than Run (for example without the DNS
+	// lookup) sets it; otherwise Run sets how long Check took.
+	Latency time.Duration
+	// Message says why a check is down, or anything else worth a line.
+	Message string
+}
 
 // Checker is one monitor type.
 type Checker interface {
@@ -20,6 +49,45 @@ type Checker interface {
 	// setting is a FieldErrors keyed by the setting's name in the config;
 	// any other error is about the config as a whole.
 	Validate(config json.RawMessage) error
+	// Check checks the target once with a config that passed Validate. It
+	// must return by ctx's deadline, the monitor's timeout.
+	Check(ctx context.Context, config json.RawMessage) Result
+}
+
+// Run runs one check with a timeout and cleans up its result: a panic
+// becomes a down result (and is logged with its stack), an unknown status
+// counts as down, the message is cut to MaxMessage and a missing latency
+// is filled in. A nil logger means slog.Default().
+func Run(ctx context.Context, c Checker, config json.RawMessage, timeout time.Duration, logger *slog.Logger) (res Result) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	start := time.Now()
+	defer func() {
+		if p := recover(); p != nil {
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.ErrorContext(ctx, "check panicked", "panic", p, "stack", string(debug.Stack()))
+			res = Result{Status: Down, Message: fmt.Sprintf("the check crashed: %v", p)}
+		}
+		if res.Status != Up && res.Status != Down {
+			res = Result{Status: Down, Message: fmt.Sprintf("the check gave no valid status (%q)", res.Status)}
+		}
+		if res.Latency <= 0 {
+			res.Latency = time.Since(start)
+		}
+		res.Message = shorten(strings.TrimSpace(res.Message), MaxMessage)
+	}()
+	return c.Check(ctx, config)
+}
+
+// shorten cuts s to at most n characters, ending in "…" when it cut.
+func shorten(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n-1]) + "…"
 }
 
 // FieldErrors maps a config setting to what is wrong with it.

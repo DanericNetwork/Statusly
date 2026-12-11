@@ -329,6 +329,10 @@
     "log_level": {
       "label": "Log-Level"
     },
+    "check_concurrency": {
+      "label": "Gleichzeitige Prüfungen",
+      "description": "Wie viele Prüfungen jedes Backend gleichzeitig ausführt."
+    },
     "tests": {
       "email": "Sende dir eine Testmail"
     }

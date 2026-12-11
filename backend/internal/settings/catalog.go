@@ -55,6 +55,9 @@ var (
 // Operations.
 var (
 	LogLevel = define(spec[string]{Name: "log_level", Env: "LOG_LEVEL", Default: "info", Options: []string{"debug", "info", "warn", "error"}})
+	// CheckConcurrency is how many checks one backend runs at once. Checks
+	// mostly wait on the network, so this is well above the CPU count.
+	CheckConcurrency = define(spec[int]{Name: "check_concurrency", Env: "CHECK_CONCURRENCY", Default: 32, Check: checkConcurrency})
 )
 
 func siteName(s string) error {
@@ -108,6 +111,13 @@ func hostName(s string) error {
 func portNumber(n int) error {
 	if n < 1 || n > 65535 {
 		return errors.New("must be between 1 and 65535")
+	}
+	return nil
+}
+
+func checkConcurrency(n int) error {
+	if n < 1 || n > 1000 {
+		return errors.New("must be between 1 and 1000")
 	}
 	return nil
 }

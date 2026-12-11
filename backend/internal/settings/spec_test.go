@@ -66,6 +66,9 @@ func TestFromEnv(t *testing.T) {
 		{"zone junk", TimeZone, "Mars/Olympus", nil, true},
 		{"log level", LogLevel, "debug", "debug", false},
 		{"log level junk", LogLevel, "loud", nil, true},
+		{"check concurrency", CheckConcurrency, "64", 64, false},
+		{"check concurrency zero", CheckConcurrency, "0", nil, true},
+		{"check concurrency too high", CheckConcurrency, "1001", nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

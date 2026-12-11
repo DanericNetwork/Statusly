@@ -278,6 +278,7 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `smtp_password` | `SMTP_PASSWORD` | none; secret |
 | `smtp_from` | `SMTP_FROM` | none |
 | `log_level` | `LOG_LEVEL` | `info` |
+| `check_concurrency` | `CHECK_CONCURRENCY` | `32` (1 to 1000): checks one backend runs at once (see [The check engine](#the-check-engine)) |
 
 ## Accounts and sessions
 
@@ -402,7 +403,7 @@ Here a user also has `disabled_at`: when the account was disabled, or `null` whi
 
 A monitor says what to check, how often and from where. The routes live in `backend/internal/monitor`. One instance is shared, so every signed-in user sees and changes every monitor; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
-* **Types are Go code.** A monitor's `type` names a checker in `backend/internal/check`, registered by name in a `check.Registry` in `serve`; there is no table of types. `config` is a JSON object with that type's own settings, which its checker's `Validate` checks before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`, a problem with the whole config as `config`. An unknown type answers `422` with `fields.type`. The package imports no database code, so the agent can reuse the checkers.
+* **Types are Go code.** A monitor's `type` names a checker in `backend/internal/check`, registered by name in a `check.Registry` in `serve`; there is no table of types. `config` is a JSON object with that type's own settings, which its checker's `Validate` checks before anything is stored, and its `Check` uses to check the target (see [The check engine](#the-check-engine)). A problem with one setting comes back under `fields` as `config.<setting>`, a problem with the whole config as `config`. An unknown type answers `422` with `fields.type`. The package imports no database code, so the agent can reuse the checkers.
 * **Limits.** `interval_seconds` is 20 to 86400 (default 60), `timeout_seconds` is at least 1 and shorter than the interval (default 10), `retries` is 0 to 10 (default 0): the failed checks in a row a monitor tolerates before it goes down. A `name` has 1 to 100 characters. `tags` are trimmed, with empty ones and repeats dropped; at most 20, of at most 40 characters each.
 * **Status** is `pending` (not checked yet), `up`, `down` or `paused`; `status_since` says since when. A new monitor is `pending`.
 * **Pausing** sets the status to `paused`; the check engine claims no paused monitor. **Resuming** sets it to `pending` and starts over: due at once, with no failed checks counted. Both are recorded in `monitor_events`. Pausing a paused monitor, or resuming a running one, changes nothing.
@@ -430,6 +431,24 @@ The tables:
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
 Deleting a monitor deletes its locations, results and events with it.
+
+### The check engine
+
+`statusly serve` runs the check engine (`Worker` in `backend/internal/monitor`) on every backend. It checks each monitor's `master` location.
+
+* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type").
+* **Claiming.** The engine claims due `monitor_locations` rows of location `master`, as many as it has free slots (`check_concurrency`, read before every claim, so a change applies at once). The claim takes the rows with `FOR UPDATE SKIP LOCKED` and moves each `next_run_at` to the claim time plus the interval in the same statement. Two backends therefore never check a monitor twice, and a backend that dies mid-check delays that monitor by at most one interval. Paused monitors are never claimed.
+* **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
+* **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check.
+* **State machine.** `backend/internal/check/state` turns a location's state and its failed checks in a row into the next state for each result, with no database code, so the agent applies the same rules. One success makes a location `up` and clears its failures. A failure counts; on failure `retries + 1` in a row the location goes `down`. Until then it keeps its state, so a new monitor with `retries = 2` stays `pending` through two failures and goes down on the third.
+* **Notifications.** In the result's transaction, so listeners hear them on commit:
+
+  | Channel | When | Payload |
+  | -- | -- | -- |
+  | `check_result` | Every result | `{"monitor_id", "location", "checked_at", "status", "latency_ms", "message"}` |
+  | `monitor_state` | The monitor's status changes | `{"monitor_id", "from", "to", "at", "message"}` |
+
+* **Shutdown.** On SIGTERM the engine stops claiming. Running checks get 20 seconds to finish and are recorded. A check still running after that is canceled and not recorded, since it says nothing about the target; its monitor is checked again one interval after the claim, on this backend or another.
 
 ## Email
 

@@ -44,6 +44,7 @@ function byName(a: Channel, b: Channel) {
 export function Channels() {
   const t = useTranslations("Channels");
   const typeText = useChannelTypeText();
+  const typeMessages = useTranslations("ChannelTypes");
   const [state, setState] = useState<State>({ kind: "loading" });
   // The dialog's channel, or null to add one. It stays while the dialog
   // animates out.
@@ -189,7 +190,7 @@ export function Channels() {
             {state.channels.map((channel) => {
               const def = channelType(channel.type);
               const Icon = def?.icon ?? BellIcon;
-              const target = def?.target(channel.config) ?? "";
+              const target = def?.target(channel.config, typeMessages) ?? "";
               return (
                 <TableRow key={channel.id} className={channel.enabled ? undefined : "text-muted-foreground"}>
                   <TableCell>

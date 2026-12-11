@@ -1,8 +1,13 @@
 import type { LucideIcon } from "lucide-react";
+import type { useTranslations } from "next-intl";
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
 import type { Channel } from "@/lib/notifications";
+
+// The "ChannelTypes" messages, for a target that is words rather than an
+// address.
+export type ChannelTypesText = ReturnType<typeof useTranslations<"ChannelTypes">>;
 
 // One notification channel type in the channel dialog and the channel list.
 // A type is one file in this folder that exports its definition; list it in
@@ -35,5 +40,5 @@ export type ChannelTypeDef<C extends Record<string, unknown> = Record<string, un
   // being edited, with its masked secrets, or null for a new one.
   Fields: ComponentType<{ channel: Channel | null }>;
   // Where the channel sends to, in a few words, such as a URL's host.
-  target(config: Record<string, unknown>): string;
+  target(config: Record<string, unknown>, t: ChannelTypesText): string;
 };

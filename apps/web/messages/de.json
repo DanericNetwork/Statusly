@@ -123,7 +123,8 @@
     "telegramTokenInvalid": "Gib das Token ein, das @BotFather dem Bot gegeben hat, etwa 123456789:AAH…",
     "telegramChatRequired": "Gib die Chat-ID ein.",
     "telegramChatInvalid": "Gib eine Chat-ID ein, etwa -1001234567890, oder den @Benutzernamen eines Kanals.",
-    "telegramThreadInvalid": "Gib die ID des Themas ein: nur Ziffern."
+    "telegramThreadInvalid": "Gib die ID des Themas ein: nur Ziffern.",
+    "tooManyPushUsers": "Wähle höchstens 100 Personen."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -495,6 +496,30 @@
     "passwordChanged": "Passwort geändert. Andere Browser sind abgemeldet.",
     "passwordFailed": "Das Passwort konnte nicht geändert werden. Versuch es erneut."
   },
+  "PushDevices": {
+    "title": "Push-Benachrichtigungen",
+    "description": "Erhalte Meldungen als Benachrichtigung auf diesem Gerät. Sie kommen an, wenn ein Kanal vom Typ Web-Push an dich sendet.",
+    "iosNote": "Auf iPhone und iPad funktionieren Push-Benachrichtigungen nur in der App auf dem Home-Bildschirm, ab iOS 16.4.",
+    "iosNotInstalled": "Auf iPhone und iPad funktionieren Push-Benachrichtigungen nur in der App auf dem Home-Bildschirm, ab iOS 16.4. Tippe in Safari auf Teilen, dann auf Zum Home-Bildschirm, und öffne Statusly von dort.",
+    "unsupported": "Dieser Browser unterstützt keine Push-Benachrichtigungen.",
+    "denied": "Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Website-Einstellungen deines Browsers und lade diese Seite dann neu.",
+    "enable": "Push auf diesem Gerät einschalten",
+    "on": "Push-Benachrichtigungen sind auf diesem Gerät eingeschaltet.",
+    "disable": "Auf diesem Gerät ausschalten",
+    "disabled": "Push-Benachrichtigungen sind auf diesem Gerät ausgeschaltet.",
+    "enableFailed": "Push-Benachrichtigungen konnten nicht eingeschaltet werden. Versuch es erneut.",
+    "disableFailed": "Push-Benachrichtigungen konnten nicht ausgeschaltet werden. Versuch es erneut.",
+    "devices": "Deine Geräte",
+    "devicesFailed": "Deine Geräte konnten nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.",
+    "noDevices": "Noch kein Gerät bekommt Push-Benachrichtigungen.",
+    "deviceName": "{browser} auf {os}",
+    "unknownDevice": "Unbekanntes Gerät",
+    "thisDevice": "Dieses Gerät",
+    "added": "Hinzugefügt am {date}",
+    "remove": "{device} entfernen",
+    "removed": "{device} bekommt keine Push-Benachrichtigungen mehr.",
+    "removeFailed": "Das Gerät konnte nicht entfernt werden. Versuch es erneut."
+  },
   "Setup": {
     "title": "Statusly einrichten",
     "description": "Ein paar Schritte, um dieses Statusly startklar zu machen. Jeder Schritt wird einzeln gespeichert, du kannst also jederzeit unterbrechen und später weitermachen.",
@@ -673,6 +698,12 @@
       "name": "E-Mail",
       "description": "Sendet jede Benachrichtigung per Mail an eine oder mehrere Adressen.",
       "unavailable": "E-Mail ist noch nicht eingerichtet. Ein Admin trägt den SMTP-Server und die Absenderadresse unter Einstellungen im Tab E-Mail ein."
+    },
+    "webpush": {
+      "name": "Web-Push",
+      "description": "Sendet jede Meldung als Push-Benachrichtigung an die Geräte von Personen.",
+      "allAdmins": "Alle Admins",
+      "people": "{count, plural, one {# Person} other {# Personen}}"
     }
   },
   "WebhookChannel": {
@@ -717,6 +748,13 @@
   "EmailChannel": {
     "to": "Empfänger",
     "toDescription": "Eine Adresse pro Zeile. Jede Benachrichtigung ist eine Mail an alle."
+  },
+  "WebPushChannel": {
+    "sendTo": "Senden an",
+    "sendToDescription": "Wähle, wer diese Meldungen bekommt. Wählst du niemanden, bekommen sie alle Admins. Push-Benachrichtigungen schaltet jede Person pro Gerät auf ihrer Kontoseite ein.",
+    "usersFailed": "Die Personen konnten nicht geladen werden. Schließ diesen Dialog und versuch es erneut.",
+    "admin": "Admin",
+    "devices": "{count, plural, =0 {Keine Geräte} one {# Gerät} other {# Geräte}}"
   },
   "ChannelDialog": {
     "createTitle": "Kanal hinzufügen",

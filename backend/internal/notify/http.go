@@ -93,3 +93,70 @@ type RetryAfterError struct {
 
 func (e *RetryAfterError) Error() string { return e.Err.Error() }
 func (e *RetryAfterError) Unwrap() error { return e.Err }
+
+// unknownWait is the wait after a 429 that doesn't say how long.
+const unknownWait = time.Second
+
+// RetryAfterHeader is the wait an answer's Retry-After header asks for,
+// in seconds, or 0 when it names none.
+func RetryAfterHeader(h http.Header) float64 {
+	secs, err := strconv.ParseFloat(h.Get("Retry-After"), 64)
+	if err != nil {
+		return 0
+	}
+	return secs
+}
+
+// RetryWait turns a wait a receiver asked for, in seconds, into a
+// duration: at least a millisecond, at most a day, and a second when secs
+// is not a positive number.
+func RetryWait(secs float64) time.Duration {
+	if !(secs > 0) { // also NaN
+		return unknownWait
+	}
+	d := time.Duration(min(secs, 86400) * float64(time.Second))
+	return max(d.Round(time.Millisecond), time.Millisecond)
+}
+
+// RateLimit is how a channel type deals with a receiver's rate limit.
+type RateLimit struct {
+	// Tries is how many requests one send makes while the receiver keeps
+	// answering 429.
+	Tries int
+	// MaxWait is the longest wait a send waits out itself. A longer one
+	// fails the send, and the outbox tries again later.
+	MaxWait time.Duration
+}
+
+// Do calls post, which makes one request and returns the wait a 429 asks
+// for with its error, or a wait of 0 otherwise. A short wait is waited out
+// and post called again; when the tries run out, or the wait doesn't fit,
+// the error is a *RetryAfterError, so the outbox waits at least that long.
+func (l RateLimit) Do(ctx context.Context, post func() (time.Duration, error)) error {
+	for try := 1; ; try++ {
+		wait, err := post()
+		if wait == 0 {
+			return err
+		}
+		if try >= l.Tries || !l.fits(ctx, wait) {
+			return &RetryAfterError{After: wait, Err: err}
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return &RetryAfterError{After: wait, Err: err}
+		case <-t.C:
+		}
+	}
+}
+
+// fits reports whether a wait is short enough to wait out within ctx,
+// with time left for the request after it.
+func (l RateLimit) fits(ctx context.Context, wait time.Duration) bool {
+	if wait > l.MaxWait {
+		return false
+	}
+	deadline, ok := ctx.Deadline()
+	return !ok || time.Until(deadline) > wait+time.Second
+}

@@ -233,6 +233,59 @@ describe("Channels", () => {
     });
   });
 
+  it("adds a Slack channel", async () => {
+    const calls = mockBackend([]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Slack channel/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "Ops room");
+
+    // A new channel needs a URL, and only a Slack incoming webhook's.
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Enter the webhook URL.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Webhook URL"), "https://hooks.slack.com/workflows/T1/A2/3/x");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText(/Enter a Slack webhook URL/)).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(dialog).getByLabelText("Webhook URL"));
+    await user.type(within(dialog).getByLabelText("Webhook URL"), "https://hooks.slack.com/services/T01/B02/abc123");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: {
+        name: "Ops room",
+        type: "slack",
+        config: { url: "https://hooks.slack.com/services/T01/B02/abc123" },
+        is_default: false,
+        enabled: true,
+      },
+    });
+  });
+
+  it("edits a Slack channel with its saved URL kept", async () => {
+    const room: Channel = { ...OPS, id: 4, name: "Room", type: "slack", config: { url: "…c123" } };
+    const calls = mockBackend([room]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("Room")).closest("tr")).toHaveTextContent("…c123");
+    await user.click(screen.getByRole("button", { name: "Actions for Room" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Room" });
+    expect(within(dialog).getByLabelText("Webhook URL")).toHaveValue("");
+    expect(within(dialog).getByText("A webhook URL is saved (…c123). Leave this empty to keep it.")).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText("Name"));
+    await user.type(within(dialog).getByLabelText("Name"), "War room");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4", body: { name: "War room", config: {} } });
+  });
+
   it("deletes a channel after asking", async () => {
     const calls = mockBackend([OPS]);
     const { user } = renderWithProviders(<Channels />);

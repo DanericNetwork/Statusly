@@ -1,0 +1,41 @@
+{
+  "text": "🟢 API is up again. It was down for 2 minutes 5 seconds.",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "🟢 API"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "API is up again. It was down for 2 minutes 5 seconds."
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Downtime: 2 minutes 5 seconds"
+        }
+      ]
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {
+          "type": "button",
+          "text": {
+            "type": "plain_text",
+            "text": "Open the monitor"
+          },
+          "url": "https://status.example.com/monitors/7"
+        }
+      ]
+    }
+  ]
+}

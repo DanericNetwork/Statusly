@@ -521,6 +521,46 @@ func TestWritesNotify(t *testing.T) {
 	}
 }
 
+// Pausing and resuming announce the status change like the check engine
+// does, so open pages show it; a change that changes nothing doesn't.
+func TestPauseResumeNotifyState(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	m := e.create(validMonitor())
+	conn, err := e.pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(t.Context(), "LISTEN monitor_state"); err != nil {
+		t.Fatal(err)
+	}
+	next := func() string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		n, err := conn.Conn().WaitForNotification(ctx)
+		if err != nil {
+			return ""
+		}
+		return n.Payload
+	}
+
+	want(t, e.do(http.MethodPost, path(m, "/pause"), nil), http.StatusOK)
+	at := e.now.Format(time.RFC3339)
+	if got, w := next(), fmt.Sprintf(`{"monitor_id":%d,"from":"pending","to":"paused","at":%q,"message":""}`, m.ID, at); got != w {
+		t.Errorf("pause: notified %s, want %s", got, w)
+	}
+	want(t, e.do(http.MethodPost, path(m, "/pause"), nil), http.StatusOK)
+	want(t, e.do(http.MethodPost, path(m, "/resume"), nil), http.StatusOK)
+	if got, w := next(), fmt.Sprintf(`{"monitor_id":%d,"from":"paused","to":"pending","at":%q,"message":""}`, m.ID, at); got != w {
+		t.Errorf("resume: notified %s, want %s", got, w)
+	}
+	if got := next(); got != "" {
+		t.Errorf("notified %s for a pause that changed nothing", got)
+	}
+}
+
 func TestMonitorsNeedSignInAndCSRF(t *testing.T) {
 	e := newEnv(t)
 	want(t, e.do(http.MethodGet, "/api/monitors", nil), http.StatusUnauthorized)

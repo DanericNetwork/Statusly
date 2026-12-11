@@ -292,16 +292,20 @@ func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.R
 		if err := q.SetMonitorStatus(ctx, store.SetMonitorStatusParams{ID: id, Status: overall, Now: at}); err != nil {
 			return err
 		}
-		err = q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
-			MonitorID: id, FromStatus: m.Status, ToStatus: overall, At: at, Message: res.Message,
-		})
-		if err != nil {
-			return err
-		}
-		return notifyJSON(ctx, q.NotifyMonitorState, stateNotice{
-			MonitorID: id, From: m.Status, To: overall, At: at, Message: res.Message,
-		})
+		return recordChange(ctx, q, id, m.Status, overall, at, res.Message)
 	})
+}
+
+// recordChange writes a change of a monitor's status to monitor_events and
+// sends NOTIFY monitor_state, in q's transaction.
+func recordChange(ctx context.Context, q *store.Queries, id int64, from, to string, at time.Time, message string) error {
+	err := q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
+		MonitorID: id, FromStatus: from, ToStatus: to, At: at, Message: message,
+	})
+	if err != nil {
+		return err
+	}
+	return notifyJSON(ctx, q.NotifyMonitorState, stateNotice{MonitorID: id, From: from, To: to, At: at, Message: message})
 }
 
 // notifyJSON sends v as the JSON payload of a NOTIFY query.

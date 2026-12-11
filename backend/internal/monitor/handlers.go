@@ -27,6 +27,8 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		"POST /api/monitors":             member(s.serveCreate),
 		"GET /api/monitors/{id}":         member(s.serveGet),
 		"GET /api/monitors/{id}/stats":   member(s.serveStats),
+		"GET /api/monitors/{id}/results": member(s.serveResults),
+		"GET /api/monitors/{id}/outages": member(s.serveOutages),
 		"PATCH /api/monitors/{id}":       member(s.serveUpdate),
 		"DELETE /api/monitors/{id}":      member(s.serveDelete),
 		"POST /api/monitors/{id}/pause":  member(s.change(s.pause)),

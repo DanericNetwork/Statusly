@@ -5,35 +5,52 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import type { UptimeHour } from "@/lib/monitors";
 
-// The colour of one hour: all checks up, some down, mostly down, or none.
-function shade(hour: UptimeHour): string {
-  if (hour.checks === 0) return "bg-muted";
-  if (hour.up === hour.checks) return "bg-success";
-  if (hour.up * 2 >= hour.checks) return "bg-warning";
+// The colour of one bucket: all checks up, some down, mostly down, or none.
+function shade(bucket: UptimeHour): string {
+  if (bucket.checks === 0) return "bg-muted";
+  if (bucket.up === bucket.checks) return "bg-success";
+  if (bucket.up * 2 >= bucket.checks) return "bg-warning";
   return "bg-destructive";
 }
 
-// The last 24 hours as one slim bar per hour, oldest on the left. Hover an
-// hour for its numbers.
-export function UptimeBar({ hours, uptime, className }: { hours: UptimeHour[]; uptime: number | null; className?: string }) {
+// One slim bar per bucket, oldest on the left: the last 24 hours, or with
+// period "day" the last 90 days. Hover a bucket for its numbers.
+export function UptimeBar({
+  hours,
+  uptime,
+  period = "hour",
+  className,
+}: {
+  hours: UptimeHour[];
+  uptime: number | null;
+  period?: "hour" | "day";
+  className?: string;
+}) {
   const t = useTranslations("Monitors");
   const format = useFormatter();
   const percent = uptime === null ? null : format.number(uptime / 100, { style: "percent", maximumFractionDigits: 2 });
+  const label =
+    period === "day"
+      ? percent === null
+        ? t("uptimeDaysNone")
+        : t("uptimeDaysLabel", { percent })
+      : percent === null
+        ? t("uptimeNone")
+        : t("uptimeLabel", { percent });
 
   return (
-    <div
-      role="img"
-      aria-label={percent === null ? t("uptimeNone") : t("uptimeLabel", { percent })}
-      className={cn("flex h-6 items-stretch gap-px", className)}
-    >
-      {hours.map((hour) => (
+    <div role="img" aria-label={label} className={cn("flex h-6 items-stretch gap-px", className)}>
+      {hours.map((bucket) => (
         <span
-          key={hour.at}
-          className={cn("w-1.5 min-w-0 flex-1", shade(hour))}
-          title={t("uptimeHour", {
-            at: format.dateTime(new Date(hour.at), { weekday: "short", hour: "numeric", minute: "2-digit" }),
-            up: hour.up,
-            checks: hour.checks,
+          key={bucket.at}
+          className={cn("w-1.5 min-w-0 flex-1", shade(bucket))}
+          title={t("uptimeBucket", {
+            at: format.dateTime(
+              new Date(bucket.at),
+              period === "day" ? { dateStyle: "medium", timeZone: "UTC" } : { weekday: "short", hour: "numeric", minute: "2-digit" },
+            ),
+            up: bucket.up,
+            checks: bucket.checks,
           })}
         />
       ))}

@@ -418,10 +418,7 @@ func (s *Service) pause(ctx context.Context, id int64) (store.Monitor, error) {
 		if row, err = q.PauseMonitor(ctx, store.PauseMonitorParams{ID: id, Now: now}); err != nil {
 			return err
 		}
-		err = q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
-			MonitorID: id, FromStatus: old.Status, ToStatus: StatusPaused, At: now,
-		})
-		if err != nil {
+		if err := recordChange(ctx, q, id, old.Status, StatusPaused, now, ""); err != nil {
 			return err
 		}
 		return notify(ctx, q, id)
@@ -446,10 +443,7 @@ func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
 		if err := q.ResetMonitorLocations(ctx, store.ResetMonitorLocationsParams{MonitorID: id, Now: now}); err != nil {
 			return err
 		}
-		err = q.InsertMonitorEvent(ctx, store.InsertMonitorEventParams{
-			MonitorID: id, FromStatus: StatusPaused, ToStatus: StatusPending, At: now,
-		})
-		if err != nil {
+		if err := recordChange(ctx, q, id, StatusPaused, StatusPending, now, ""); err != nil {
 			return err
 		}
 		return notify(ctx, q, id)

@@ -1,5 +1,6 @@
 // HTTP settings as forms hold them, shared by the HTTP monitor and the
-// webhook channel: URLs, and request headers as "Name: value" lines.
+// channels that send over HTTP: URLs, and request headers as "Name: value"
+// lines.
 
 // The backend's limit on a URL.
 export const MAX_URL = 2048;
@@ -11,6 +12,14 @@ export function isHttpUrl(s: string): boolean {
   } catch {
     return false;
   }
+}
+
+// A server's address, the base of the requests a notification channel
+// makes: http(s) with a host, and no credentials, query or fragment.
+export function isServerUrl(s: string): boolean {
+  if (!isHttpUrl(s) || /[?#]/.test(s)) return false;
+  const u = new URL(s);
+  return u.username === "" && u.password === "";
 }
 
 // Parses the lines into headers; blank lines are skipped. Returns null when

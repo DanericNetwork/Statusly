@@ -1,0 +1,10 @@
+{
+  "topic": "alerts",
+  "title": "API",
+  "message": "API is up again. It was down for 2 minutes 5 seconds.",
+  "priority": 2,
+  "tags": [
+    "green_circle"
+  ],
+  "click": "https://grafana.example.com/d/api"
+}

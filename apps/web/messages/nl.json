@@ -116,7 +116,17 @@
     "discordUrlInvalid": "Vul een Discord-webhook-URL in, zoals https://discord.com/api/webhooks/…",
     "discordUsernameTooLong": "Gebruik maximaal 80 tekens.",
     "discordUsernameReserved": "Discord staat \"discord\" en \"clyde\" niet toe in de naam.",
-    "discordRoleInvalid": "Vul de ID van de rol in: alleen cijfers."
+    "discordRoleInvalid": "Vul de ID van de rol in: alleen cijfers.",
+    "serverUrlInvalid": "Vul de URL van de server in, beginnend met http:// of https://, zonder gebruikersnaam, wachtwoord, ? of #.",
+    "tokenRequired": "Vul het token in.",
+    "tokenWithSpaces": "Vul het token in zonder spaties.",
+    "ntfyTopicRequired": "Vul een onderwerp in.",
+    "ntfyTopicInvalid": "Gebruik maximaal 64 letters, cijfers, - en _.",
+    "ntfyUsernameRequired": "Vul de gebruikersnaam in.",
+    "ntfyUsernameTooLong": "Gebruik maximaal 128 tekens.",
+    "ntfyUsernameColon": "Gebruik een gebruikersnaam zonder dubbele punt.",
+    "ntfyPasswordRequired": "Vul het wachtwoord in.",
+    "gotifyPriorityRange": "Gebruik 0 tot en met 10."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -654,6 +664,14 @@
       "name": "Discord-kanaal",
       "description": "Plaatst elke melding als embed via een Discord-webhook."
     },
+    "ntfy": {
+      "name": "ntfy-onderwerp",
+      "description": "Publiceert elke melding op een onderwerp op ntfy.sh of je eigen ntfy-server."
+    },
+    "gotify": {
+      "name": "Gotify-server",
+      "description": "Stuurt elke melding als bericht van een app naar je Gotify-server."
+    },
     "email": {
       "name": "E-mail",
       "description": "Mailt elke melding naar een of meer adressen.",
@@ -682,6 +700,43 @@
     "mentionRole": "Een rol",
     "roleId": "Rol-ID",
     "roleIdDescription": "Zet in Discord de ontwikkelaarsmodus aan, klik dan met rechts op de rol en kopieer de ID."
+  },
+  "NtfyChannel": {
+    "server": "Server-URL",
+    "serverDescription": "https://ntfy.sh is de openbare server. Vul je eigen server in als je die host.",
+    "topic": "Onderwerp",
+    "topicDescription": "Abonneer je erop in de ntfy-app. Op een openbare server kan iedereen die het onderwerp kent meelezen, dus kies er een dat moeilijk te raden is.",
+    "auth": "Inloggen",
+    "authNone": "Geen",
+    "authToken": "Toegangstoken",
+    "authBasic": "Gebruikersnaam en wachtwoord",
+    "token": "Toegangstoken",
+    "tokenDescription": "Maak je onder Account in de ntfy-webapp, of met ntfy token add. Het wordt versleuteld opgeslagen.",
+    "tokenKept": "Er is een token opgeslagen ({mask}). Laat dit leeg om het te houden.",
+    "username": "Gebruikersnaam",
+    "password": "Wachtwoord",
+    "passwordDescription": "Het wordt versleuteld opgeslagen.",
+    "passwordKept": "Er is een wachtwoord opgeslagen ({mask}). Laat dit leeg om het te houden.",
+    "downPriority": "Prioriteit als een monitor een storing heeft",
+    "upPriority": "Prioriteit als een monitor weer werkt",
+    "priority1": "1 – Minimaal",
+    "priority2": "2 – Laag",
+    "priority3": "3 – Standaard",
+    "priority4": "4 – Hoog",
+    "priority5": "5 – Maximaal",
+    "tags": "Labels",
+    "tagsDescription": "Bij elke melding, na een rood of groen rondje voor storing en herstel. Een label dat de korte code van een emoji is, zoals warning, verschijnt als die emoji. Druk op Enter of typ een komma om er een toe te voegen.",
+    "click": "Klik-URL",
+    "clickDescription": "Optioneel. Gaat open als je op de melding tikt. Leeg opent de pagina van de monitor."
+  },
+  "GotifyChannel": {
+    "server": "Server-URL",
+    "token": "App-token",
+    "tokenDescription": "Open in Gotify Apps, maak een applicatie aan en kopieer het token. Het wordt versleuteld opgeslagen.",
+    "tokenKept": "Er is een app-token opgeslagen ({mask}). Laat dit leeg om het te houden.",
+    "downPriority": "Prioriteit als een monitor een storing heeft",
+    "upPriority": "Prioriteit als een monitor weer werkt",
+    "priorityDescription": "0 tot en met 10. Vanaf 8 toont de Gotify-app een pop-up, vanaf 4 maakt hij geluid."
   },
   "EmailChannel": {
     "to": "Ontvangers",

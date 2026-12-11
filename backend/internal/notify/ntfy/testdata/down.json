@@ -1,0 +1,12 @@
+{
+  "topic": "alerts",
+  "title": "API",
+  "message": "API is down: status 500",
+  "priority": 5,
+  "tags": [
+    "red_circle",
+    "prod",
+    "eu"
+  ],
+  "click": "https://status.example.com/monitors/7"
+}

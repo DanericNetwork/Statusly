@@ -2,6 +2,8 @@ import { useTranslations } from "next-intl";
 
 import { discord } from "./discord";
 import { email } from "./email";
+import { gotify } from "./gotify";
+import { ntfy } from "./ntfy";
 import type { ChannelTypeDef } from "./registry";
 import { webhook } from "./webhook";
 
@@ -9,7 +11,7 @@ export type { ChannelTypeDef } from "./registry";
 
 // Every channel type the dialog offers, in the order the type picker shows
 // them. The first is picked for a new channel, so it needs nothing set up.
-export const CHANNEL_TYPES: readonly ChannelTypeDef[] = [webhook, discord, email];
+export const CHANNEL_TYPES: readonly ChannelTypeDef[] = [webhook, discord, ntfy, gotify, email];
 
 export function channelType(type: string): ChannelTypeDef | undefined {
   return CHANNEL_TYPES.find((def) => def.type === type);

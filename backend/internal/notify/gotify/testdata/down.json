@@ -1,0 +1,12 @@
+{
+  "title": "API",
+  "message": "API is down: status 500",
+  "priority": 10,
+  "extras": {
+    "client::notification": {
+      "click": {
+        "url": "https://status.example.com/monitors/7"
+      }
+    }
+  }
+}

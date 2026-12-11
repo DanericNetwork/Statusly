@@ -1,0 +1,9 @@
+{
+  "topic": "alerts",
+  "message": "This is a test notification from Statusly. The channel works.",
+  "priority": 3,
+  "tags": [
+    "statusly"
+  ],
+  "click": "https://status.example.com"
+}

@@ -3,6 +3,7 @@
 // editor's preview render the same data with the same components
 // (components/public-status).
 
+import { request } from "./api";
 import type { MonitorStatus } from "./monitors";
 import type { StatusPageTheme } from "./status-pages";
 
@@ -42,6 +43,24 @@ export type PublicStatusPage = {
   status: OverallStatus;
   groups: PublicGroup[];
 };
+
+// A published page as GET /api/public/status/{slug} answers it: what the
+// page shows, plus what its <head> needs.
+export type PublishedStatusPage = PublicStatusPage & {
+  noindex: boolean;
+  favicon_url: string | null;
+};
+
+// The public data of a page. No session or CSRF token: anyone may ask.
+export function publicStatusUrl(slug: string): string {
+  return `/api/public/status/${encodeURIComponent(slug)}`;
+}
+
+// Reads a published page in the browser; 404 (an ApiError) for a draft
+// or an unknown slug.
+export async function fetchPublishedStatusPage(slug: string): Promise<PublishedStatusPage> {
+  return (await request<{ status_page: PublishedStatusPage }>("GET", publicStatusUrl(slug))).status_page;
+}
 
 // Operational while every monitor that is up or down is up, a major outage
 // when all of them are down, a partial outage in between. Pending and

@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useTheme } from "next-themes";
+import { useSyncExternalStore } from "react";
 
 import type { OverallStatus, PublicStatusPage } from "@/lib/public-status";
 
@@ -25,19 +25,41 @@ function accentForeground(hex: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "oklch(0.18 0 0)" : "oklch(0.98 0 0)";
 }
 
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function subscribeToSystemTheme(onChange: () => void) {
+  const query = window.matchMedia(DARK_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 // The class that gives the page its theme. auto follows the visitor's
-// system; until the browser knows it, the page keeps the app's theme.
+// system. The server can't know it, so the server and the hydrating
+// browser render none, keeping the app's theme (by default the system's
+// too), and the browser sets it right after.
 function useThemeClass(theme: PublicStatusPage["theme"]): string | undefined {
-  const { systemTheme } = useTheme();
-  if (theme === "auto") return systemTheme;
-  return theme;
+  const system = useSyncExternalStore(
+    subscribeToSystemTheme,
+    () => (window.matchMedia(DARK_QUERY).matches ? "dark" : "light"),
+    () => undefined,
+  );
+  return theme === "auto" ? system : theme;
 }
 
 // A status page as visitors see it: logo, title and description, the
 // state of the page as a whole, the monitors in the page's style, and the
 // footer. It brings its own theme and accent colour, so it looks the same
 // on the public page and in the editor's preview, whatever the app's theme.
-export function StatusPageView({ page, className }: { page: PublicStatusPage; className?: string }) {
+// The public page puts its language switcher in the toolbar above it.
+export function StatusPageView({
+  page,
+  className,
+  toolbar,
+}: {
+  page: PublicStatusPage;
+  className?: string;
+  toolbar?: React.ReactNode;
+}) {
   const t = useTranslations("PublicStatus");
   const themeClass = useThemeClass(page.theme);
   const style = pageStyle(page.style);
@@ -54,6 +76,7 @@ export function StatusPageView({ page, className }: { page: PublicStatusPage; cl
     <div className={cn(themeClass, "bg-background text-foreground", className)} style={accent}>
       <div className="h-1 bg-primary" />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6">
+        {toolbar && <div className="-mt-4 flex items-center justify-end gap-3">{toolbar}</div>}
         <header className="flex flex-col items-center gap-3 text-center">
           {page.logo_url && (
             // The logo is any size and type the backend accepts (SVG too), so

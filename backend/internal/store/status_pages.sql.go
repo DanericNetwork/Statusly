@@ -163,6 +163,60 @@ func (q *Queries) DeleteStatusPageImage(ctx context.Context, arg DeleteStatusPag
 	return result.RowsAffected(), nil
 }
 
+const getPublishedStatusPage = `-- name: GetPublishedStatusPage :one
+SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at FROM status_pages WHERE slug = $1 AND published
+`
+
+// A page as the public may see it: only once it is published.
+func (q *Queries) GetPublishedStatusPage(ctx context.Context, slug string) (StatusPage, error) {
+	row := q.db.QueryRow(ctx, getPublishedStatusPage, slug)
+	var i StatusPage
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Title,
+		&i.Description,
+		&i.Style,
+		&i.AccentColor,
+		&i.Theme,
+		&i.ShowUptime,
+		&i.ShowResponseTimes,
+		&i.HistoryDays,
+		&i.FooterText,
+		&i.Published,
+		&i.Noindex,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPublishedStatusPageImage = `-- name: GetPublishedStatusPageImage :one
+SELECT i.content_type, i.data, i.updated_at
+FROM status_page_images i
+JOIN status_pages p ON p.id = i.status_page_id
+WHERE p.slug = $1 AND p.published AND i.kind = $2
+`
+
+type GetPublishedStatusPageImageParams struct {
+	Slug string
+	Kind string
+}
+
+type GetPublishedStatusPageImageRow struct {
+	ContentType string
+	Data        []byte
+	UpdatedAt   time.Time
+}
+
+// A published page's logo or favicon, by the page's slug.
+func (q *Queries) GetPublishedStatusPageImage(ctx context.Context, arg GetPublishedStatusPageImageParams) (GetPublishedStatusPageImageRow, error) {
+	row := q.db.QueryRow(ctx, getPublishedStatusPageImage, arg.Slug, arg.Kind)
+	var i GetPublishedStatusPageImageRow
+	err := row.Scan(&i.ContentType, &i.Data, &i.UpdatedAt)
+	return i, err
+}
+
 const getStatusPage = `-- name: GetStatusPage :one
 SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at FROM status_pages WHERE id = $1
 `
@@ -240,6 +294,104 @@ func (q *Queries) GetStatusPageImage(ctx context.Context, arg GetStatusPageImage
 	var i GetStatusPageImageRow
 	err := row.Scan(&i.ContentType, &i.Data, &i.UpdatedAt)
 	return i, err
+}
+
+const listPublicStatusPageMonitors = `-- name: ListPublicStatusPageMonitors :many
+SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
+    coalesce(spm.display_name, m.name) AS name, m.status
+FROM status_page_groups g
+JOIN status_page_monitors spm ON spm.group_id = g.id
+JOIN monitors m ON m.id = spm.monitor_id
+WHERE g.status_page_id = $1
+ORDER BY g.position, spm.position
+`
+
+type ListPublicStatusPageMonitorsRow struct {
+	GroupID   int64
+	GroupName string
+	MonitorID int64
+	Name      string
+	Status    string
+}
+
+// A page's monitors in the order of their groups and their own, with the
+// name the page shows and the monitor's status, for its public view.
+// Groups without monitors don't show, so they aren't read.
+func (q *Queries) ListPublicStatusPageMonitors(ctx context.Context, statusPageID int64) ([]ListPublicStatusPageMonitorsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicStatusPageMonitors, statusPageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPublicStatusPageMonitorsRow
+	for rows.Next() {
+		var i ListPublicStatusPageMonitorsRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.GroupName,
+			&i.MonitorID,
+			&i.Name,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStatusPageDailyRollups = `-- name: ListStatusPageDailyRollups :many
+SELECT c.monitor_id, c.bucket_start, c.checks, c.up, c.latency_count, c.latency_avg_ms
+FROM status_page_monitors spm
+JOIN check_rollups c ON c.monitor_id = spm.monitor_id
+WHERE spm.status_page_id = $1 AND c.period = 'day' AND c.bucket_start >= $2
+ORDER BY c.monitor_id, c.bucket_start
+`
+
+type ListStatusPageDailyRollupsParams struct {
+	StatusPageID int64
+	Since        time.Time
+}
+
+type ListStatusPageDailyRollupsRow struct {
+	MonitorID    int64
+	BucketStart  time.Time
+	Checks       int32
+	Up           int32
+	LatencyCount int32
+	LatencyAvgMs *float64
+}
+
+// The daily buckets from since on of every monitor on a page, for its
+// public history; the rollups' primary key covers each monitor.
+func (q *Queries) ListStatusPageDailyRollups(ctx context.Context, arg ListStatusPageDailyRollupsParams) ([]ListStatusPageDailyRollupsRow, error) {
+	rows, err := q.db.Query(ctx, listStatusPageDailyRollups, arg.StatusPageID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStatusPageDailyRollupsRow
+	for rows.Next() {
+		var i ListStatusPageDailyRollupsRow
+		if err := rows.Scan(
+			&i.MonitorID,
+			&i.BucketStart,
+			&i.Checks,
+			&i.Up,
+			&i.LatencyCount,
+			&i.LatencyAvgMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStatusPageImageInfo = `-- name: ListStatusPageImageInfo :many

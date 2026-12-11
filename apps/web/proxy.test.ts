@@ -42,6 +42,39 @@ describe("proxy", () => {
     expect(getRewrittenUrl(res)).toBeNull();
   });
 
+  it("answers 404 for a status page the backend doesn't publish, before rendering", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/api/setup/status")) return new Response(JSON.stringify({ completed: true }), { status: 200 });
+      // Only "acme" is published.
+      return new Response(null, { status: url.endsWith("/api/public/status/acme") ? 200 : 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const visit = (path: string) =>
+      proxy(new NextRequest(`http://localhost${path}`, { headers: { "x-forwarded-for": "198.51.100.7" } }));
+    expect(getRewrittenUrl(await visit("/status/draft"))).toBe("http://localhost/_status-page-not-found");
+    const acme = await visit("/status/acme");
+    expect(getRewrittenUrl(acme)).toBeNull();
+    expect(getRedirectUrl(acme)).toBeNull();
+    // The backend counts the visitor, not this server, against its limit.
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://localhost:8080/api/public/status/acme",
+      expect.objectContaining({ method: "HEAD", headers: { "X-Forwarded-For": "198.51.100.7" } }),
+    );
+  });
+
+  it("lets a status page load while the backend can't say", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/api/setup/status")
+          ? new Response(JSON.stringify({ completed: true }), { status: 200 })
+          : new Response(null, { status: 429 }),
+      ),
+    );
+    expect(getRewrittenUrl(await proxy(page("/status/acme")))).toBeNull();
+  });
+
   it("runs for pages only", () => {
     const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
     expect(matches("/")).toBe(true);

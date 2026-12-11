@@ -15,6 +15,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     reset-password/    password resets from mail (/reset-password#token=…), and asking for one
     signup/            the sign-up page
     setup/             the first-run setup wizard
+    status/[slug]/     public status pages, rendered on the server from public data
   components/          app components; components/ui/ comes from the shadcn CLI
     app-shell/         sidebar, top bar, user menu and the session context
     auth/              the sign-in form, the form that asks for a link by mail and the frame around
@@ -33,8 +34,9 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        admin-users.ts (admin users client), settings.ts (settings to form values and back),
                        monitors.ts (monitors client), notifications.ts (notification channels client),
                        status-pages.ts (status pages client), public-status.ts (a status page's public data),
-                       http.ts (URL and header helpers for forms)
-  proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
+                       http.ts (URL and header helpers for forms), backend.ts (BACKEND_URL for server code)
+  proxy.ts             sends every page to /setup until setup is finished, then 404s /setup;
+                       404s a status page that isn't published
   messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup, render helper and a fake EventSource
   public/icons/        app icons
@@ -151,6 +153,7 @@ Run `make help` to list every target.
 * **Drag and drop.** `@dnd-kit/react` (`DragDropProvider`, `useSortable`, `useDroppable`) is the only drag-and-drop library. Give every sortable a handle button, so it can also be picked up with Space and moved with the arrow keys.
 * **Scoped themes.** The `dark:` variant applies under `.dark` unless a `.light` inside it is closer, and the light colours are set on `:root` and `.light`. So a wrapper with `light` or `dark` gives its contents that theme whatever the app's theme is; the [status page](#the-status-page-editor) and its preview use this.
 * **App shell.** Signed-in pages go in `app/(app)/`. Its layout renders `AppShell`, which reads the session in the browser with `GET /api/auth/me` (the server never renders signed-in data) and shows the sign-in form in place of the page while signed out. It checks again when the tab becomes visible, so a session ended elsewhere (for example by a password change) shows the sign-in form. Read the user with `useSession()`; wrap admin pages in `AdminOnly`. Sidebar entries live in `components/app-shell/app-sidebar.tsx`; admin entries show to admins only.
+* **Server-rendered data.** The only pages the server renders with data are the [public status pages](#the-public-page): public data, read from `BACKEND_URL` (`lib/backend.ts`) with the visitor's address passed on in `X-Forwarded-For`, so the backend's per-IP limits count the visitor.
 * **Instant navigation.** Every page in `app/(app)/` exports `instant = false`: the shell renders it only once the browser knows the session, so Next.js can't validate it.
 * **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `FormErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
 * **Tests.** They sit next to the code as `*.test.ts(x)`. `renderWithProviders()` from `@/test/render` renders inside the same providers as the root layout and returns a `user` from `user-event`.
@@ -902,7 +905,7 @@ The table `push_subscriptions` holds one row per device: `user_id`, the unique `
 
 ## Status pages
 
-A status page is a public page that shows a selection of monitors, in groups. There can be many, each at its own address (`slug`) and with its own looks. The admin routes live in `backend/internal/statuspage`. Like monitors, pages are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished. A page is not public until `published` is set.
+A status page is a public page that shows a selection of monitors, in groups. There can be many, each at its own address (`slug`) and with its own looks. The routes live in `backend/internal/statuspage`. Like monitors, pages are shared by every signed-in user; the admin routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished. A page is not public until `published` is set; then anyone can read it under `/api/public/status/{slug}` and open it at `/status/<slug>`.
 
 * **Slug.** 1 to 64 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. It is trimmed and put in lower case before it is checked. The app's own paths are reserved and refused (`admin`, `api`, `setup`, `login`, `signup`, `monitors`, `notifications`, `status-pages`, `account`, `reset-password` and a few more; `reservedSlugs` in `statuspage.go`). A slug another page uses answers `422` with `fields.slug`; the unique index decides, so two pages saved at once can't both get it.
 * **Styles are Go code.** `style` is one of `statuspage.Styles`: `bars` (the default), `list` or `cards`. The database only checks that it is set, so a new style needs a new value there and a component in the web app, and no migration.
@@ -923,6 +926,9 @@ A status page is a public page that shows a selection of monitors, in groups. Th
 | `PUT /api/status-pages/{id}/logo` | signed in, CSRF | The image file as the body → `{"status_page"}`; `422` with `fields.logo`, `404` for an unknown id |
 | `DELETE /api/status-pages/{id}/logo` | signed in, CSRF | Removes the logo; a page without one stays as it is → `{"status_page"}`; `404` for an unknown id |
 | `GET`, `PUT`, `DELETE /api/status-pages/{id}/favicon` | as for the logo | The same for the favicon, with `fields.favicon` |
+| `GET /api/public/status/{slug}` | anyone | A published page's public data → `{"status_page"}` (below), with `Cache-Control: public, max-age=30`; `HEAD` only checks that it is there. `404` for a draft or an unknown slug, `429` over the rate limit |
+| `GET /api/public/status/{slug}/logo` | anyone | A published page's logo, with `Cache-Control: public, max-age=86400`; `404` for a draft, an unknown slug or a page without one |
+| `GET /api/public/status/{slug}/favicon` | anyone | The same for the favicon |
 
 A page is `{"id", "slug", "title", "description", "style", "accent_color", "theme", "show_uptime", "show_response_times", "history_days", "footer_text", "published", "noindex", "logo", "favicon", "created_at", "updated_at"}`. `logo` and `favicon` are `null` or `{"url", "content_type", "size", "updated_at"}`; `url` is the `GET` route above with `?v=` the upload's time, so a new image never shows from a cache. A group is `{"name", "monitors"}`, each monitor `{"monitor_id", "display_name", "monitor_name"}` (`display_name` is `null` when the page uses the monitor's own name). Saving the layout or an image moves the page's `updated_at`.
 
@@ -936,6 +942,10 @@ The tables:
 | `status_page_monitors` | The monitors of each group: `monitor_id`, `display_name` and `position` (unique per group). It repeats the group's `status_page_id`, kept equal to it by a foreign key, so `(status_page_id, monitor_id)` is unique. Indexed by monitor, for deleting a monitor. |
 
 Deleting a page deletes its images, groups and monitor rows with it.
+
+**The public data** holds only what the page shows: never a monitor's own settings, URL, host or check messages, and nothing of drafts (a test asserts the shape). A page is `{"title", "description", "footer_text", "style", "theme", "accent_color", "show_uptime", "show_response_times", "history_days", "noindex", "logo_url", "favicon_url", "status", "groups"}`; `logo_url` and `favicon_url` are the public image routes with `?v=` the upload's time, or `null`. `status` is the page as a whole: `operational` while every monitor that is up or down is up, `major_outage` when all of them are down, `partial_outage` in between, and `unknown` while none is up or down (pending and paused monitors don't count). Groups without monitors are left out; a group is `{"name", "monitors"}` and each monitor `{"name", "status", "uptime", "latency_ms", "days"}`. `name` is the display name, or the monitor's own name when the page sets none. `days` has one `{"at", "checks", "up"}` per UTC day of the page's history, oldest first and ending today, from the daily rollups. `uptime` is the share of those checks that were up and `latency_ms` their average response time; each is `null` without checks, and also while the page hides it (`show_uptime`, `show_response_times`).
+
+The public routes need no session or CSRF token. They are limited per client IP in memory (`internal/ratelimit`): 120 requests at once, then 4 per second; over that they answer `429` with `Retry-After`.
 
 ### The status page editor
 
@@ -952,6 +962,15 @@ Save sends what changed: the settings with `PATCH`, the layout with `PUT …/lay
 **The preview** renders `StatusPageView` (`components/public-status/`), the same component the public page uses, from the form as it is, saved or not. Its data has the public page's shape (`PublicStatusPage` in `lib/public-status.ts`): only display names, status, uptime, average response time and one bar per day, never a monitor's URL or messages. The preview builds it from each monitor's current status (`GET /api/monitors/summary`) and its daily buckets (`GET /api/monitors/{id}/stats?range=90d`, read once per monitor). The page as a whole is operational while every monitor that is up or down is up, a major outage when all of them are down and a partial outage in between; pending and paused monitors don't count. The page brings its own theme (a `light` or `dark` wrapper, see [scoped themes](#web-app); automatic follows the system) and sets `--primary` to the accent colour.
 
 **Styles** are a registry in `components/public-status/styles/`: one component per style, each taking the same `PublicStatusPage`. The editor offers only styles listed there, so a style the backend allows (`list`, `cards`) shows only once it has a component; until then a page set to it renders as `bars`. To add one, add its component, list it in `styles/index.ts` and add its name and description under `StatusPageEditor.styles` in the message files.
+
+### The public page
+
+`/status/<slug>` (`app/status/[slug]/`) is outside the `(app)` route group, so it needs no session. It is the one place where the server renders data, and only public data: the page reads `GET /api/public/status/{slug}` at `BACKEND_URL`, once for both the metadata and the page.
+
+* **404.** A draft or an unknown slug answers `404`. The page streams, and a stream has sent its `200` before the page knows, so `proxy.ts` asks the backend first (`HEAD`) and rewrites to a path without a page. When the backend can't say, the page loads and shows the not-found page in place.
+* **Metadata.** The title is the page's own (without "· Statusly"), the description the page's or a generic one, the favicon the page's when it has one, and `noindex` adds `robots: noindex, nofollow`.
+* **Live.** The browser reads the data again every 30 seconds, not while the tab is hidden, and at once when it is shown again after longer. A failed read keeps what the page shows; a page taken down meanwhile (`404`) is rendered again by the server, which shows it as not found. The toolbar shows when the data was read and the language switcher; the language is the visitor's, as on every page.
+* **The `bars` style** shows each group with one row per monitor: its status, uptime and (when shown) average response time, and a bar per day of history. Pointing at a day, or tapping it, shows its date and checks; screen readers get the uptime of the whole bar.
 
 ## Background queues
 

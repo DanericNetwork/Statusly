@@ -1,6 +1,7 @@
 // Package statuspage owns the public status pages: each has its own address
 // (slug), looks and a layout of groups that show a selection of monitors.
-// It serves the admin routes under /api/status-pages.
+// It serves the admin routes under /api/status-pages, and a published
+// page's public data under /api/public/status.
 //
 // The instance is shared: every signed-in user sees and changes every
 // status page, as with monitors, so the handlers check no ownership.
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -79,10 +81,11 @@ const slugConstraint = "status_pages_slug_key"
 
 // Service serves the status page routes.
 type Service struct {
-	pool *pgxpool.Pool
-	q    *store.Queries
-	log  *slog.Logger
-	now  func() time.Time
+	pool       *pgxpool.Pool
+	q          *store.Queries
+	log        *slog.Logger
+	now        func() time.Time
+	publicByIP *ratelimit.Limiter
 }
 
 // New returns a Service backed by pool. logger defaults to slog.Default().
@@ -90,7 +93,10 @@ func New(pool *pgxpool.Pool, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{pool: pool, q: store.New(pool), log: logger.With("area", "statuspage"), now: time.Now}
+	return &Service{
+		pool: pool, q: store.New(pool), log: logger.With("area", "statuspage"), now: time.Now,
+		publicByIP: ratelimit.New(publicEveryIP, publicBurstIP),
+	}
 }
 
 // Page is a status page as the API returns it.

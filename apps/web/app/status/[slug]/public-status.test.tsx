@@ -1,0 +1,156 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PublicDay, PublishedStatusPage } from "@/lib/public-status";
+import { renderWithProviders } from "@/test/render";
+
+import { PublicStatus } from "./public-status";
+
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+// 30 days ending 2026-12-11, with checks on the last two: all up, then one
+// down of four.
+function days(): PublicDay[] {
+  return Array.from({ length: 30 }, (_, i) => ({
+    at: new Date(Date.UTC(2026, 10, 12 + i)).toISOString(),
+    checks: i === 28 ? 2 : i === 29 ? 4 : 0,
+    up: i === 28 ? 2 : i === 29 ? 3 : 0,
+  }));
+}
+
+const PAGE: PublishedStatusPage = {
+  title: "Acme Cloud",
+  description: "Our services.",
+  footer_text: "Questions? Mail us.",
+  style: "bars",
+  theme: "auto",
+  accent_color: "#2563eb",
+  show_uptime: true,
+  show_response_times: false,
+  history_days: 30,
+  noindex: false,
+  logo_url: null,
+  favicon_url: null,
+  status: "operational",
+  groups: [
+    {
+      name: "Websites",
+      monitors: [
+        { name: "Customer portal", status: "up", uptime: 83.333, latency_ms: null, days: days() },
+        { name: "Docs", status: "up", uptime: null, latency_ms: null, days: days().map((d) => ({ ...d, checks: 0, up: 0 })) },
+      ],
+    },
+  ],
+};
+
+const FETCHED_AT = "2026-12-11T09:00:00Z";
+
+function mockBackend(answer: () => Response) {
+  const fetchMock = vi.fn(async () => answer());
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  router.refresh.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function tick(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+describe("PublicStatus", () => {
+  it("shows the page's state, groups and monitors with their uptime", () => {
+    mockBackend(() => json(200, { status_page: PAGE }));
+    renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
+
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Acme Cloud" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("All systems operational");
+    expect(screen.getByRole("heading", { level: 2, name: "Websites" })).toBeInTheDocument();
+    expect(screen.getByText("83.33% uptime")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Uptime in the last 30 days: 83.33%" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "No checks in the last 30 days" })).toBeInTheDocument();
+    expect(screen.getByText("Questions? Mail us.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Language" })).toBeInTheDocument();
+    expect(screen.getByText(/^Updated /)).toBeInTheDocument();
+  });
+
+  it("shows a day's checks while pointing at it", () => {
+    mockBackend(() => json(200, { status_page: PAGE }));
+    renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
+
+    const bar = screen.getByRole("img", { name: "Uptime in the last 30 days: 83.33%" });
+    // 300 px wide: 10 px per day, so x = 295 is the last day.
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({ left: 0, width: 300, top: 0, height: 32 } as DOMRect);
+    fireEvent.pointerMove(bar, { clientX: 295, pointerType: "mouse" });
+    expect(screen.getByText("Dec 11, 2026")).toBeInTheDocument();
+    expect(screen.getByText("3 of 4 checks up")).toBeInTheDocument();
+
+    fireEvent.pointerMove(bar, { clientX: 5, pointerType: "mouse" });
+    expect(screen.getByText("Nov 12, 2026")).toBeInTheDocument();
+    expect(screen.getByText("No checks")).toBeInTheDocument();
+
+    fireEvent.pointerLeave(bar, { pointerType: "mouse" });
+    expect(screen.queryByText("Nov 12, 2026")).not.toBeInTheDocument();
+  });
+
+  it("refreshes every 30 seconds, and not while the tab is hidden", async () => {
+    const down: PublishedStatusPage = {
+      ...PAGE,
+      status: "partial_outage",
+      groups: [{ ...PAGE.groups[0], monitors: [{ ...PAGE.groups[0].monitors[0], status: "down" }, PAGE.groups[0].monitors[1]] }],
+    };
+    const fetchMock = mockBackend(() => json(200, { status_page: down }));
+    renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
+
+    await tick(29_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await tick(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]).toEqual(["/api/public/status/acme", expect.objectContaining({ method: "GET" })]);
+    expect(screen.getByRole("status")).toHaveTextContent("Some systems are down");
+    const portal = screen.getByText("Customer portal").closest("li")!;
+    expect(within(portal).getByRole("img", { name: "Down" })).toBeInTheDocument();
+
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    try {
+      await tick(60_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+      // Shown again after a while: it catches up at once.
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      // Back to jsdom's own document.hidden.
+      Reflect.deleteProperty(document, "hidden");
+    }
+  });
+
+  it("keeps the page on a failed refresh, and renders it again once taken down", async () => {
+    let answer = json(503, { error: "The database can't be reached. Try again." });
+    mockBackend(() => answer);
+    renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
+
+    await tick(30_000);
+    expect(screen.getByRole("status")).toHaveTextContent("All systems operational");
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    answer = json(404, { error: "This status page doesn't exist." });
+    await tick(30_000);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+});

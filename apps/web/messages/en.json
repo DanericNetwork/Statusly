@@ -1019,10 +1019,12 @@
     "latency": "avg. {ms} ms",
     "historyLabel": "Uptime in the last {days} days: {percent}",
     "historyNone": "No checks in the last {days} days",
-    "day": "{date}: {up} of {checks} checks up",
-    "dayNone": "{date}: no checks",
+    "dayChecks": "{up} of {checks} checks up",
+    "dayNoChecks": "No checks",
     "daysAgo": "{days} days ago",
     "today": "Today",
-    "empty": "No monitors on this page yet."
+    "empty": "No monitors on this page yet.",
+    "updated": "Updated {time}",
+    "metaDescription": "The current status and uptime of {title}."
   }
 }

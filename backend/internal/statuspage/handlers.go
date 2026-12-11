@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 
@@ -19,7 +20,7 @@ import (
 const imageCSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 // Routes returns the /api/status-pages routes, signed in with CSRF on
-// writes.
+// writes, and the public routes under /api/public/status.
 func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 	member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handler {
 		return a.RequireUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
@@ -41,6 +42,7 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		routes["PUT "+path] = member(s.serveSetImage(kind))
 		routes["DELETE "+path] = member(s.serveRemoveImage(kind))
 	}
+	maps.Copy(routes, s.publicRoutes())
 	return routes
 }
 
@@ -170,14 +172,20 @@ func (s *Service) serveImage(kind imageKind) func(http.ResponseWriter, *http.Req
 		if s.writeFailure(w, r, err) {
 			return
 		}
-		h := w.Header()
-		h.Set("Content-Type", img.ContentType)
-		h.Set("Content-Length", strconv.Itoa(len(img.Data)))
-		h.Set("Content-Security-Policy", imageCSP)
-		h.Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(img.Data)
+		writeImage(w, img.ContentType, img.Data)
 	}
+}
+
+// writeImage answers with an image as stored. An SVG opened on its own is
+// a document, so it gets the sandboxing imageCSP.
+func writeImage(w http.ResponseWriter, contentType string, data []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	h.Set("Content-Security-Policy", imageCSP)
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 // serveSetImage stores the request body as a page's logo or favicon. Its

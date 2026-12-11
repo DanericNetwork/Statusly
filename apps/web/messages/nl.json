@@ -1019,10 +1019,12 @@
     "latency": "gem. {ms} ms",
     "historyLabel": "Beschikbaarheid in de laatste {days} dagen: {percent}",
     "historyNone": "Geen controles in de laatste {days} dagen",
-    "day": "{date}: {up} van {checks} controles werkten",
-    "dayNone": "{date}: geen controles",
+    "dayChecks": "{up} van {checks} controles werkten",
+    "dayNoChecks": "Geen controles",
     "daysAgo": "{days} dagen geleden",
     "today": "Vandaag",
-    "empty": "Nog geen monitoren op deze pagina."
+    "empty": "Nog geen monitoren op deze pagina.",
+    "updated": "Bijgewerkt om {time}",
+    "metaDescription": "De actuele status en uptime van {title}."
   }
 }

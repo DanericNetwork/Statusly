@@ -107,3 +107,35 @@ LEFT JOIN status_page_monitors spm ON spm.group_id = g.id
 LEFT JOIN monitors m ON m.id = spm.monitor_id
 WHERE g.status_page_id = $1
 ORDER BY g.position, spm.position;
+
+-- name: GetPublishedStatusPage :one
+-- A page as the public may see it: only once it is published.
+SELECT * FROM status_pages WHERE slug = $1 AND published;
+
+-- name: ListPublicStatusPageMonitors :many
+-- A page's monitors in the order of their groups and their own, with the
+-- name the page shows and the monitor's status, for its public view.
+-- Groups without monitors don't show, so they aren't read.
+SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
+    coalesce(spm.display_name, m.name) AS name, m.status
+FROM status_page_groups g
+JOIN status_page_monitors spm ON spm.group_id = g.id
+JOIN monitors m ON m.id = spm.monitor_id
+WHERE g.status_page_id = $1
+ORDER BY g.position, spm.position;
+
+-- name: ListStatusPageDailyRollups :many
+-- The daily buckets from since on of every monitor on a page, for its
+-- public history; the rollups' primary key covers each monitor.
+SELECT c.monitor_id, c.bucket_start, c.checks, c.up, c.latency_count, c.latency_avg_ms
+FROM status_page_monitors spm
+JOIN check_rollups c ON c.monitor_id = spm.monitor_id
+WHERE spm.status_page_id = sqlc.arg(status_page_id) AND c.period = 'day' AND c.bucket_start >= sqlc.arg(since)
+ORDER BY c.monitor_id, c.bucket_start;
+
+-- name: GetPublishedStatusPageImage :one
+-- A published page's logo or favicon, by the page's slug.
+SELECT i.content_type, i.data, i.updated_at
+FROM status_page_images i
+JOIN status_pages p ON p.id = i.status_page_id
+WHERE p.slug = $1 AND p.published AND i.kind = $2;

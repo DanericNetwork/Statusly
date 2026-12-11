@@ -1019,10 +1019,12 @@
     "latency": "Ø {ms} ms",
     "historyLabel": "Verfügbarkeit in den letzten {days} Tagen: {percent}",
     "historyNone": "Keine Prüfungen in den letzten {days} Tagen",
-    "day": "{date}: {up} von {checks} Prüfungen erreichbar",
-    "dayNone": "{date}: keine Prüfungen",
+    "dayChecks": "{up} von {checks} Prüfungen erreichbar",
+    "dayNoChecks": "Keine Prüfungen",
     "daysAgo": "vor {days} Tagen",
     "today": "Heute",
-    "empty": "Noch keine Monitore auf dieser Seite."
+    "empty": "Noch keine Monitore auf dieser Seite.",
+    "updated": "Aktualisiert um {time}",
+    "metaDescription": "Der aktuelle Status und die Verfügbarkeit von {title}."
   }
 }

@@ -1,0 +1,299 @@
+package statuspage
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/DanericNetwork/statusly/backend/internal/clientip"
+	"github.com/DanericNetwork/statusly/backend/internal/monitor"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+)
+
+// The public routes' rate limit per client IP. A visitor's page loads the
+// data twice (the web app's check that the page exists, then the page) and
+// refreshes it every 30 seconds; the burst leaves room for an office of
+// visitors behind one address and for the images.
+const (
+	publicEveryIP = 250 * time.Millisecond
+	publicBurstIP = 120
+)
+
+// publicCacheControl lets browsers and a CDN in front keep a public answer
+// as long as the page waits between refreshes.
+const publicCacheControl = "public, max-age=30"
+
+// publicImageCacheControl is longer: an image's URL changes with every
+// upload (?v=), so a kept one is never out of date for long.
+const publicImageCacheControl = "public, max-age=86400"
+
+const day = 24 * time.Hour
+
+// Overall is the state of a page as a whole, from its monitors.
+type Overall string
+
+// The overall states. Unknown is a page none of whose monitors is up or
+// down yet.
+const (
+	OverallOperational   Overall = "operational"
+	OverallPartialOutage Overall = "partial_outage"
+	OverallMajorOutage   Overall = "major_outage"
+	OverallUnknown       Overall = "unknown"
+)
+
+// overall is operational while every monitor that is up or down is up, a
+// major outage when all of them are down, and a partial outage in between.
+// Pending and paused monitors don't count. The web app's preview computes
+// the same (overallStatus in lib/public-status.ts).
+func overall(statuses []string) Overall {
+	var known, down int
+	for _, s := range statuses {
+		switch s {
+		case monitor.StatusUp:
+			known++
+		case monitor.StatusDown:
+			known++
+			down++
+		}
+	}
+	switch {
+	case known == 0:
+		return OverallUnknown
+	case down == 0:
+		return OverallOperational
+	case down == known:
+		return OverallMajorOutage
+	default:
+		return OverallPartialOutage
+	}
+}
+
+// PublicPage is a published page as anyone may see it. It holds only what
+// the page shows: never a monitor's own settings, URL, host or check
+// messages, nor anything about drafts. Uptime and response times are null
+// when the page hides them.
+type PublicPage struct {
+	Title             string        `json:"title"`
+	Description       string        `json:"description"`
+	FooterText        string        `json:"footer_text"`
+	Style             Style         `json:"style"`
+	Theme             string        `json:"theme"`
+	AccentColor       *string       `json:"accent_color"`
+	ShowUptime        bool          `json:"show_uptime"`
+	ShowResponseTimes bool          `json:"show_response_times"`
+	HistoryDays       int           `json:"history_days"`
+	Noindex           bool          `json:"noindex"`
+	LogoURL           *string       `json:"logo_url"`
+	FaviconURL        *string       `json:"favicon_url"`
+	Status            Overall       `json:"status"`
+	Groups            []PublicGroup `json:"groups"`
+}
+
+// PublicGroup is a group of a public page; groups without monitors are
+// left out. An empty name shows the monitors without a heading.
+type PublicGroup struct {
+	Name     string          `json:"name"`
+	Monitors []PublicMonitor `json:"monitors"`
+}
+
+// PublicMonitor is one monitor on a public page: its display name, or its
+// own name when the page sets none, its status, and its history over the
+// page's days. Uptime is a percentage of the checks that were up, and the
+// response time an average in milliseconds; each is null without checks.
+type PublicMonitor struct {
+	Name      string      `json:"name"`
+	Status    string      `json:"status"`
+	Uptime    *float64    `json:"uptime"`
+	LatencyMs *float64    `json:"latency_ms"`
+	Days      []PublicDay `json:"days"`
+}
+
+// PublicDay is one UTC day of a monitor's history. A day without checks,
+// such as paused time or one before the monitor existed, has zeros.
+type PublicDay struct {
+	At     time.Time `json:"at"`
+	Checks int32     `json:"checks"`
+	Up     int32     `json:"up"`
+}
+
+// publicRoutes are the routes anyone may call: a published page's data
+// and its images. They need no session or CSRF token, and are limited per
+// client IP.
+func (s *Service) publicRoutes() map[string]http.Handler {
+	return map[string]http.Handler{
+		"GET /api/public/status/{slug}":         s.limited(s.servePublic),
+		"GET /api/public/status/{slug}/logo":    s.limited(s.servePublicImage(kindLogo)),
+		"GET /api/public/status/{slug}/favicon": s.limited(s.servePublicImage(kindFavicon)),
+	}
+}
+
+// limited answers 429 to a client IP over the public rate limit.
+func (s *Service) limited(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ip, ok := clientip.From(r); ok {
+			if allowed, wait := s.publicByIP.Allow(ip.String()); !allowed {
+				w.Header().Set("Cache-Control", "no-store")
+				secs := int64((wait + time.Second - 1) / time.Second)
+				w.Header().Set("Retry-After", strconv.FormatInt(max(secs, 1), 10))
+				writeError(w, http.StatusTooManyRequests, apiError{Error: "Too many requests. Slow down and try again."})
+				return
+			}
+		}
+		h(w, r)
+	})
+}
+
+// servePublic answers with a published page's public data. A draft is as
+// unknown as a slug no page has: 404. HEAD only says whether the page is
+// there, without reading its monitors, for the web app's check before it
+// renders the page.
+func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
+	row, err := s.q.GetPublishedStatusPage(r.Context(), r.PathValue("slug"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeNotFound(w)
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("get published status page: %w", err))
+		return
+	}
+	if r.Method == http.MethodHead {
+		w.Header().Set("Cache-Control", publicCacheControl)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	page, err := s.publicPage(r, row)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", publicCacheControl)
+	writeJSON(w, http.StatusOK, map[string]PublicPage{"status_page": page})
+}
+
+// publicPage reads the public data of a published page.
+func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage, error) {
+	ctx := r.Context()
+	images, err := s.q.ListStatusPageImageInfo(ctx, &row.ID)
+	if err != nil {
+		return PublicPage{}, fmt.Errorf("list status page images: %w", err)
+	}
+	monitors, err := s.q.ListPublicStatusPageMonitors(ctx, row.ID)
+	if err != nil {
+		return PublicPage{}, fmt.Errorf("list status page monitors: %w", err)
+	}
+	// The current UTC day and the history_days - 1 before it.
+	days := int(row.HistoryDays)
+	from := s.now().UTC().Truncate(day).Add(-time.Duration(days-1) * day)
+	rollups, err := s.q.ListStatusPageDailyRollups(ctx, store.ListStatusPageDailyRollupsParams{StatusPageID: row.ID, Since: from})
+	if err != nil {
+		return PublicPage{}, fmt.Errorf("list status page rollups: %w", err)
+	}
+
+	p := PublicPage{
+		Title:             row.Title,
+		Description:       row.Description,
+		FooterText:        row.FooterText,
+		Style:             Style(row.Style),
+		Theme:             row.Theme,
+		AccentColor:       row.AccentColor,
+		ShowUptime:        row.ShowUptime,
+		ShowResponseTimes: row.ShowResponseTimes,
+		HistoryDays:       days,
+		Noindex:           row.Noindex,
+		Groups:            []PublicGroup{},
+	}
+	for _, img := range images {
+		url := fmt.Sprintf("/api/public/status/%s/%s?v=%d", row.Slug, img.Kind, img.UpdatedAt.UnixMilli())
+		switch imageKind(img.Kind) {
+		case kindLogo:
+			p.LogoURL = &url
+		case kindFavicon:
+			p.FaviconURL = &url
+		}
+	}
+
+	byMonitor := make(map[int64][]store.ListStatusPageDailyRollupsRow, len(monitors))
+	for _, c := range rollups {
+		byMonitor[c.MonitorID] = append(byMonitor[c.MonitorID], c)
+	}
+	statuses := make([]string, 0, len(monitors))
+	var last int64
+	for _, m := range monitors {
+		if len(p.Groups) == 0 || m.GroupID != last {
+			p.Groups = append(p.Groups, PublicGroup{Name: m.GroupName, Monitors: []PublicMonitor{}})
+			last = m.GroupID
+		}
+		pm := publicMonitor(m, byMonitor[m.MonitorID], from, days)
+		if !row.ShowUptime {
+			pm.Uptime = nil
+		}
+		if !row.ShowResponseTimes {
+			pm.LatencyMs = nil
+		}
+		g := &p.Groups[len(p.Groups)-1]
+		g.Monitors = append(g.Monitors, pm)
+		statuses = append(statuses, m.Status)
+	}
+	p.Status = overall(statuses)
+	return p, nil
+}
+
+// publicMonitor builds a monitor's public history from its daily rollups
+// from from on: one day per day of the page, every day there.
+func publicMonitor(m store.ListPublicStatusPageMonitorsRow, rollups []store.ListStatusPageDailyRollupsRow, from time.Time, days int) PublicMonitor {
+	pm := PublicMonitor{Name: m.Name, Status: m.Status, Days: make([]PublicDay, days)}
+	for i := range pm.Days {
+		pm.Days[i].At = from.Add(time.Duration(i) * day)
+	}
+	var checks, up int64
+	var latencySum float64
+	var latencyCount int64
+	for _, c := range rollups {
+		i := int(c.BucketStart.Sub(from) / day)
+		if i < 0 || i >= days {
+			continue
+		}
+		pm.Days[i].Checks, pm.Days[i].Up = c.Checks, c.Up
+		checks += int64(c.Checks)
+		up += int64(c.Up)
+		if c.LatencyAvgMs != nil {
+			latencySum += *c.LatencyAvgMs * float64(c.LatencyCount)
+			latencyCount += int64(c.LatencyCount)
+		}
+	}
+	if checks > 0 {
+		uptime := 100 * float64(up) / float64(checks)
+		pm.Uptime = &uptime
+	}
+	if latencyCount > 0 {
+		avg := latencySum / float64(latencyCount)
+		pm.LatencyMs = &avg
+	}
+	return pm
+}
+
+// servePublicImage answers with a published page's logo or favicon.
+func (s *Service) servePublicImage(kind imageKind) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		img, err := s.q.GetPublishedStatusPageImage(r.Context(), store.GetPublishedStatusPageImageParams{
+			Slug: r.PathValue("slug"), Kind: string(kind),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			w.Header().Set("Cache-Control", "no-store")
+			writeNotFound(w)
+			return
+		}
+		if err != nil {
+			s.internalError(w, r, fmt.Errorf("get published status page %s: %w", kind, err))
+			return
+		}
+		w.Header().Set("Cache-Control", publicImageCacheControl)
+		writeImage(w, img.ContentType, img.Data)
+	}
+}

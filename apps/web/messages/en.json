@@ -96,5 +96,111 @@
     "changePassword": "Change password",
     "passwordChanged": "Password changed. Other browsers are signed out.",
     "passwordFailed": "Changing the password didn't work. Try again."
+  },
+  "Setup": {
+    "title": "Set up Statusly",
+    "description": "A few steps to get this Statusly ready. Each step saves on its own, so you can stop and come back.",
+    "stepsLabel": "Setup steps",
+    "continue": "Continue",
+    "saveAndContinue": "Save and continue",
+    "skip": "Skip for now",
+    "failed": "That didn't work. Try again.",
+    "integrationDescription": "Optional. Set it up now or skip it and do it later in the settings.",
+    "steps": {
+      "token": "Setup token",
+      "admin": "Admin account",
+      "site": "Site",
+      "review": "Review"
+    },
+    "stepDescriptions": {
+      "token": "Prove you run this server, and check that it's ready.",
+      "admin": "The first account. It can manage everything, including other accounts.",
+      "site": "The basics of this Statusly. You can change them later in the settings.",
+      "review": "Check every step, then finish setup."
+    },
+    "status": {
+      "green": "Done",
+      "amber": "Not set up",
+      "red": "Needs attention",
+      "skipped": "Skipped"
+    },
+    "token": {
+      "label": "Setup token",
+      "hint": "The backend logs it on every start until setup is finished. Find it with <code>docker compose logs backend | grep setup_token</code>.",
+      "hintEnv": "Use the <code>SETUP_TOKEN</code> from your .env file.",
+      "submit": "Check token",
+      "required": "Enter the setup token.",
+      "invalid": "This token is not right.",
+      "expired": "The setup token stopped working. Enter it again.",
+      "failed": "Checking the token didn't work. Try again.",
+      "locked": "Too many wrong tokens. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+      "tryAgain": "Try again",
+      "version": "Version",
+      "database": "Database reachable",
+      "migrations": "Database up to date",
+      "ok": "Yes",
+      "notOk": "No",
+      "checksFailed": "The backend can't use its database yet. Check the backend logs, then reload this page.",
+      "continue": "Continue"
+    },
+    "admin": {
+      "email": "Email",
+      "password": "Password",
+      "passwordConfirm": "Password again",
+      "passwordHint": "At least {min} characters.",
+      "submit": "Create admin account",
+      "failed": "Creating the account didn't work. Try again.",
+      "done": "The admin account is made, and this browser is signed in with it."
+    },
+    "review": {
+      "editShort": "Edit",
+      "edit": "Edit {step}",
+      "blocked": "Finish these steps first: {steps}.",
+      "optionalOpen": "Some optional steps aren't set up. You can finish now and set them up later in the settings.",
+      "ready": "Everything is set up.",
+      "finish": "Finish setup",
+      "incomplete": "Some steps still need attention."
+    }
+  },
+  "SettingsForm": {
+    "save": "Save",
+    "failed": "Saving didn't work. Try again.",
+    "fromEnv": "from .env",
+    "fromEnvHint": "Set by {env} in .env. Change it there.",
+    "secretKept": "Stored: {mask}. Leave empty to keep it.",
+    "test": "Test {name}",
+    "testing": "Testing…",
+    "testOk": "It works.",
+    "testFailed": "It didn't work: {error}",
+    "testNotReady": "Fill in and save this step before testing it."
+  },
+  "SettingFields": {
+    "site_name": {
+      "label": "Site name",
+      "description": "Shown in the title bar and on the status page."
+    },
+    "public_url": {
+      "label": "Public URL",
+      "description": "The address people use to reach this Statusly, such as https://status.example.com."
+    },
+    "default_language": {
+      "label": "Default language",
+      "description": "For visitors whose browser asks for no language Statusly has."
+    },
+    "time_zone": {
+      "label": "Time zone",
+      "description": "An IANA time zone, such as Europe/Amsterdam."
+    },
+    "signup_open": {
+      "label": "Open sign-up",
+      "description": "Let anyone who can reach this site make an account."
+    },
+    "noindex": {
+      "label": "Hide from search engines",
+      "description": "Ask search engines not to list this site."
+    },
+    "log_level": {
+      "label": "Log level"
+    }
   }
 }

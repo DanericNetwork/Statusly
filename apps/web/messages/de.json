@@ -96,5 +96,111 @@
     "changePassword": "Passwort ändern",
     "passwordChanged": "Passwort geändert. Andere Browser sind abgemeldet.",
     "passwordFailed": "Das Passwort konnte nicht geändert werden. Versuch es erneut."
+  },
+  "Setup": {
+    "title": "Statusly einrichten",
+    "description": "Ein paar Schritte, um dieses Statusly startklar zu machen. Jeder Schritt wird einzeln gespeichert, du kannst also jederzeit unterbrechen und später weitermachen.",
+    "stepsLabel": "Schritte",
+    "continue": "Weiter",
+    "saveAndContinue": "Speichern und weiter",
+    "skip": "Jetzt überspringen",
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "integrationDescription": "Optional. Richte es jetzt ein, oder überspring es und erledige es später in den Einstellungen.",
+    "steps": {
+      "token": "Einrichtungscode",
+      "admin": "Administratorkonto",
+      "site": "Website",
+      "review": "Überprüfen"
+    },
+    "stepDescriptions": {
+      "token": "Zeig, dass du diesen Server betreibst, und prüfe, ob er bereit ist.",
+      "admin": "Das erste Konto. Es kann alles verwalten, auch andere Konten.",
+      "site": "Die Grundlagen dieses Statusly. Du kannst sie später in den Einstellungen ändern.",
+      "review": "Prüfe jeden Schritt und schließ die Einrichtung ab."
+    },
+    "status": {
+      "green": "Erledigt",
+      "amber": "Nicht eingerichtet",
+      "red": "Braucht Aufmerksamkeit",
+      "skipped": "Übersprungen"
+    },
+    "token": {
+      "label": "Einrichtungscode",
+      "hint": "Das Backend schreibt ihn bei jedem Start ins Log, bis die Einrichtung abgeschlossen ist. Du findest ihn mit <code>docker compose logs backend | grep setup_token</code>.",
+      "hintEnv": "Nutze den <code>SETUP_TOKEN</code> aus deiner .env-Datei.",
+      "submit": "Code prüfen",
+      "required": "Gib den Einrichtungscode ein.",
+      "invalid": "Dieser Code stimmt nicht.",
+      "expired": "Der Einrichtungscode funktioniert nicht mehr. Gib ihn erneut ein.",
+      "failed": "Der Code konnte nicht geprüft werden. Versuch es noch einmal.",
+      "locked": "Zu viele falsche Codes. Versuch es in {minutes, plural, one {# Minute} other {# Minuten}} noch einmal.",
+      "tryAgain": "Erneut versuchen",
+      "version": "Version",
+      "database": "Datenbank erreichbar",
+      "migrations": "Datenbank aktuell",
+      "ok": "Ja",
+      "notOk": "Nein",
+      "checksFailed": "Das Backend kann seine Datenbank noch nicht nutzen. Prüfe die Logs des Backends und lade diese Seite dann neu.",
+      "continue": "Weiter"
+    },
+    "admin": {
+      "email": "E-Mail-Adresse",
+      "password": "Passwort",
+      "passwordConfirm": "Passwort wiederholen",
+      "passwordHint": "Mindestens {min} Zeichen.",
+      "submit": "Administratorkonto erstellen",
+      "failed": "Das Konto konnte nicht erstellt werden. Versuch es noch einmal.",
+      "done": "Das Administratorkonto ist erstellt, und dieser Browser ist damit angemeldet."
+    },
+    "review": {
+      "editShort": "Ändern",
+      "edit": "{step} ändern",
+      "blocked": "Schließ zuerst diese Schritte ab: {steps}.",
+      "optionalOpen": "Einige optionale Schritte sind nicht eingerichtet. Du kannst jetzt abschließen und sie später in den Einstellungen einrichten.",
+      "ready": "Alles ist eingerichtet.",
+      "finish": "Einrichtung abschließen",
+      "incomplete": "Einige Schritte brauchen noch Aufmerksamkeit."
+    }
+  },
+  "SettingsForm": {
+    "save": "Speichern",
+    "failed": "Speichern hat nicht geklappt. Versuch es noch einmal.",
+    "fromEnv": "aus .env",
+    "fromEnvHint": "Gesetzt durch {env} in .env. Ändere es dort.",
+    "secretKept": "Gespeichert: {mask}. Leer lassen, um es zu behalten.",
+    "test": "{name} testen",
+    "testing": "Wird getestet…",
+    "testOk": "Es funktioniert.",
+    "testFailed": "Es funktioniert nicht: {error}",
+    "testNotReady": "Füll diesen Schritt aus und speichere ihn, bevor du testest."
+  },
+  "SettingFields": {
+    "site_name": {
+      "label": "Name der Website",
+      "description": "Steht in der Titelleiste und auf der Statusseite."
+    },
+    "public_url": {
+      "label": "Öffentliche URL",
+      "description": "Die Adresse, unter der man dieses Statusly erreicht, etwa https://status.example.com."
+    },
+    "default_language": {
+      "label": "Standardsprache",
+      "description": "Für Besucher, deren Browser keine Sprache wünscht, die Statusly hat."
+    },
+    "time_zone": {
+      "label": "Zeitzone",
+      "description": "Eine IANA-Zeitzone, etwa Europe/Amsterdam."
+    },
+    "signup_open": {
+      "label": "Offene Registrierung",
+      "description": "Jeder, der diese Website erreicht, darf ein Konto anlegen."
+    },
+    "noindex": {
+      "label": "Vor Suchmaschinen verbergen",
+      "description": "Bittet Suchmaschinen, diese Website nicht aufzunehmen."
+    },
+    "log_level": {
+      "label": "Log-Level"
+    }
   }
 }

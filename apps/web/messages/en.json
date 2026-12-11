@@ -955,6 +955,14 @@
       "bars": {
         "name": "Bars",
         "description": "Each monitor with a bar per day of history."
+      },
+      "list": {
+        "name": "List",
+        "description": "A short row per monitor with its status and 30-day uptime. Good for many monitors."
+      },
+      "cards": {
+        "name": "Cards",
+        "description": "A tile per monitor with its status, uptime and, when shown, a line of its response times."
       }
     },
     "theme": "Theme",
@@ -1016,6 +1024,7 @@
       "paused": "Paused"
     },
     "uptime": "{percent} uptime",
+    "uptimeDays": "{percent} in {days} days",
     "latency": "avg. {ms} ms",
     "historyLabel": "Uptime in the last {days} days: {percent}",
     "historyNone": "No checks in the last {days} days",

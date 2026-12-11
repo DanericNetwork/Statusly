@@ -955,6 +955,14 @@
       "bars": {
         "name": "Balken",
         "description": "Jeder Monitor mit einem Balken pro Tag Verlauf."
+      },
+      "list": {
+        "name": "Liste",
+        "description": "Eine kurze Zeile pro Monitor mit Status und Verfügbarkeit über 30 Tage. Gut für viele Monitore."
+      },
+      "cards": {
+        "name": "Kacheln",
+        "description": "Eine Kachel pro Monitor mit Status, Verfügbarkeit und, wenn angezeigt, einer Linie der Antwortzeiten."
       }
     },
     "theme": "Farbschema",
@@ -1016,6 +1024,7 @@
       "paused": "Pausiert"
     },
     "uptime": "{percent} verfügbar",
+    "uptimeDays": "{percent} in {days} Tagen",
     "latency": "Ø {ms} ms",
     "historyLabel": "Verfügbarkeit in den letzten {days} Tagen: {percent}",
     "historyNone": "Keine Prüfungen in den letzten {days} Tagen",

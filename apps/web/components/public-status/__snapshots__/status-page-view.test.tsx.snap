@@ -1,0 +1,2959 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
+<div
+  class="dark bg-background text-foreground"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+>
+  <div
+    class="h-1 bg-primary"
+  />
+  <div
+    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+  >
+    <header
+      class="flex flex-col items-center gap-3 text-center"
+    >
+      <h1
+        class="font-heading text-2xl font-medium tracking-tight text-balance"
+      >
+        Acme Cloud
+      </h1>
+      <p
+        class="max-w-prose whitespace-pre-line text-muted-foreground"
+      >
+        Our services.
+      </p>
+    </header>
+    <div
+      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      role="status"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        fill="none"
+        height="24"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
+        />
+      </svg>
+      <p
+        class="font-medium"
+      >
+        Some systems are down
+      </p>
+    </div>
+    <div
+      class="flex flex-col gap-8"
+    >
+      <section
+        class="flex flex-col gap-2"
+      >
+        <h2
+          class="label-caps"
+        >
+          Websites
+        </h2>
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex flex-col gap-3 p-4"
+          >
+            <div
+              class="flex items-center gap-3"
+            >
+              <span
+                aria-label="Operational"
+                class="relative inline-flex size-2.5 shrink-0"
+                role="img"
+              >
+                <span
+                  class="relative inline-flex size-full rounded-full bg-success"
+                />
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate font-medium"
+              >
+                Customer portal
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+              >
+                <span>
+                  avg. 120 ms
+                </span>
+                <span>
+                  97.5% uptime
+                </span>
+              </span>
+            </div>
+            <div
+              class="relative"
+            >
+              <div
+                aria-label="Uptime in the last 90 days: 97.5%"
+                class="flex h-8 items-stretch gap-px"
+                role="img"
+              >
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+              </div>
+            </div>
+            <div
+              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+            >
+              <span>
+                90 days ago
+              </span>
+              <span>
+                Today
+              </span>
+            </div>
+          </li>
+          <li
+            class="flex flex-col gap-3 p-4"
+          >
+            <div
+              class="flex items-center gap-3"
+            >
+              <span
+                aria-label="Down"
+                class="relative inline-flex size-2.5 shrink-0"
+                role="img"
+              >
+                <span
+                  class="relative inline-flex size-full rounded-full bg-destructive"
+                />
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate font-medium"
+              >
+                API
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+              >
+                <span>
+                  avg. 300 ms
+                </span>
+                <span>
+                  50% uptime
+                </span>
+              </span>
+            </div>
+            <div
+              class="relative"
+            >
+              <div
+                aria-label="Uptime in the last 90 days: 50%"
+                class="flex h-8 items-stretch gap-px"
+                role="img"
+              >
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-destructive"
+                />
+              </div>
+            </div>
+            <div
+              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+            >
+              <span>
+                90 days ago
+              </span>
+              <span>
+                Today
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <section
+        class="flex flex-col gap-2"
+      >
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex flex-col gap-3 p-4"
+          >
+            <div
+              class="flex items-center gap-3"
+            >
+              <span
+                aria-label="Paused"
+                class="relative inline-flex size-2.5 shrink-0"
+                role="img"
+              >
+                <span
+                  class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                />
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate font-medium"
+              >
+                Legacy
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+              />
+            </div>
+            <div
+              class="relative"
+            >
+              <div
+                aria-label="No checks in the last 90 days"
+                class="flex h-8 items-stretch gap-px"
+                role="img"
+              >
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+              </div>
+            </div>
+            <div
+              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+            >
+              <span>
+                90 days ago
+              </span>
+              <span>
+                Today
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <footer
+      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+    >
+      Questions? Mail us.
+    </footer>
+  </div>
+</div>
+`;
+
+exports[`StatusPageView > the bars style > renders in light mode 1`] = `
+<div
+  class="light bg-background text-foreground"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+>
+  <div
+    class="h-1 bg-primary"
+  />
+  <div
+    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+  >
+    <header
+      class="flex flex-col items-center gap-3 text-center"
+    >
+      <h1
+        class="font-heading text-2xl font-medium tracking-tight text-balance"
+      >
+        Acme Cloud
+      </h1>
+      <p
+        class="max-w-prose whitespace-pre-line text-muted-foreground"
+      >
+        Our services.
+      </p>
+    </header>
+    <div
+      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      role="status"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        fill="none"
+        height="24"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
+        />
+      </svg>
+      <p
+        class="font-medium"
+      >
+        Some systems are down
+      </p>
+    </div>
+    <div
+      class="flex flex-col gap-8"
+    >
+      <section
+        class="flex flex-col gap-2"
+      >
+        <h2
+          class="label-caps"
+        >
+          Websites
+        </h2>
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex flex-col gap-3 p-4"
+          >
+            <div
+              class="flex items-center gap-3"
+            >
+              <span
+                aria-label="Operational"
+                class="relative inline-flex size-2.5 shrink-0"
+                role="img"
+              >
+                <span
+                  class="relative inline-flex size-full rounded-full bg-success"
+                />
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate font-medium"
+              >
+                Customer portal
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+              >
+                <span>
+                  avg. 120 ms
+                </span>
+                <span>
+                  97.5% uptime
+                </span>
+              </span>
+            </div>
+            <div
+              class="relative"
+            >
+              <div
+                aria-label="Uptime in the last 90 days: 97.5%"
+                class="flex h-8 items-stretch gap-px"
+                role="img"
+              >
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+              </div>
+            </div>
+            <div
+              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+            >
+              <span>
+                90 days ago
+              </span>
+              <span>
+                Today
+              </span>
+            </div>
+          </li>
+          <li
+            class="flex flex-col gap-3 p-4"
+          >
+            <div
+              class="flex items-center gap-3"
+            >
+              <span
+                aria-label="Down"
+                class="relative inline-flex size-2.5 shrink-0"
+                role="img"
+              >
+                <span
+                  class="relative inline-flex size-full rounded-full bg-destructive"
+                />
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate font-medium"
+              >
+                API
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+              >
+                <span>
+                  avg. 300 ms
+                </span>
+                <span>
+                  50% uptime
+                </span>
+              </span>
+            </div>
+            <div
+              class="relative"
+            >
+              <div
+                aria-label="Uptime in the last 90 days: 50%"
+                class="flex h-8 items-stretch gap-px"
+                role="img"
+              >
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-success"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-destructive"
+                />
+              </div>
+            </div>
+            <div
+              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+            >
+              <span>
+                90 days ago
+              </span>
+              <span>
+                Today
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <section
+        class="flex flex-col gap-2"
+      >
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex flex-col gap-3 p-4"
+          >
+            <div
+              class="flex items-center gap-3"
+            >
+              <span
+                aria-label="Paused"
+                class="relative inline-flex size-2.5 shrink-0"
+                role="img"
+              >
+                <span
+                  class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                />
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate font-medium"
+              >
+                Legacy
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+              />
+            </div>
+            <div
+              class="relative"
+            >
+              <div
+                aria-label="No checks in the last 90 days"
+                class="flex h-8 items-stretch gap-px"
+                role="img"
+              >
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+                <span
+                  class="min-w-0 flex-1 bg-muted"
+                />
+              </div>
+            </div>
+            <div
+              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+            >
+              <span>
+                90 days ago
+              </span>
+              <span>
+                Today
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <footer
+      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+    >
+      Questions? Mail us.
+    </footer>
+  </div>
+</div>
+`;
+
+exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
+<div
+  class="dark bg-background text-foreground"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+>
+  <div
+    class="h-1 bg-primary"
+  />
+  <div
+    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+  >
+    <header
+      class="flex flex-col items-center gap-3 text-center"
+    >
+      <h1
+        class="font-heading text-2xl font-medium tracking-tight text-balance"
+      >
+        Acme Cloud
+      </h1>
+      <p
+        class="max-w-prose whitespace-pre-line text-muted-foreground"
+      >
+        Our services.
+      </p>
+    </header>
+    <div
+      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      role="status"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        fill="none"
+        height="24"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
+        />
+      </svg>
+      <p
+        class="font-medium"
+      >
+        Some systems are down
+      </p>
+    </div>
+    <div
+      class="flex flex-col gap-8"
+    >
+      <section
+        class="flex flex-col gap-2"
+      >
+        <h2
+          class="label-caps"
+        >
+          Websites
+        </h2>
+        <div
+          class="@container"
+        >
+          <ul
+            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+          >
+            <li
+              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+            >
+              <div
+                class="flex min-w-0 flex-col gap-1"
+              >
+                <span
+                  class="truncate font-medium"
+                >
+                  Customer portal
+                </span>
+                <span
+                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-flex size-2.5 shrink-0"
+                  >
+                    <span
+                      class="relative inline-flex size-full rounded-full bg-success"
+                    />
+                  </span>
+                  Operational
+                </span>
+              </div>
+              <p
+                class="font-mono text-sm tabular-nums"
+              >
+                97.5% uptime
+              </p>
+              <div
+                class="mt-auto flex flex-col gap-1"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="h-8 w-full overflow-visible text-primary"
+                  preserveAspectRatio="none"
+                  viewBox="0 0 100 32"
+                >
+                  <path
+                    d="M89.89 30L89.89 30L91.01 20.67L92.13 11.33L93.26 2L94.38 30M96.63 11.33L96.63 11.33L97.75 2L98.88 30L100 20.67"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <p
+                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                >
+                  avg. 120 ms
+                </p>
+              </div>
+            </li>
+            <li
+              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+            >
+              <div
+                class="flex min-w-0 flex-col gap-1"
+              >
+                <span
+                  class="truncate font-medium"
+                >
+                  API
+                </span>
+                <span
+                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-flex size-2.5 shrink-0"
+                  >
+                    <span
+                      class="relative inline-flex size-full rounded-full bg-destructive"
+                    />
+                  </span>
+                  Down
+                </span>
+              </div>
+              <p
+                class="font-mono text-sm tabular-nums"
+              >
+                50% uptime
+              </p>
+              <div
+                class="mt-auto flex flex-col gap-1"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="h-8 w-full overflow-visible text-primary"
+                  preserveAspectRatio="none"
+                  viewBox="0 0 100 32"
+                >
+                  <path
+                    d="M98.88 16L98.88 16L100 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <p
+                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                >
+                  avg. 300 ms
+                </p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section
+        class="flex flex-col gap-2"
+      >
+        <div
+          class="@container"
+        >
+          <ul
+            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+          >
+            <li
+              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+            >
+              <div
+                class="flex min-w-0 flex-col gap-1"
+              >
+                <span
+                  class="truncate font-medium"
+                >
+                  Legacy
+                </span>
+                <span
+                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-flex size-2.5 shrink-0"
+                  >
+                    <span
+                      class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                    />
+                  </span>
+                  Paused
+                </span>
+              </div>
+              <p
+                class="font-mono text-sm tabular-nums"
+              >
+                No checks in the last 90 days
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
+    <footer
+      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+    >
+      Questions? Mail us.
+    </footer>
+  </div>
+</div>
+`;
+
+exports[`StatusPageView > the cards style > renders in light mode 1`] = `
+<div
+  class="light bg-background text-foreground"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+>
+  <div
+    class="h-1 bg-primary"
+  />
+  <div
+    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+  >
+    <header
+      class="flex flex-col items-center gap-3 text-center"
+    >
+      <h1
+        class="font-heading text-2xl font-medium tracking-tight text-balance"
+      >
+        Acme Cloud
+      </h1>
+      <p
+        class="max-w-prose whitespace-pre-line text-muted-foreground"
+      >
+        Our services.
+      </p>
+    </header>
+    <div
+      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      role="status"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        fill="none"
+        height="24"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
+        />
+      </svg>
+      <p
+        class="font-medium"
+      >
+        Some systems are down
+      </p>
+    </div>
+    <div
+      class="flex flex-col gap-8"
+    >
+      <section
+        class="flex flex-col gap-2"
+      >
+        <h2
+          class="label-caps"
+        >
+          Websites
+        </h2>
+        <div
+          class="@container"
+        >
+          <ul
+            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+          >
+            <li
+              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+            >
+              <div
+                class="flex min-w-0 flex-col gap-1"
+              >
+                <span
+                  class="truncate font-medium"
+                >
+                  Customer portal
+                </span>
+                <span
+                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-flex size-2.5 shrink-0"
+                  >
+                    <span
+                      class="relative inline-flex size-full rounded-full bg-success"
+                    />
+                  </span>
+                  Operational
+                </span>
+              </div>
+              <p
+                class="font-mono text-sm tabular-nums"
+              >
+                97.5% uptime
+              </p>
+              <div
+                class="mt-auto flex flex-col gap-1"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="h-8 w-full overflow-visible text-primary"
+                  preserveAspectRatio="none"
+                  viewBox="0 0 100 32"
+                >
+                  <path
+                    d="M89.89 30L89.89 30L91.01 20.67L92.13 11.33L93.26 2L94.38 30M96.63 11.33L96.63 11.33L97.75 2L98.88 30L100 20.67"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <p
+                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                >
+                  avg. 120 ms
+                </p>
+              </div>
+            </li>
+            <li
+              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+            >
+              <div
+                class="flex min-w-0 flex-col gap-1"
+              >
+                <span
+                  class="truncate font-medium"
+                >
+                  API
+                </span>
+                <span
+                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-flex size-2.5 shrink-0"
+                  >
+                    <span
+                      class="relative inline-flex size-full rounded-full bg-destructive"
+                    />
+                  </span>
+                  Down
+                </span>
+              </div>
+              <p
+                class="font-mono text-sm tabular-nums"
+              >
+                50% uptime
+              </p>
+              <div
+                class="mt-auto flex flex-col gap-1"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="h-8 w-full overflow-visible text-primary"
+                  preserveAspectRatio="none"
+                  viewBox="0 0 100 32"
+                >
+                  <path
+                    d="M98.88 16L98.88 16L100 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <p
+                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                >
+                  avg. 300 ms
+                </p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section
+        class="flex flex-col gap-2"
+      >
+        <div
+          class="@container"
+        >
+          <ul
+            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+          >
+            <li
+              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+            >
+              <div
+                class="flex min-w-0 flex-col gap-1"
+              >
+                <span
+                  class="truncate font-medium"
+                >
+                  Legacy
+                </span>
+                <span
+                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="relative inline-flex size-2.5 shrink-0"
+                  >
+                    <span
+                      class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                    />
+                  </span>
+                  Paused
+                </span>
+              </div>
+              <p
+                class="font-mono text-sm tabular-nums"
+              >
+                No checks in the last 90 days
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
+    <footer
+      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+    >
+      Questions? Mail us.
+    </footer>
+  </div>
+</div>
+`;
+
+exports[`StatusPageView > the list style > renders in dark mode 1`] = `
+<div
+  class="dark bg-background text-foreground"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+>
+  <div
+    class="h-1 bg-primary"
+  />
+  <div
+    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+  >
+    <header
+      class="flex flex-col items-center gap-3 text-center"
+    >
+      <h1
+        class="font-heading text-2xl font-medium tracking-tight text-balance"
+      >
+        Acme Cloud
+      </h1>
+      <p
+        class="max-w-prose whitespace-pre-line text-muted-foreground"
+      >
+        Our services.
+      </p>
+    </header>
+    <div
+      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      role="status"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        fill="none"
+        height="24"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
+        />
+      </svg>
+      <p
+        class="font-medium"
+      >
+        Some systems are down
+      </p>
+    </div>
+    <div
+      class="flex flex-col gap-8"
+    >
+      <section
+        class="flex flex-col gap-2"
+      >
+        <h2
+          class="label-caps"
+        >
+          Websites
+        </h2>
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex items-center gap-3 px-4 py-2.5"
+          >
+            <span
+              aria-label="Operational"
+              class="relative inline-flex size-2.5 shrink-0"
+              role="img"
+            >
+              <span
+                class="relative inline-flex size-full rounded-full bg-success"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm font-medium"
+            >
+              Customer portal
+            </span>
+            <span
+              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              100% in 30 days
+            </span>
+          </li>
+          <li
+            class="flex items-center gap-3 px-4 py-2.5"
+          >
+            <span
+              aria-label="Down"
+              class="relative inline-flex size-2.5 shrink-0"
+              role="img"
+            >
+              <span
+                class="relative inline-flex size-full rounded-full bg-destructive"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm font-medium"
+            >
+              API
+            </span>
+            <span
+              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              50% in 30 days
+            </span>
+          </li>
+        </ul>
+      </section>
+      <section
+        class="flex flex-col gap-2"
+      >
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex items-center gap-3 px-4 py-2.5"
+          >
+            <span
+              aria-label="Paused"
+              class="relative inline-flex size-2.5 shrink-0"
+              role="img"
+            >
+              <span
+                class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm font-medium"
+            >
+              Legacy
+            </span>
+            <span
+              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              No checks in the last 30 days
+            </span>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <footer
+      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+    >
+      Questions? Mail us.
+    </footer>
+  </div>
+</div>
+`;
+
+exports[`StatusPageView > the list style > renders in light mode 1`] = `
+<div
+  class="light bg-background text-foreground"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+>
+  <div
+    class="h-1 bg-primary"
+  />
+  <div
+    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+  >
+    <header
+      class="flex flex-col items-center gap-3 text-center"
+    >
+      <h1
+        class="font-heading text-2xl font-medium tracking-tight text-balance"
+      >
+        Acme Cloud
+      </h1>
+      <p
+        class="max-w-prose whitespace-pre-line text-muted-foreground"
+      >
+        Our services.
+      </p>
+    </header>
+    <div
+      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      role="status"
+    >
+      <svg
+        aria-hidden="true"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        fill="none"
+        height="24"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        viewBox="0 0 24 24"
+        width="24"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+        />
+        <line
+          x1="12"
+          x2="12"
+          y1="8"
+          y2="12"
+        />
+        <line
+          x1="12"
+          x2="12.01"
+          y1="16"
+          y2="16"
+        />
+      </svg>
+      <p
+        class="font-medium"
+      >
+        Some systems are down
+      </p>
+    </div>
+    <div
+      class="flex flex-col gap-8"
+    >
+      <section
+        class="flex flex-col gap-2"
+      >
+        <h2
+          class="label-caps"
+        >
+          Websites
+        </h2>
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex items-center gap-3 px-4 py-2.5"
+          >
+            <span
+              aria-label="Operational"
+              class="relative inline-flex size-2.5 shrink-0"
+              role="img"
+            >
+              <span
+                class="relative inline-flex size-full rounded-full bg-success"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm font-medium"
+            >
+              Customer portal
+            </span>
+            <span
+              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              100% in 30 days
+            </span>
+          </li>
+          <li
+            class="flex items-center gap-3 px-4 py-2.5"
+          >
+            <span
+              aria-label="Down"
+              class="relative inline-flex size-2.5 shrink-0"
+              role="img"
+            >
+              <span
+                class="relative inline-flex size-full rounded-full bg-destructive"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm font-medium"
+            >
+              API
+            </span>
+            <span
+              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              50% in 30 days
+            </span>
+          </li>
+        </ul>
+      </section>
+      <section
+        class="flex flex-col gap-2"
+      >
+        <ul
+          class="divide-y border bg-card shadow-node"
+        >
+          <li
+            class="flex items-center gap-3 px-4 py-2.5"
+          >
+            <span
+              aria-label="Paused"
+              class="relative inline-flex size-2.5 shrink-0"
+              role="img"
+            >
+              <span
+                class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+              />
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-sm font-medium"
+            >
+              Legacy
+            </span>
+            <span
+              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              No checks in the last 30 days
+            </span>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <footer
+      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+    >
+      Questions? Mail us.
+    </footer>
+  </div>
+</div>
+`;

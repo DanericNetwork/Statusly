@@ -113,11 +113,14 @@ type PublicMonitor struct {
 }
 
 // PublicDay is one UTC day of a monitor's history. A day without checks,
-// such as paused time or one before the monitor existed, has zeros.
+// such as paused time or one before the monitor existed, has zeros. The
+// response time is the day's average in milliseconds, for the cards
+// style's sparkline; null when none was measured.
 type PublicDay struct {
-	At     time.Time `json:"at"`
-	Checks int32     `json:"checks"`
-	Up     int32     `json:"up"`
+	At        time.Time `json:"at"`
+	Checks    int32     `json:"checks"`
+	Up        int32     `json:"up"`
+	LatencyMs *float64  `json:"latency_ms"`
 }
 
 // publicRoutes are the routes anyone may call: a published page's data
@@ -235,6 +238,9 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 		}
 		if !row.ShowResponseTimes {
 			pm.LatencyMs = nil
+			for i := range pm.Days {
+				pm.Days[i].LatencyMs = nil
+			}
 		}
 		g := &p.Groups[len(p.Groups)-1]
 		g.Monitors = append(g.Monitors, pm)
@@ -262,7 +268,8 @@ func publicMonitor(m store.ListPublicStatusPageMonitorsRow, rollups []store.List
 		pm.Days[i].Checks, pm.Days[i].Up = c.Checks, c.Up
 		checks += int64(c.Checks)
 		up += int64(c.Up)
-		if c.LatencyAvgMs != nil {
+		if c.LatencyAvgMs != nil && c.LatencyCount > 0 {
+			pm.Days[i].LatencyMs = c.LatencyAvgMs
 			latencySum += *c.LatencyAvgMs * float64(c.LatencyCount)
 			latencyCount += int64(c.LatencyCount)
 		}

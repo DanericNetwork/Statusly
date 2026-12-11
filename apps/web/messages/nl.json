@@ -955,6 +955,14 @@
       "bars": {
         "name": "Balken",
         "description": "Elke monitor met een balk per dag geschiedenis."
+      },
+      "list": {
+        "name": "Lijst",
+        "description": "Een korte regel per monitor met de status en beschikbaarheid over 30 dagen. Handig bij veel monitoren."
+      },
+      "cards": {
+        "name": "Kaarten",
+        "description": "Een tegel per monitor met de status, beschikbaarheid en, als die getoond worden, een lijn van de reactietijden."
       }
     },
     "theme": "Thema",
@@ -1016,6 +1024,7 @@
       "paused": "Gepauzeerd"
     },
     "uptime": "{percent} beschikbaar",
+    "uptimeDays": "{percent} in {days} dagen",
     "latency": "gem. {ms} ms",
     "historyLabel": "Beschikbaarheid in de laatste {days} dagen: {percent}",
     "historyNone": "Geen controles in de laatste {days} dagen",

@@ -9,31 +9,27 @@ import { bucketShade } from "@/components/monitors/uptime-bar";
 import type { PublicDay, PublicMonitor } from "@/lib/public-status";
 
 import type { StyleProps } from ".";
+import { Groups, useUptimeFormat } from "./shared";
 
 // The default style: the groups one under the other, each monitor a row
 // with its status, uptime and a bar per day of history.
 export function BarsStyle({ page }: StyleProps) {
   return (
-    <div className="flex flex-col gap-8">
-      {page.groups
-        .filter((group) => group.monitors.length > 0)
-        .map((group, i) => (
-          <section key={i} className="flex flex-col gap-2">
-            {group.name && <h2 className="label-caps">{group.name}</h2>}
-            <ul className="divide-y border bg-card shadow-node">
-              {group.monitors.map((monitor, j) => (
-                <MonitorRow
-                  key={j}
-                  monitor={monitor}
-                  showUptime={page.show_uptime}
-                  showLatency={page.show_response_times}
-                  days={page.history_days}
-                />
-              ))}
-            </ul>
-          </section>
-        ))}
-    </div>
+    <Groups page={page}>
+      {(group) => (
+        <ul className="divide-y border bg-card shadow-node">
+          {group.monitors.map((monitor, j) => (
+            <MonitorRow
+              key={j}
+              monitor={monitor}
+              showUptime={page.show_uptime}
+              showLatency={page.show_response_times}
+              days={page.history_days}
+            />
+          ))}
+        </ul>
+      )}
+    </Groups>
   );
 }
 
@@ -50,7 +46,7 @@ function MonitorRow({
 }) {
   const t = useTranslations("PublicStatus");
   const format = useFormatter();
-  const percent = monitor.uptime === null ? null : format.number(monitor.uptime / 100, { style: "percent", maximumFractionDigits: 2 });
+  const percent = useUptimeFormat()(monitor.uptime);
 
   return (
     <li className="flex flex-col gap-3 p-4">

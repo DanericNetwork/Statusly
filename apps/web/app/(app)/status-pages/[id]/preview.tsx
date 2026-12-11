@@ -39,7 +39,10 @@ export function previewPage(
     name: g.name.trim(),
     monitors: g.monitors.map((m): PublicMonitor => {
       const series = history.get(m.monitor_id) ?? [];
-      const days = dayBar(series, now).slice(-values.history_days);
+      const latency = new Map(series.map((p) => [Date.parse(p.at), p.latency_avg_ms]));
+      const days = dayBar(series, now)
+        .slice(-values.history_days)
+        .map((d) => ({ ...d, latency_ms: latency.get(Date.parse(d.at)) ?? null }));
       return {
         name: m.display_name.trim() || monitors.get(m.monitor_id)?.name || m.monitor_name,
         status: monitors.get(m.monitor_id)?.status ?? "pending",

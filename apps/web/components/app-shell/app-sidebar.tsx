@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityIcon, BellIcon, SettingsIcon, UsersIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, BellIcon, PanelsTopLeftIcon, SettingsIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -23,10 +23,15 @@ import type { Role } from "@/lib/auth";
 
 import { UserMenu } from "./user-menu";
 
-type Entry = { href: string; label: "monitors" | "notifications" | "settings" | "users"; icon: LucideIcon };
+type Entry = {
+  href: string;
+  label: "monitors" | "statusPages" | "notifications" | "settings" | "users";
+  icon: LucideIcon;
+};
 
 const MEMBER_ENTRIES: Entry[] = [
   { href: "/monitors", label: "monitors", icon: ActivityIcon },
+  { href: "/status-pages", label: "statusPages", icon: PanelsTopLeftIcon },
   { href: "/notifications", label: "notifications", icon: BellIcon },
 ];
 

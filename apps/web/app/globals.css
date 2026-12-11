@@ -2,7 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/*
+ * dark: applies under .dark, unless a .light inside it is closer. A status
+ * page (and its preview) sets its own theme with a .light or .dark wrapper,
+ * whatever the app's theme is.
+ */
+@custom-variant dark (&:is(.dark *):not(:is(.dark .light *)));
 
 @theme inline {
   --color-background: var(--background);
@@ -63,7 +68,8 @@
  * and colour is kept for state: mint for on and healthy, amber for pending,
  * red for errors.
  */
-:root {
+:root,
+.light {
   --radius: 0rem;
   --background: oklch(0.975 0 0);
   --foreground: oklch(0.18 0 0);

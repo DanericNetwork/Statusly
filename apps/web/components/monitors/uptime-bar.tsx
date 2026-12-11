@@ -6,7 +6,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { UptimeHour } from "@/lib/monitors";
 
 // The colour of one bucket: all checks up, some down, mostly down, or none.
-function shade(bucket: UptimeHour): string {
+// The public status page shades its days the same way.
+export function bucketShade(bucket: UptimeHour): string {
   if (bucket.checks === 0) return "bg-muted";
   if (bucket.up === bucket.checks) return "bg-success";
   if (bucket.up * 2 >= bucket.checks) return "bg-warning";
@@ -43,7 +44,7 @@ export function UptimeBar({
       {hours.map((bucket) => (
         <span
           key={bucket.at}
-          className={cn("w-1.5 min-w-0 flex-1", shade(bucket))}
+          className={cn("w-1.5 min-w-0 flex-1", bucketShade(bucket))}
           title={t("uptimeBucket", {
             at: format.dateTime(
               new Date(bucket.at),

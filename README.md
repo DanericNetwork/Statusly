@@ -22,6 +22,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     monitors/          the monitor editor, its fields (shared with the channel dialog), its channel picker,
                        the status dot and uptime bar, and one file per monitor type in types/
     notifications/     the notification channel dialog, and one file per channel type in types/
+    public-status/     a status page as the public sees it, with one component per style in styles/
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
@@ -31,6 +32,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
                        admin-users.ts (admin users client), settings.ts (settings to form values and back),
                        monitors.ts (monitors client), notifications.ts (notification channels client),
+                       status-pages.ts (status pages client), public-status.ts (a status page's public data),
                        http.ts (URL and header helpers for forms)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
   messages/            UI copy in nl.json, en.json and de.json
@@ -142,10 +144,12 @@ Run `make help` to list every target.
 * **Charts.** The shadcn `chart` component (Recharts): `ChartContainer` with a `ChartConfig` of colours from the theme (`var(--chart-1)` and so on), and `ChartTooltip` with `ChartTooltipContent`. Don't add another chart library.
 * **Root layout.** It mounts the theme provider (light, dark or system), the tooltip provider, the next-intl provider and the sonner `Toaster`. Show toasts with `toast()` from `sonner`. The app renders inside `Suspense`, because every page reads the language cookie.
 * **Cookies.** Only strictly necessary ones: the language cookie `NEXT_LOCALE`, and the backend's session and CSRF cookies. The theme and the sidebar state live in `localStorage`, so no cookie banner is needed. (`components/ui/sidebar.tsx` is changed for this; keep it when updating the component.)
-* **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status, the body and the headers. `errorCode(err)` and `fieldErrors(err)` read its `code` and `fields`.
+* **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status, the body and the headers. `errorCode(err)` and `fieldErrors(err)` read its `code` and `fields`. A `Blob` body, such as a picked file, is sent as it is with its own type rather than as JSON.
 * **Writes.** Send every write with `change<T>(method, url, body?)` from `lib/session.ts`. It fetches the CSRF token once, sends it in `X-CSRF-Token`, fetches a new one and retries once after a CSRF `403`, and takes the new token from sign-in, sign-up and logout answers. A `401` fires `SIGNED_OUT_EVENT`, which shows the sign-in form.
 * **API clients.** One typed client per area in `lib/<area>.ts`, with its types and zod schemas. `lib/auth.ts` is the one for accounts and sessions.
 * **Live updates.** `useLiveEvents({ check_result, monitor_state, onOpen })` from `hooks/use-live-events.ts` keeps `GET /api/events` open while the component is mounted and calls the matching handler with each event's parsed data. `onOpen` runs on every (re)connect: read the current state there, because events sent while the stream was down are not sent again. After an error it closes the stream and reconnects after 1 s, doubling up to 30 s (half of each wait is random), and starts over at 1 s once a stream opens.
+* **Drag and drop.** `@dnd-kit/react` (`DragDropProvider`, `useSortable`, `useDroppable`) is the only drag-and-drop library. Give every sortable a handle button, so it can also be picked up with Space and moved with the arrow keys.
+* **Scoped themes.** The `dark:` variant applies under `.dark` unless a `.light` inside it is closer, and the light colours are set on `:root` and `.light`. So a wrapper with `light` or `dark` gives its contents that theme whatever the app's theme is; the [status page](#the-status-page-editor) and its preview use this.
 * **App shell.** Signed-in pages go in `app/(app)/`. Its layout renders `AppShell`, which reads the session in the browser with `GET /api/auth/me` (the server never renders signed-in data) and shows the sign-in form in place of the page while signed out. It checks again when the tab becomes visible, so a session ended elsewhere (for example by a password change) shows the sign-in form. Read the user with `useSession()`; wrap admin pages in `AdminOnly`. Sidebar entries live in `components/app-shell/app-sidebar.tsx`; admin entries show to admins only.
 * **Instant navigation.** Every page in `app/(app)/` exports `instant = false`: the shell renders it only once the browser knows the session, so Next.js can't validate it.
 * **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `FormErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
@@ -932,6 +936,22 @@ The tables:
 | `status_page_monitors` | The monitors of each group: `monitor_id`, `display_name` and `position` (unique per group). It repeats the group's `status_page_id`, kept equal to it by a foreign key, so `(status_page_id, monitor_id)` is unique. Indexed by monitor, for deleting a monitor. |
 
 Deleting a page deletes its images, groups and monitor rows with it.
+
+### The status page editor
+
+`/status-pages` in the web app (`app/(app)/status-pages/`) lists every page by title, with its slug, a "Published" or "Draft" badge and, for a published page, a link to its public address `/status/<slug>`. A draft isn't public, so it has no link. Each row's menu edits the page, opens the public page (published only) or deletes it after asking. "Add status page" asks for a title and an address (the slug follows the title until it is typed), creates the page as a draft and opens its editor. The sidebar links to it for every signed-in user.
+
+**The editor** (`/status-pages/[id]`) has three tabs, with a live preview of the public page next to them:
+
+* **General:** title, address, description, footer, the logo and favicon, and whether the page is published and hidden from search engines. A picked image is uploaded at once (`PUT …/logo` or `…/favicon`), apart from Save; one over 512 KB is refused before it is sent.
+* **Appearance:** the style, the theme (automatic, light or dark), the accent colour (typed as `#rrggbb` or picked; empty uses the theme's own), uptime percentages and response times on or off, and 30, 60 or 90 days of history.
+* **Layout:** groups with an optional name, each with its monitors and an optional display name per monitor. Groups and monitors are dragged by their handles; a monitor can go into another group, an empty one too, and Escape puts a drag back. "Add monitors" picks from the monitors not on the page yet.
+
+Save sends what changed: the settings with `PATCH`, the layout with `PUT …/layout`. Each is saved on its own, so a problem with one keeps the other. The backend's `fields` land on the matching fields (layout problems by their place, such as `groups.1.monitors.0.monitor_id`), and the tab with the first problem opens. The header shows the page as stored: its "Draft" or "Published" badge and, once published, "Open public page".
+
+**The preview** renders `StatusPageView` (`components/public-status/`), the same component the public page uses, from the form as it is, saved or not. Its data has the public page's shape (`PublicStatusPage` in `lib/public-status.ts`): only display names, status, uptime, average response time and one bar per day, never a monitor's URL or messages. The preview builds it from each monitor's current status (`GET /api/monitors/summary`) and its daily buckets (`GET /api/monitors/{id}/stats?range=90d`, read once per monitor). The page as a whole is operational while every monitor that is up or down is up, a major outage when all of them are down and a partial outage in between; pending and paused monitors don't count. The page brings its own theme (a `light` or `dark` wrapper, see [scoped themes](#web-app); automatic follows the system) and sets `--primary` to the accent colour.
+
+**Styles** are a registry in `components/public-status/styles/`: one component per style, each taking the same `PublicStatusPage`. The editor offers only styles listed there, so a style the backend allows (`list`, `cards`) shows only once it has a component; until then a page set to it renders as `bars`. To add one, add its component, list it in `styles/index.ts` and add its name and description under `StatusPageEditor.styles` in the message files.
 
 ## Background queues
 

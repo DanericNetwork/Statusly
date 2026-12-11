@@ -115,12 +115,26 @@ export function NumberField({ min, max, ...common }: Common & { min?: number; ma
   );
 }
 
-export function TextareaField({ placeholder, rows = 3, ...common }: Common & { placeholder?: string; rows?: number }) {
+// Code-like text (headers, bodies, addresses) by default; with prose set,
+// text people read, spell-checked.
+export function TextareaField({
+  placeholder,
+  rows = 3,
+  prose = false,
+  ...common
+}: Common & { placeholder?: string; rows?: number; prose?: boolean }) {
   return (
     <Controlled
       {...common}
       input={(field, aria) => (
-        <Textarea {...field} {...aria} placeholder={placeholder} rows={rows} spellCheck={false} className="font-mono text-xs" />
+        <Textarea
+          {...field}
+          {...aria}
+          placeholder={placeholder}
+          rows={rows}
+          spellCheck={prose}
+          className={prose ? undefined : "font-mono text-xs"}
+        />
       )}
     />
   );

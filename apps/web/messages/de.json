@@ -171,7 +171,14 @@
     "startedInFuture": "Wähle eine Zeit, die nicht in der Zukunft liegt.",
     "agentNameRequired": "Gib einen Namen ein.",
     "agentNameTooLong": "Verwende höchstens 100 Zeichen.",
-    "agentNameTaken": "Es gibt schon einen Agenten mit diesem Namen."
+    "agentNameTaken": "Es gibt schon einen Agenten mit diesem Namen.",
+    "percentRange": "Verwende 0 bis 100.",
+    "loadRange": "Verwende 0 bis 1000.",
+    "mountRequired": "Gib einen Einhängepunkt ein, etwa /data.",
+    "mountInvalid": "Gib einen Pfad ein, der mit / beginnt, etwa /data.",
+    "mountTooLong": "Verwende höchstens 256 Zeichen.",
+    "mountTwice": "Gib jeden Einhängepunkt nur einmal ein.",
+    "tooManyDisks": "Verwende höchstens 32 Einhängepunkte."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -321,6 +328,38 @@
     "runsFrom": "von {location}",
     "source": "Geprüft von"
   },
+  "ServerMetrics": {
+    "title": "Neueste Messwerte",
+    "loadFailed": "Die Messwerte des Servers konnten nicht geladen werden.",
+    "empty": "Noch keine Messwerte. Der Agent sendet sie mit seiner nächsten Prüfung.",
+    "history": "Im Zeitverlauf",
+    "cpu": "CPU",
+    "memory": "Arbeitsspeicher",
+    "swap": "Swap",
+    "load": "Last",
+    "loadMinutes": "1, 5 und 15 Minuten",
+    "uptime": "Läuft seit",
+    "usedOf": "{used} von {total}",
+    "noSwap": "Kein Swap",
+    "kernel": "Kernel {kernel}",
+    "measuredAt": "Gemessen am {at}",
+    "disks": "Festplatten",
+    "mount": "Einhängepunkt",
+    "fsType": "Dateisystem",
+    "used": "Belegt",
+    "usage": "Belegung",
+    "usageOf": "Belegung von {mount}",
+    "noDisks": "Keine Festplatten gemeldet.",
+    "network": "Netzwerk",
+    "interface": "Schnittstelle",
+    "received": "Empfangen",
+    "sent": "Gesendet",
+    "noInterfaces": "Keine Netzwerkschnittstellen gemeldet.",
+    "chartEmpty": "Keine Messwerte in diesem Zeitraum.",
+    "cpuAverage": "Durchschnitt",
+    "cpuMax": "Höchstwert",
+    "fullestDisk": "Vollste Festplatte"
+  },
   "MonitorTypes": {
     "http": {
       "name": "HTTP(S)-Anfrage",
@@ -345,6 +384,10 @@
     "push": {
       "name": "Push (Heartbeat)",
       "description": "Ein Job ruft die URL auf. Störung, sobald die Aufrufe ausbleiben."
+    },
+    "server": {
+      "name": "Serverzustand",
+      "description": "Ein Agent meldet CPU, Arbeitsspeicher, Festplatten, Last und Netzwerk seines Servers."
     }
   },
   "MonitorEditor": {
@@ -494,6 +537,23 @@
     "cancel": "Abbrechen",
     "regenerated": "Die Push-URL ist neu. Passe die Jobs an, die sie aufrufen.",
     "regenerateFailed": "Eine neue Push-URL zu erstellen hat nicht geklappt. Versuche es noch einmal."
+  },
+  "ServerMonitor": {
+    "thresholds": "Schwellenwerte",
+    "thresholdsDescription": "Der Monitor meldet eine Störung, solange ein Wert über seinem Schwellenwert liegt und die Wiederholungen aufgebraucht sind. 0 schaltet einen Schwellenwert ab.",
+    "cpu": "CPU-Auslastung (%)",
+    "memory": "Arbeitsspeicher-Auslastung (%)",
+    "disk": "Festplattenbelegung (%)",
+    "percentOff": "0 schaltet ihn ab.",
+    "diskDescription": "Für jeden Einhängepunkt ohne eigenen Schwellenwert. 0 schaltet ihn ab.",
+    "load": "Durchschnittslast",
+    "loadDescription": "Die durchschnittliche Last der letzten Minute. 0 schaltet sie ab.",
+    "mounts": "Einhängepunkte",
+    "mountsDescription": "Ein eigener Schwellenwert für einen Einhängepunkt wie /data. 0 ignoriert diesen Einhängepunkt.",
+    "mount": "Einhängepunkt",
+    "mountPercent": "Schwellenwert (%)",
+    "removeMount": "Einhängepunkt {n} entfernen",
+    "addMount": "Einhängepunkt hinzufügen"
   },
   "Settings": {
     "title": "Einstellungen",

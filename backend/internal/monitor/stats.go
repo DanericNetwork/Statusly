@@ -145,16 +145,8 @@ func (s *Service) serveStats(w http.ResponseWriter, r *http.Request, _ auth.User
 	if !ok {
 		return
 	}
-	name := r.URL.Query().Get("range")
-	if name == "" {
-		name = defaultRange
-	}
-	rng, ok := ranges[name]
+	name, rng, ok := statsRangeOf(w, r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, apiError{
-			Error:  "Check the highlighted fields.",
-			Fields: map[string]string{"range": "Use 24h, 7d, 30d or 90d."},
-		})
 		return
 	}
 	if _, err := s.q.GetMonitor(r.Context(), id); errors.Is(err, pgx.ErrNoRows) {
@@ -170,6 +162,23 @@ func (s *Service) serveStats(w http.ResponseWriter, r *http.Request, _ auth.User
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// statsRangeOf reads ?range=, defaultRange when it is empty, or answers 400
+// and returns false.
+func statsRangeOf(w http.ResponseWriter, r *http.Request) (string, statsRange, bool) {
+	name := r.URL.Query().Get("range")
+	if name == "" {
+		name = defaultRange
+	}
+	rng, ok := ranges[name]
+	if !ok {
+		writeError(w, http.StatusBadRequest, apiError{
+			Error:  "Check the highlighted fields.",
+			Fields: map[string]string{"range": "Use 24h, 7d, 30d or 90d."},
+		})
+	}
+	return name, rng, ok
 }
 
 // Summary is one monitor in GET /api/monitors/summary.

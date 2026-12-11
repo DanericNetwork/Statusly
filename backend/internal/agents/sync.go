@@ -38,7 +38,8 @@ const (
 	// before the mark_agents_offline job takes it offline.
 	OfflineAfter = 3 * agentapi.PollInterval
 	// maxBatchBody bounds a batch's body: 500 results with a full message
-	// each fit with room to spare.
+	// each, or agentapi.MaxBatchBytes of results with metrics, fit with
+	// room to spare.
 	maxBatchBody = 1 << 20
 )
 
@@ -258,7 +259,7 @@ func checkBatch(in agentapi.Batch, now time.Time) ([]monitor.AgentResult, map[st
 		}
 		out[i] = monitor.AgentResult{
 			MonitorID: r.MonitorID, CheckedAt: checked, Status: status, LatencyMs: r.LatencyMs,
-			Message: check.Message(r.Message), NotifiedLocally: r.NotifiedLocally,
+			Message: check.Message(r.Message), NotifiedLocally: r.NotifiedLocally, Metrics: r.Metrics,
 		}
 	}
 	if len(fields) > 0 {

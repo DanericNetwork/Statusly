@@ -495,7 +495,7 @@ func (r *runner) send(ctx context.Context, fatal chan<- error) {
 	var bo backoff
 	reach := reachability{log: r.log.With("call", "results")}
 	for ctx.Err() == nil {
-		batch, err := r.buf.Batch(agentapi.MaxBatch)
+		batch, err := r.buf.Batch(agentapi.MaxBatch, agentapi.MaxBatchBytes)
 		if err != nil {
 			r.log.Error("reading the buffer failed", "error", err)
 			sleep(ctx, bo.next())

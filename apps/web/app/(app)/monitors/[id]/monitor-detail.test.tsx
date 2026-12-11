@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentSummary } from "@/lib/agents";
-import type { CheckResult, Monitor, Outage, Stats, StatsRange } from "@/lib/monitors";
+import type { CheckResult, Monitor, Outage, ServerPoint, ServerSnapshot, Stats, StatsRange } from "@/lib/monitors";
 import type { Delivery } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -91,6 +91,40 @@ function delivery(id: number, extra: Partial<Delivery> = {}): Delivery {
   };
 }
 
+const SERVER: Monitor = { ...WEBSITE, name: "Web server", type: "server", config: { cpu_percent: 90 }, location: "4" };
+
+const SNAPSHOT: ServerSnapshot = {
+  checked_at: "2026-12-01T10:00:00Z",
+  cpu_percent: 12.5,
+  load1: 0.4,
+  load5: 0.3,
+  load15: 0.2,
+  memory_used_bytes: 1_500_000_000,
+  memory_total_bytes: 4_000_000_000,
+  swap_used_bytes: 0,
+  swap_total_bytes: 0,
+  uptime_seconds: 3 * 86_400 + 4 * 3_600,
+  os: "Debian GNU/Linux 12 (bookworm)",
+  kernel: "6.1.0-18-amd64",
+  disks: [{ mount: "/data", fs_type: "ext4", used_bytes: 333_000_000_000, available_bytes: 667_000_000_000, total_bytes: 1_000_000_000_000, used_percent: 33.3 }],
+  interfaces: [{ name: "eth0", rx_bytes_per_second: 3_400_000, tx_bytes_per_second: 10.5 }],
+};
+
+const SERVER_POINT: ServerPoint = {
+  at: "2026-12-01T10:00:00Z",
+  samples: 1,
+  cpu_percent: 12.5,
+  cpu_percent_max: 12.5,
+  load1: 0.4,
+  memory_used_bytes: 1_500_000_000,
+  memory_total_bytes: 4_000_000_000,
+  swap_used_bytes: 0,
+  swap_total_bytes: 0,
+  disk_used_percent: 33.3,
+  net_rx_bytes_per_second: 3_400_000,
+  net_tx_bytes_per_second: 10.5,
+};
+
 type Call = { method: string; url: string };
 
 // The backend for one monitor. `outages`, `notifications`, `results` and
@@ -103,6 +137,7 @@ function mockBackend(monitor: Monitor | null = WEBSITE) {
     results: [result(3, { maintenance: true }), result(2, { status: "down", latency_ms: null, message: "connection refused" }), result(1)],
     notifications: [delivery(1)],
     agents: [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" }] as AgentSummary[],
+    serverLatest: SNAPSHOT as ServerSnapshot | null,
   };
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
@@ -114,6 +149,18 @@ function mockBackend(monitor: Monitor | null = WEBSITE) {
     if (method === "GET" && url === "/api/monitors/1") return json(200, { monitor });
     const range = /^\/api\/monitors\/1\/stats\?range=(\w+)$/.exec(url);
     if (range) return json(200, stats(range[1] as StatsRange));
+    const server = /^\/api\/monitors\/1\/server-metrics\?range=(\w+)$/.exec(url);
+    if (server) {
+      const raw = server[1] === "24h";
+      return json(200, {
+        range: server[1],
+        from: "2026-12-01T00:00:00Z",
+        to: "2026-12-02T00:00:00Z",
+        resolution: raw ? "raw" : server[1] === "7d" ? "hour" : "day",
+        latest: data.serverLatest,
+        series: data.serverLatest ? [{ ...SERVER_POINT, at: raw ? SERVER_POINT.at : "2026-12-01T00:00:00Z" }] : [],
+      });
+    }
     if (url === "/api/monitors/1/outages") return json(200, { outages: data.outages, next: null });
     if (url === "/api/monitors/1/notifications") return json(200, { notifications: data.notifications, next: null });
     if (url.startsWith("/api/monitors/1/results")) {
@@ -344,5 +391,61 @@ describe("MonitorDetail", () => {
     renderWithProviders(<MonitorDetail id="abc" />);
     expect(screen.getByText("This monitor doesn't exist.")).toBeInTheDocument();
     expect(calls.filter((c) => c.url.startsWith("/api/monitors"))).toEqual([]);
+  });
+
+  it("shows a server monitor's latest metrics instead of response times", async () => {
+    const { calls } = mockBackend(SERVER);
+    renderWithProviders(<MonitorDetail id="1" />);
+
+    const latest = await screen.findByRole("region", { name: "Latest metrics" });
+    expect(await within(latest).findByText("12.5%")).toBeInTheDocument();
+    expect(within(latest).getByText("37.5%")).toBeInTheDocument();
+    expect(within(latest).getByText("1.5 GB of 4 GB")).toBeInTheDocument();
+    expect(within(latest).getByText("No swap")).toBeInTheDocument();
+    expect(within(latest).getByText("0.40 · 0.30 · 0.20")).toBeInTheDocument();
+    expect(within(latest).getByText("3d 4h")).toBeInTheDocument();
+    expect(within(latest).getByText("Debian GNU/Linux 12 (bookworm)")).toBeInTheDocument();
+    expect(within(latest).getByText("Kernel 6.1.0-18-amd64")).toBeInTheDocument();
+
+    const disk = within(screen.getByRole("table", { name: "Disks" })).getAllByRole("row")[1];
+    expect(disk).toHaveTextContent("/data");
+    expect(disk).toHaveTextContent("ext4");
+    expect(disk).toHaveTextContent("333 GB of 1 TB");
+    expect(disk).toHaveTextContent("33.3%");
+    expect(within(disk).getByRole("progressbar", { name: "Usage of /data" })).toBeInTheDocument();
+    const nic = within(screen.getByRole("table", { name: "Network" })).getAllByRole("row")[1];
+    expect(nic).toHaveTextContent("eth0");
+    expect(nic).toHaveTextContent("3.4 MB/s");
+
+    // Latency means nothing for a server monitor: no response-time chart,
+    // whose 24 hours would have no checks, and no average.
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Uptime" })).getByText("100%")).toBeInTheDocument());
+    expect(screen.queryByText("No checks in this range.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/on average/)).not.toBeInTheDocument();
+    expect(count(calls, "/api/monitors/1/server-metrics?range=24h")).toBe(1);
+
+    // A new check brings new metrics.
+    act(() =>
+      FakeEventSource.latest().send(
+        "check_result",
+        JSON.stringify({ monitor_id: 1, location: "4", checked_at: new Date().toISOString(), status: "up", latency_ms: null, message: "" }),
+      ),
+    );
+    await waitFor(() => expect(count(calls, "/api/monitors/1/server-metrics?range=24h")).toBe(2));
+  });
+
+  it("says when a server monitor has no metrics yet", async () => {
+    const { data } = mockBackend(SERVER);
+    data.serverLatest = null;
+    renderWithProviders(<MonitorDetail id="1" />);
+    expect(await screen.findByText("No metrics yet. The agent sends them with its next check.")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Disks" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't ask for server metrics of another type", async () => {
+    const { calls } = mockBackend();
+    renderWithProviders(<MonitorDetail id="1" />);
+    await screen.findByRole("table", { name: "Latest checks" });
+    expect(calls.some((c) => c.url.includes("server-metrics"))).toBe(false);
   });
 });

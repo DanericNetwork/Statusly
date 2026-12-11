@@ -281,17 +281,21 @@ func (b *Buffer) noteDropped(n int) {
 	b.dropped, b.lastWarn = 0, now
 }
 
-// Batch returns the next batch to send, with at most limit results: the
-// batch in flight, unchanged, if there is one, else a new one with the
-// next number and the oldest results. With nothing to send it returns a
-// batch without results.
-func (b *Buffer) Batch(limit int) (agentapi.Batch, error) {
+// Batch returns the next batch to send: the batch in flight, unchanged, if
+// there is one, else a new one with the next number and the oldest
+// results, at most limit of them and no more than maxBytes of their stored
+// JSON (zero means no byte limit). A new batch holds at least one result,
+// even one bigger than maxBytes. With nothing to send it returns a batch
+// without results.
+func (b *Buffer) Batch(limit, maxBytes int) (agentapi.Batch, error) {
 	var batch agentapi.Batch
 	err := b.db.Update(func(tx *bolt.Tx) error {
 		results, meta := tx.Bucket(resultsBucket), tx.Bucket(metaBucket)
 		if seq := getInt(meta, batchSeqKey); seq > 0 {
 			last := meta.Get(batchLastKey)
-			rs, _, err := collect(results, limit, last)
+			// The batch in flight keeps its results, whatever the limits
+			// say now: the master may have stored it already.
+			rs, _, err := collect(results, limit, 0, last)
 			if err != nil {
 				return err
 			}
@@ -305,7 +309,7 @@ func (b *Buffer) Batch(limit int) (agentapi.Batch, error) {
 				return err
 			}
 		}
-		rs, last, err := collect(results, limit, nil)
+		rs, last, err := collect(results, limit, maxBytes, nil)
 		if err != nil || len(rs) == 0 {
 			return err
 		}
@@ -330,13 +334,19 @@ func (b *Buffer) Batch(limit int) (agentapi.Batch, error) {
 
 // collect reads up to limit results from the oldest, up to and including
 // the key last when it is set, and returns them with the key of the last
-// one read.
-func collect(results *bolt.Bucket, limit int, last []byte) ([]agentapi.Result, []byte, error) {
+// one read. With maxBytes above zero it stops before the stored JSON of
+// the results read passes maxBytes, but reads at least one.
+func collect(results *bolt.Bucket, limit, maxBytes int, last []byte) ([]agentapi.Result, []byte, error) {
 	var rs []agentapi.Result
 	var lastRead []byte
+	size := 0
 	c := results.Cursor()
 	for k, v := c.First(); k != nil && len(rs) < limit; k, v = c.Next() {
 		if last != nil && bytes.Compare(k, last) > 0 {
+			break
+		}
+		size += len(v)
+		if maxBytes > 0 && size > maxBytes && len(rs) > 0 {
 			break
 		}
 		var r agentapi.Result

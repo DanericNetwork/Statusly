@@ -171,7 +171,14 @@
     "startedInFuture": "Kies een tijd die niet in de toekomst ligt.",
     "agentNameRequired": "Vul een naam in.",
     "agentNameTooLong": "Gebruik hoogstens 100 tekens.",
-    "agentNameTaken": "Er bestaat al een agent met deze naam."
+    "agentNameTaken": "Er bestaat al een agent met deze naam.",
+    "percentRange": "Gebruik 0 tot 100.",
+    "loadRange": "Gebruik 0 tot 1000.",
+    "mountRequired": "Vul een koppelpunt in, zoals /data.",
+    "mountInvalid": "Vul een pad in dat met / begint, zoals /data.",
+    "mountTooLong": "Gebruik hoogstens 256 tekens.",
+    "mountTwice": "Vul elk koppelpunt één keer in.",
+    "tooManyDisks": "Gebruik hoogstens 32 koppelpunten."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -321,6 +328,38 @@
     "runsFrom": "vanaf {location}",
     "source": "Gecontroleerd vanaf"
   },
+  "ServerMetrics": {
+    "title": "Laatste meetwaarden",
+    "loadFailed": "De meetwaarden van de server konden niet worden geladen.",
+    "empty": "Nog geen meetwaarden. De agent stuurt ze mee met zijn volgende controle.",
+    "history": "In de tijd",
+    "cpu": "Processor",
+    "memory": "Geheugen",
+    "swap": "Wisselgeheugen",
+    "load": "Belasting",
+    "loadMinutes": "1, 5 en 15 minuten",
+    "uptime": "Draait al",
+    "usedOf": "{used} van {total}",
+    "noSwap": "Geen wisselgeheugen",
+    "kernel": "Kernelversie {kernel}",
+    "measuredAt": "Gemeten op {at}",
+    "disks": "Schijven",
+    "mount": "Koppelpunt",
+    "fsType": "Bestandssysteem",
+    "used": "Gebruikt",
+    "usage": "Gebruik",
+    "usageOf": "Gebruik van {mount}",
+    "noDisks": "Geen schijven gemeld.",
+    "network": "Netwerk",
+    "interface": "Netwerkinterface",
+    "received": "Ontvangen",
+    "sent": "Verzonden",
+    "noInterfaces": "Geen netwerkinterfaces gemeld.",
+    "chartEmpty": "Geen meetwaarden in deze periode.",
+    "cpuAverage": "Gemiddeld",
+    "cpuMax": "Hoogste",
+    "fullestDisk": "Volste schijf"
+  },
   "MonitorTypes": {
     "http": {
       "name": "HTTP(S)-verzoek",
@@ -345,6 +384,10 @@
     "push": {
       "name": "Push (hartslag)",
       "description": "Een taak roept de URL aan. Storing zodra de aanroepen stoppen."
+    },
+    "server": {
+      "name": "Servergezondheid",
+      "description": "Een agent meldt processor, geheugen, schijf, belasting en netwerk van zijn server."
     }
   },
   "MonitorEditor": {
@@ -494,6 +537,23 @@
     "cancel": "Annuleren",
     "regenerated": "De push-URL is nieuw. Pas de taken aan die hem aanroepen.",
     "regenerateFailed": "Een nieuwe push-URL maken lukte niet. Probeer het opnieuw."
+  },
+  "ServerMonitor": {
+    "thresholds": "Drempels",
+    "thresholdsDescription": "De monitor gaat in storing zolang een waarde boven zijn drempel ligt, zodra de herhalingen op zijn. 0 zet een drempel uit.",
+    "cpu": "Processorgebruik (%)",
+    "memory": "Geheugengebruik (%)",
+    "disk": "Schijfgebruik (%)",
+    "percentOff": "0 zet hem uit.",
+    "diskDescription": "Voor elk koppelpunt zonder eigen drempel. 0 zet hem uit.",
+    "load": "Gemiddelde belasting",
+    "loadDescription": "De gemiddelde belasting over 1 minuut. 0 zet hem uit.",
+    "mounts": "Koppelpunten",
+    "mountsDescription": "Een eigen drempel voor een koppelpunt, zoals /data. 0 negeert dat koppelpunt.",
+    "mount": "Koppelpunt",
+    "mountPercent": "Drempel (%)",
+    "removeMount": "Koppelpunt {n} verwijderen",
+    "addMount": "Koppelpunt toevoegen"
   },
   "Settings": {
     "title": "Instellingen",

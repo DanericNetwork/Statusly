@@ -1,0 +1,17 @@
+sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+udev /dev devtmpfs rw,nosuid,relatime,size=8131204k,nr_inodes=2032801,mode=755 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=1631436k,mode=755 0 0
+/dev/sda1 / ext4 rw,relatime,errors=remount-ro 0 0
+securityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0
+cgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate,memory_recursiveprot 0 0
+/dev/sda15 /boot/efi vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii 0 0
+/dev/sdb1 /srv/data\040backup xfs rw,relatime,attr2,inode64,noquota 0 0
+/dev/sdb1 /data xfs rw,relatime,attr2,inode64,noquota 0 0
+/dev/sdc1 /mnt/my\040disk ext4 rw,relatime 0 0
+/dev/loop0 /snap/core20/2105 squashfs ro,nodev,relatime 0 0
+overlay /var/lib/docker/overlay2/3f1c/merged overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/ABC 0 0
+nsfs /run/docker/netns/1c2d nsfs rw 0 0
+/dev/sdd1 /mnt/broken ext4 rw,relatime 0 0
+/dev/sde1 /mnt/empty ext4 rw,relatime 0 0

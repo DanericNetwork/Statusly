@@ -436,6 +436,40 @@ func (q *Queries) ListLocationMonitorIDs(ctx context.Context, location string) (
 	return items, nil
 }
 
+const listLocationMonitorTypes = `-- name: ListLocationMonitorTypes :many
+SELECT DISTINCT m.type
+FROM monitors m
+JOIN monitor_locations l ON l.monitor_id = m.id
+WHERE l.location = $1 AND m.id <> $2
+ORDER BY m.type
+`
+
+type ListLocationMonitorTypesParams struct {
+	Location string
+	ExceptID int64
+}
+
+// The types of the monitors that run from a location, other than one.
+func (q *Queries) ListLocationMonitorTypes(ctx context.Context, arg ListLocationMonitorTypesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listLocationMonitorTypes, arg.Location, arg.ExceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var type_ string
+		if err := rows.Scan(&type_); err != nil {
+			return nil, err
+		}
+		items = append(items, type_)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMonitorLocationNames = `-- name: ListMonitorLocationNames :many
 SELECT monitor_id, location FROM monitor_locations ORDER BY monitor_id, location
 `
@@ -597,6 +631,18 @@ func (q *Queries) LockMonitorsForUpdate(ctx context.Context, ids []int64) ([]int
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOnePerAgentLocation = `-- name: LockOnePerAgentLocation :exec
+SELECT pg_advisory_xact_lock(hashtextextended('statusly.one_per_agent.' || $1::text, 0))
+`
+
+// Makes writes that may put a one-per-agent monitor (one that checks the
+// whole host, such as a server monitor) at a location wait for each other
+// until the transaction ends, so two of them can't both find it free.
+func (q *Queries) LockOnePerAgentLocation(ctx context.Context, location string) error {
+	_, err := q.db.Exec(ctx, lockOnePerAgentLocation, location)
+	return err
 }
 
 const moveLocation = `-- name: MoveLocation :many

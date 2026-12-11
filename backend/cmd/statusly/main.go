@@ -193,11 +193,12 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
-	// checks holds the monitor types: the ones agents check too, push,
-	// which only the master has (a push comes to the master's push URL),
-	// and docker, which only agents check: the master only validates its
-	// configs, so it never talks to a Docker.
-	checks := checkTypes()
+	// checks holds the monitor types: the ones agents check too (server
+	// among them, which only agents check), push, which only the master
+	// has (a push comes to the master's push URL), and docker, which only
+	// agents check: the master only validates its configs, so it never
+	// talks to a Docker.
+	checks := checkTypes(getenv)
 	checks.Register(pushcheck.Type, pushcheck.New())
 	docker, err := dockercheck.New("")
 	if err != nil {

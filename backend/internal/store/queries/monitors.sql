@@ -228,3 +228,17 @@ RETURNING monitor_id;
 -- name: ListLocationMonitorIDs :many
 -- The monitors that run from a location.
 SELECT monitor_id FROM monitor_locations WHERE location = $1 ORDER BY monitor_id;
+
+-- name: LockOnePerAgentLocation :exec
+-- Makes writes that may put a one-per-agent monitor (one that checks the
+-- whole host, such as a server monitor) at a location wait for each other
+-- until the transaction ends, so two of them can't both find it free.
+SELECT pg_advisory_xact_lock(hashtextextended('statusly.one_per_agent.' || sqlc.arg(location)::text, 0));
+
+-- name: ListLocationMonitorTypes :many
+-- The types of the monitors that run from a location, other than one.
+SELECT DISTINCT m.type
+FROM monitors m
+JOIN monitor_locations l ON l.monitor_id = m.id
+WHERE l.location = sqlc.arg(location) AND m.id <> sqlc.arg(except_id)
+ORDER BY m.type;

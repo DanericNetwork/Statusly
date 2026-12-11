@@ -43,7 +43,12 @@ func add(t *testing.T, b *Buffer, rs ...agentapi.Result) []uint64 {
 
 func batch(t *testing.T, b *Buffer, limit int) agentapi.Batch {
 	t.Helper()
-	got, err := b.Batch(limit)
+	return batchOf(t, b, limit, 0)
+}
+
+func batchOf(t *testing.T, b *Buffer, limit, maxBytes int) agentapi.Batch {
+	t.Helper()
+	got, err := b.Batch(limit, maxBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +171,29 @@ func TestSizeLimitDropsTheOldest(t *testing.T) {
 	// All of the batch in flight gone: a new batch, numbered after it.
 	add(t, b, result(5, now))
 	wantBatch(t, batch(t, b, 2), 2, "3,4")
+}
+
+// A new batch stops before its results' JSON passes the byte limit, but
+// carries at least one result; the batch in flight goes out again
+// unchanged whatever the limit.
+func TestBatchByteLimit(t *testing.T) {
+	now := time.Now()
+	v, err := json.Marshal(result(1, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := len(v) // every result here has the same size
+
+	b := open(t, filepath.Join(t.TempDir(), "buffer.db"), Limits{})
+	defer b.Close()
+	add(t, b, result(1, now), result(2, now), result(3, now), result(4, now))
+
+	wantBatch(t, batchOf(t, b, 10, 2*size+size/2), 1, "1,2")
+	wantBatch(t, batchOf(t, b, 10, 1), 1, "1,2")
+	ack(t, b, 1, 1)
+	wantBatch(t, batchOf(t, b, 10, 1), 2, "3")
+	ack(t, b, 2, 2)
+	wantBatch(t, batchOf(t, b, 10, 2*size), 3, "4")
 }
 
 // Results older than the age limit are dropped when the buffer opens and

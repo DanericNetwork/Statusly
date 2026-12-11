@@ -41,6 +41,10 @@ type Result struct {
 	Latency time.Duration
 	// Message says why a check is down, or anything else worth a line.
 	Message string
+	// Metrics is what a check measured besides its status, in its type's
+	// own JSON shape, or nil. Only the server type sets it: an agent sends
+	// it with the result, and the master stores it.
+	Metrics json.RawMessage
 }
 
 // Checker is one monitor type.
@@ -80,6 +84,14 @@ type Pushed interface {
 // agent was revoked, is down until it moves to an agent.
 type AgentOnly interface {
 	AgentOnly()
+}
+
+// OnePerAgent is implemented by an AgentOnly Checker that checks the whole
+// host, such as the server type: one monitor of it per agent says all
+// there is, so the master refuses a second one on the same agent.
+type OnePerAgent interface {
+	AgentOnly
+	OnePerAgent()
 }
 
 // Run runs one check with a timeout and cleans up its result: a panic

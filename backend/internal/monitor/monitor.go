@@ -28,12 +28,14 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
-// Monitor statuses.
+// Monitor statuses. A monitor in a maintenance window in effect is
+// maintenance: it is still checked, but makes no status changes or alerts.
 const (
-	StatusPending = "pending"
-	StatusUp      = "up"
-	StatusDown    = "down"
-	StatusPaused  = "paused"
+	StatusPending     = "pending"
+	StatusUp          = "up"
+	StatusDown        = "down"
+	StatusPaused      = "paused"
+	StatusMaintenance = "maintenance"
 )
 
 // LocationMaster is the location of checks this backend runs itself.

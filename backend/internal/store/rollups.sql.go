@@ -27,7 +27,7 @@ SELECT
     max(latency_ms),
     percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)
 FROM check_results
-WHERE checked_at >= $2
+WHERE checked_at >= $2 AND NOT maintenance
 GROUP BY monitor_id, date_trunc($1::text, checked_at, 'UTC')
 ON CONFLICT (monitor_id, period, bucket_start) DO UPDATE SET
     checks = EXCLUDED.checks,
@@ -47,6 +47,8 @@ type BuildCheckRollupsParams struct {
 // (Re)builds every bucket of the period ('hour' or 'day', in UTC) from the
 // results checked at or after since, which is the start of a bucket. Each
 // bucket is built from all of its results, so building one again is safe.
+// Results checked during maintenance are left out, like paused time, so
+// maintenance counts toward neither uptime nor latency.
 func (q *Queries) BuildCheckRollups(ctx context.Context, arg BuildCheckRollupsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, buildCheckRollups, arg.Period, arg.Since)
 	if err != nil {

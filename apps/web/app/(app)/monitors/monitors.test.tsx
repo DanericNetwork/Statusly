@@ -140,6 +140,33 @@ describe("Monitors", () => {
     expect(loads(calls)).toBe(before);
   });
 
+  it("leaves checks during maintenance out of the uptime, but shows their latency", async () => {
+    mockBackend([WEBSITE], { 1: 123 });
+    renderWithProviders(<Monitors />);
+    await screen.findByText("123 ms");
+
+    act(() => {
+      const source = FakeEventSource.latest();
+      source.send("monitor_state", JSON.stringify({ monitor_id: 1, from: "up", to: "maintenance", at: new Date().toISOString(), message: "" }));
+      source.send(
+        "check_result",
+        JSON.stringify({
+          monitor_id: 1,
+          location: "master",
+          checked_at: new Date().toISOString(),
+          status: "down",
+          latency_ms: 4012,
+          message: "status 503",
+          maintenance: true,
+        }),
+      );
+    });
+
+    expect(within(row("Website")).getByText("4,012 ms")).toBeInTheDocument();
+    expect(within(row("Website")).getByRole("img", { name: "Maintenance" })).toBeInTheDocument();
+    expect(within(row("Website")).getByText("100%")).toBeInTheDocument();
+  });
+
   it("shows a new monitor's first result without a reload", async () => {
     const { calls } = mockBackend([]);
     const { user } = renderWithProviders(<Monitors />);

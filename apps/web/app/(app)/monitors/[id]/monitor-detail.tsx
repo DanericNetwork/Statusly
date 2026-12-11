@@ -7,6 +7,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { MonitorEditor } from "@/components/monitors/monitor-editor";
 import { StatusDot } from "@/components/monitors/status-dot";
 import { monitorType, useTypeText } from "@/components/monitors/types";
@@ -55,13 +56,14 @@ import { Results } from "./results";
 
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "failed" } | { kind: "ready"; monitor: Monitor };
 
-const STATUSES: readonly MonitorStatus[] = ["up", "down", "pending", "paused"];
+const STATUSES: readonly MonitorStatus[] = ["up", "down", "pending", "paused", "maintenance"];
 
 // Adds a live check to the 24h stats, whose series is every check. One the
-// stats already hold, or an older one, changes nothing.
+// stats already hold, an older one, or one during maintenance (which the
+// backend leaves out of its stats) changes nothing.
 function addCheck(stats: Stats, e: CheckResultEvent): Stats {
   const last = stats.series.at(-1);
-  if (last && Date.parse(last.at) >= Date.parse(e.checked_at)) return stats;
+  if (e.maintenance || (last && Date.parse(last.at) >= Date.parse(e.checked_at))) return stats;
   const up = e.status === "up" ? 1 : 0;
   const ms = e.latency_ms;
   return {
@@ -235,6 +237,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
             <h1 className="flex items-center gap-3 font-heading text-xl font-medium tracking-tight">
               <StatusDot status={monitor.status} pulse />
               <span className="truncate">{monitor.name}</span>
+              {monitor.status === "maintenance" && <MaintenanceBadge />}
             </h1>
             <p className="text-sm">
               <span className="font-medium">{tm(`status.${monitor.status}`)}</span>{" "}

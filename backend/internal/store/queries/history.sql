@@ -3,7 +3,7 @@
 -- (before_at, before_id), or the newest without them. The id breaks ties
 -- between results checked at the same moment. The (monitor_id, checked_at)
 -- index covers it.
-SELECT id, checked_at, status, latency_ms, message, source
+SELECT id, checked_at, status, latency_ms, message, source, maintenance
 FROM check_results
 WHERE monitor_id = sqlc.arg(monitor_id)
   AND (sqlc.narg(before_at)::timestamptz IS NULL

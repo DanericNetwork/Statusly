@@ -65,16 +65,18 @@ func (n *Notifier) Validate(config json.RawMessage) error {
 // Secrets names the settings stored encrypted.
 func (n *Notifier) Secrets() []string { return []string{"secret"} }
 
-// payload is the JSON body.
+// payload is the JSON body. maintenance names the window of a maintenance
+// event and is left out otherwise.
 type payload struct {
-	Event           notify.Kind     `json:"event"`
-	Monitor         *notify.Monitor `json:"monitor"`
-	Status          string          `json:"status,omitempty"`
-	Message         string          `json:"message"`
-	Reason          string          `json:"reason,omitempty"`
-	DowntimeSeconds int64           `json:"downtime_seconds,omitempty"`
-	Time            string          `json:"time"`
-	URL             string          `json:"url,omitempty"`
+	Event           notify.Kind         `json:"event"`
+	Monitor         *notify.Monitor     `json:"monitor"`
+	Maintenance     *notify.Maintenance `json:"maintenance,omitempty"`
+	Status          string              `json:"status,omitempty"`
+	Message         string              `json:"message"`
+	Reason          string              `json:"reason,omitempty"`
+	DowntimeSeconds int64               `json:"downtime_seconds,omitempty"`
+	Time            string              `json:"time"`
+	URL             string              `json:"url,omitempty"`
 }
 
 // Send posts the message.
@@ -86,6 +88,7 @@ func (n *Notifier) Send(ctx context.Context, config json.RawMessage, msg notify.
 	body, err := json.Marshal(payload{
 		Event:           msg.Event,
 		Monitor:         msg.Monitor,
+		Maintenance:     msg.Maintenance,
 		Status:          msg.Status,
 		Message:         msg.Text,
 		Reason:          msg.Reason,

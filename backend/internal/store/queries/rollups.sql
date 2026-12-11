@@ -17,6 +17,8 @@ SELECT coalesce(max(timeout_seconds), 0)::integer AS timeout_seconds FROM monito
 -- (Re)builds every bucket of the period ('hour' or 'day', in UTC) from the
 -- results checked at or after since, which is the start of a bucket. Each
 -- bucket is built from all of its results, so building one again is safe.
+-- Results checked during maintenance are left out, like paused time, so
+-- maintenance counts toward neither uptime nor latency.
 INSERT INTO check_rollups (
     monitor_id, period, bucket_start, checks, up, latency_count,
     latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms
@@ -33,7 +35,7 @@ SELECT
     max(latency_ms),
     percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)
 FROM check_results
-WHERE checked_at >= sqlc.arg(since)
+WHERE checked_at >= sqlc.arg(since) AND NOT maintenance
 GROUP BY monitor_id, date_trunc(sqlc.arg(period)::text, checked_at, 'UTC')
 ON CONFLICT (monitor_id, period, bucket_start) DO UPDATE SET
     checks = EXCLUDED.checks,

@@ -24,7 +24,8 @@
     "admin": "Verwaltung",
     "settings": "Einstellungen",
     "users": "Benutzer",
-    "notifications": "Benachrichtigungen"
+    "notifications": "Benachrichtigungen",
+    "maintenance": "Wartung"
   },
   "UserMenu": {
     "label": "Dein Konto",
@@ -143,7 +144,19 @@
     "slugInvalid": "Verwende Kleinbuchstaben, Ziffern und Bindestriche, und beginne und ende mit einem Buchstaben oder einer Ziffer.",
     "descriptionTooLong": "Verwende höchstens 1000 Zeichen.",
     "footerTooLong": "Verwende höchstens 500 Zeichen.",
-    "accentInvalid": "Verwende eine Farbe wie #16a34a."
+    "accentInvalid": "Verwende eine Farbe wie #16a34a.",
+    "maintenanceTitleRequired": "Gib einen Titel ein.",
+    "maintenanceTitleTooLong": "Der Titel darf höchstens 100 Zeichen lang sein.",
+    "maintenanceDescriptionTooLong": "Die Beschreibung darf höchstens 1.000 Zeichen lang sein.",
+    "maintenanceStartRequired": "Wähle, wann sie beginnt.",
+    "maintenanceEndRequired": "Wähle, wann sie endet.",
+    "maintenanceEndBeforeStart": "Das Ende muss nach dem Beginn liegen.",
+    "maintenanceTimeRequired": "Wähle eine Uhrzeit.",
+    "maintenanceDurationRange": "Gib eine Dauer ein, die zur Wiederholung passt: mindestens 1 Minute, höchstens den Zeitraum der Wiederholung.",
+    "maintenanceWeekdaysRequired": "Wähle mindestens einen Tag.",
+    "maintenanceDayOfMonthRange": "Gib einen Tag von 1 bis 31 ein.",
+    "maintenanceCoverageRequired": "Wähle mindestens einen Monitor oder Agenten.",
+    "timeZoneRequired": "Wähle eine Zeitzone."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -201,7 +214,8 @@
       "up": "Erreichbar",
       "down": "Störung",
       "pending": "Ausstehend",
-      "paused": "Pausiert"
+      "paused": "Pausiert",
+      "maintenance": "Wartung"
     },
     "untagged": "Ohne Tag",
     "noMatch": "Keine Monitore passen zu diesen Filtern.",
@@ -1021,7 +1035,8 @@
       "up": "Erreichbar",
       "down": "Störung",
       "pending": "Noch keine Daten",
-      "paused": "Pausiert"
+      "paused": "Pausiert",
+      "maintenance": "In Wartung"
     },
     "uptime": "{percent} verfügbar",
     "uptimeDays": "{percent} in {days} Tagen",
@@ -1035,5 +1050,91 @@
     "empty": "Noch keine Monitore auf dieser Seite.",
     "updated": "Aktualisiert um {time}",
     "metaDescription": "Der aktuelle Status und die Verfügbarkeit von {title}."
+  },
+  "Maintenance": {
+    "title": "Wartung",
+    "description": "Plane Wartungen im Voraus, damit die betroffenen Monitore nicht alarmieren und nicht als Ausfall zählen.",
+    "badge": "Wartung",
+    "add": "Wartungsfenster hinzufügen",
+    "empty": "Keine Wartung geplant",
+    "emptyDescription": "Füge ein Fenster hinzu, bevor du an einem Dienst arbeitest, damit seine Monitore still bleiben.",
+    "loadFailed": "Die Wartungsfenster konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "groups": {
+      "active": "Läuft",
+      "upcoming": "Geplant",
+      "past": "Vergangen"
+    },
+    "window": "Fenster",
+    "when": "Wann",
+    "covers": "Umfasst",
+    "actions": "Aktionen",
+    "actionsFor": "Aktionen für {title}",
+    "disabled": "Deaktiviert",
+    "notifies": "Sendet Benachrichtigungen",
+    "summary": {
+      "once": "Einmalig, {start} {from} – {end} {to} ({zone})",
+      "daily": "Täglich, {from}–{to} ({zone})",
+      "weekly": "Wöchentlich am {days}, {from}–{to} ({zone})",
+      "monthly": "Monatlich am {day}., {from}–{to} ({zone})"
+    },
+    "currentOccurrence": "Jetzt, {range}",
+    "nextOccurrence": "Nächstes Mal: {range}",
+    "noOccurrence": "Keine weiteren Termine",
+    "coverage": "{monitors, plural, =0 {Keine Monitore} one {# Monitor} other {# Monitore}}, {agents, plural, =0 {keine Agenten} one {# Agent} other {# Agenten}}",
+    "edit": "Bearbeiten",
+    "endNow": "Jetzt beenden",
+    "delete": "Löschen",
+    "cancel": "Abbrechen",
+    "endedToast": "{title} ist beendet.",
+    "notActive": "{title} läuft gerade nicht.",
+    "deletedToast": "{title} ist gelöscht.",
+    "failed": "Das hat nicht geklappt. Versuche es erneut.",
+    "deleteTitle": "{title} löschen?",
+    "deleteDescription": "Die Monitore sind dann nicht mehr davon abgedeckt. Das lässt sich nicht rückgängig machen."
+  },
+  "MaintenanceDialog": {
+    "createTitle": "Wartungsfenster hinzufügen",
+    "editTitle": "{title} bearbeiten",
+    "description": "Solange es gilt, werden die betroffenen Monitore weiter geprüft, alarmieren aber nicht und zählen nicht als Ausfall.",
+    "title": "Titel",
+    "titlePlaceholder": "Datenbank-Upgrade",
+    "descriptionLabel": "Beschreibung",
+    "recurrence": "Wiederholen",
+    "recurrences": {
+      "once": "Einmalig",
+      "daily": "Jeden Tag",
+      "weekly": "Jede Woche",
+      "monthly": "Jeden Monat"
+    },
+    "startsAt": "Beginnt",
+    "endsAt": "Endet",
+    "startDate": "Erster Tag",
+    "startTime": "Startzeit",
+    "duration": "Dauer (Minuten)",
+    "durationDescription": "Höchstens {max} Minuten.",
+    "weekdays": "Tage",
+    "dayOfMonth": "Tag des Monats",
+    "dayOfMonthDescription": "31 ist in kürzeren Monaten der letzte Tag.",
+    "timeZone": "Zeitzone",
+    "monitors": "Monitore",
+    "monitorsDescription": "Die betroffenen Monitore.",
+    "noMonitors": "Noch keine Monitore.",
+    "monitorsFailed": "Die Monitore konnten nicht geladen werden.",
+    "agents": "Agenten",
+    "agentsDescription": "Umfasst jeden Monitor, der von diesen Orten aus geprüft wird.",
+    "noAgents": "Noch keine Agenten.",
+    "thisServer": "Dieser Server",
+    "agentMonitors": "{count, plural, one {# Monitor} other {# Monitore}}",
+    "enabled": "Aktiv",
+    "enabledDescription": "Ein ausgeschaltetes Fenster gilt nie.",
+    "notify": "Benachrichtigen",
+    "notifyDescription": "Bei Beginn und Ende benachrichtigen, über die Kanäle der betroffenen Monitore.",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "create": "Fenster hinzufügen",
+    "saved": "{title} ist gespeichert.",
+    "created": "{title} ist hinzugefügt.",
+    "saveFailed": "Das Fenster konnte nicht gespeichert werden. Versuche es erneut."
   }
 }

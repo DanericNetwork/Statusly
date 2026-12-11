@@ -21,7 +21,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     auth/              the sign-in form, the form that asks for a link by mail and the frame around
                        signed-out pages
     monitors/          the monitor editor, its fields (shared with the channel dialog), its channel picker,
-                       the status dot and uptime bar, and one file per monitor type in types/
+                       the status dot, maintenance badge and uptime bar, and one file per monitor type in types/
+    maintenance/       the maintenance window dialog
     notifications/     the notification channel dialog, and one file per channel type in types/
     public-status/     a status page as the public sees it, with one component per style in styles/
     settings/          the settings form, shared by the setup wizard and the admin settings page,
@@ -34,6 +35,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        admin-users.ts (admin users client), settings.ts (settings to form values and back),
                        monitors.ts (monitors client), notifications.ts (notification channels client),
                        status-pages.ts (status pages client), public-status.ts (a status page's public data),
+                       maintenance.ts (maintenance windows client),
                        http.ts (URL and header helpers for forms), backend.ts (BACKEND_URL for server code)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup;
                        404s a status page that isn't published
@@ -70,6 +72,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine and
                        uptime stats
   internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos and favicons
+  internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
+  internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
@@ -272,7 +276,7 @@ Migrations live in `backend/migrations/` and are embedded in the binary. To chan
 
 ### Queries
 
-Write SQL in `backend/internal/store/queries/<area>.sql`, then run `make sqlc` and commit the generated code in `backend/internal/store/`. sqlc reads the schema from the migrations. `make sqlc` runs a pinned sqlc version through `go run`, so nothing needs installing, and `make sqlc && git diff --exit-code` stays clean. Types: `timestamptz` becomes `time.Time` (`*time.Time` when nullable), `inet` becomes `netip.Addr`, and other nullable columns become pointers.
+Write SQL in `backend/internal/store/queries/<area>.sql`, then run `make sqlc` and commit the generated code in `backend/internal/store/`. sqlc reads the schema from the migrations. `make sqlc` runs a pinned sqlc version through `go run`, so nothing needs installing, and `make sqlc && git diff --exit-code` stays clean. Types: `timestamptz` becomes `time.Time` (`*time.Time` when nullable), `timestamp` (a wall-clock time without a zone) a UTC `time.Time`, `inet` becomes `netip.Addr`, and other nullable columns become pointers.
 
 ### Database tests
 
@@ -445,7 +449,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 * **Types are Go code.** A monitor's `type` names a checker in `backend/internal/check`, registered by name in a `check.Registry` in `serve`; there is no table of types. `config` is a JSON object with that type's own settings, which its checker's `Validate` checks before anything is stored, and its `Check` uses to check the target (see [The check engine](#the-check-engine)). A problem with one setting comes back under `fields` as `config.<setting>`, a problem with the whole config as `config`. An unknown type answers `422` with `fields.type`. The package imports no database code, so the agent can reuse the checkers.
 * **Secrets in a config**, such as a password, are the settings the type's checker names in `Secrets()` (`check.SecretHolder`). They are stored encrypted with `crypt.Box` (context `monitor_config:<setting>`), the API shows them masked (`crypt.Mask`), and the check engine decrypts them right before a check. To keep a secret when editing a config, leave it out; send `""` or `null`, or drop the object that holds it, to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret that no longer decrypts (another `APP_SECRET_KEY`) shows as `…`, and its checks are down ("the stored secret …: can't decrypt with this APP_SECRET_KEY").
 * **Limits.** `interval_seconds` is 20 to 86400 (default 60), `timeout_seconds` is at least 1 and shorter than the interval (default 10), `retries` is 0 to 10 (default 0): the failed checks in a row a monitor tolerates before it goes down. A `name` has 1 to 100 characters. `tags` are trimmed, with empty ones and repeats dropped; at most 20, of at most 40 characters each.
-* **Status** is `pending` (not checked yet), `up`, `down` or `paused`; `status_since` says since when. A new monitor is `pending`.
+* **Status** is `pending` (not checked yet), `up`, `down`, `paused` or `maintenance` (in a [maintenance window](#maintenance-windows)); `status_since` says since when. A new monitor is `pending`.
 * **Pausing** sets the status to `paused`; the check engine claims no paused monitor. **Resuming** sets it to `pending` and starts over: due at once, with no failed checks counted. Both are recorded in `monitor_events` and sent as `monitor_state`, like a change the check engine makes. Pausing a paused monitor, or resuming a running one, changes nothing.
 * **Changes wake the check engine.** Every write sends `NOTIFY monitors_changed` (payload: the monitor's id) in its transaction, so listeners hear it on commit and a refused write sends nothing. A shorter interval applies from now, not only once the old one ends.
 
@@ -461,7 +465,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `POST /api/monitors/{id}/push-token` | signed in, CSRF | A push monitor's new push token; the old URL stops working at once → `{"monitor"}`; `409` (`"code": "not_push_monitor"`) for another type, `404` for an unknown id |
 | `GET`, `POST /api/push/{token}` | anyone with the token | Records a push (see [Push monitors](#push-monitors)) → `{"ok": true}`; `404` for an unknown token, `400` for a bad query, `429` over a rate limit |
 | `GET /api/monitors/{id}/stats` | signed in | `?range=24h`, `7d`, `30d` or `90d` (default `24h`) → uptime, average latency and a series for charts (see [Uptime stats](#uptime-stats)); `400` with `fields.range` for another range, `404` for an unknown id |
-| `GET /api/monitors/{id}/results` | signed in | The raw results, newest first, a page at a time: `?limit=` (1 to 100, default 25) and `?before=` (the `next` of the previous page) → `{"results", "next"}`, each result `{"id", "checked_at", "status", "latency_ms", "message", "source"}`; `next` is `null` on the last page. `400` with `fields.limit` or `fields.before`, `404` for an unknown id |
+| `GET /api/monitors/{id}/results` | signed in | The raw results, newest first, a page at a time: `?limit=` (1 to 100, default 25) and `?before=` (the `next` of the previous page) → `{"results", "next"}`, each result `{"id", "checked_at", "status", "latency_ms", "message", "source", "maintenance"}` (`maintenance`: checked during a maintenance window); `next` is `null` on the last page. `400` with `fields.limit` or `fields.before`, `404` for an unknown id |
 | `GET /api/monitors/{id}/outages` | signed in | The outages, newest first, paged like `results` → `{"outages", "next"}`, each `{"id", "started_at", "ended_at", "message"}` (see [The monitor page](#the-monitor-page)) |
 | `GET /api/monitors/{id}/notifications` | signed in | The notifications of the monitor's events, newest first, paged like `results` → `{"notifications", "next"}`, each `{"id", "event", "channel": {"id", "name", "type"}, "status", "attempts", "created_at", "sent_at", "next_attempt_at", "last_error"}`. `status` is `pending` (not tried yet), `retrying` (failed, tried again at `next_attempt_at`), `sent` or `failed` (given up on); `last_error` is the latest failed try's, also after a retry succeeded |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
@@ -472,9 +476,9 @@ The tables:
 
 | Table | What it holds |
 | -- | -- |
-| `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint). A push monitor's token is in `push_token`, encrypted with `crypt.Box` (context `monitor_push_token`) so the editor can show it, and its SHA-256 in `push_token_hash` (unique), which a push is looked up by. |
+| `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint); a paused monitor is never put in `maintenance`. A push monitor's token is in `push_token`, encrypted with `crypt.Box` (context `monitor_push_token`) so the editor can show it, and its SHA-256 in `push_token_hash` (unique), which a push is looked up by. |
 | `monitor_locations` | Where a monitor runs from: `master` (the backend itself) or an agent's id, each with its own `next_run_at`, status and run of failed checks (`failures`). For now every monitor has one row, `master`, due at once when the monitor is created. |
-| `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message` and the `source` location. Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
+| `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message`, the `source` location and `maintenance` (checked while the monitor was in maintenance). Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
 | `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
@@ -484,7 +488,7 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 
 `/monitors` in the web app (`app/(app)/monitors/`) is the home page: `/` redirects there (`redirects()` in `next.config.ts`).
 
-* **What it shows.** Every monitor, grouped by tag (a monitor shows under each of its tags, untagged ones last; without any tags it is one list), with its status dot, name (a link to [its page](#the-monitor-page)), target, type, last latency and the last 24 hours as one bar per hour with the share of checks that were up. Search matches the name, the target and the tags; the status chips, the tag and the type filter narrow the list. A new install shows an empty state with an "Add monitor" button.
+* **What it shows.** Every monitor, grouped by tag (a monitor shows under each of its tags, untagged ones last; without any tags it is one list), with its status dot, name (a link to [its page](#the-monitor-page)), target, type, last latency and the last 24 hours as one bar per hour with the share of checks that were up. A monitor in a [maintenance window](#maintenance-windows) has a blue dot and a "Maintenance" badge. Search matches the name, the target and the tags; the status chips, the tag and the type filter narrow the list. A new install shows an empty state with an "Add monitor" button.
 * **How it loads.** `GET /api/monitors` and `GET /api/monitors/summary` together, again on every (re)connect of the event stream, and again when an event names a monitor the page doesn't know (one added in another tab).
 * **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status, a pause or resume in another tab included. A load that answers after a newer event keeps the event's check.
 * **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
@@ -499,13 +503,13 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 
 `/monitors/[id]` in the web app (`app/(app)/monitors/[id]/`) shows one monitor with its history. The page reads the id from the route inside `Suspense` and loads everything in the browser.
 
-* **Header.** The status with since when (`status_since`), the target, the type and the interval. Edit opens the editor, pause and resume apply at once, and delete asks first, then goes back to `/monitors`. An unknown id shows "This monitor doesn't exist."
+* **Header.** The status with since when (`status_since`), the target, the type and the interval; a "Maintenance" badge while the monitor is in a maintenance window. Edit opens the editor, pause and resume apply at once, and delete asks first, then goes back to `/monitors`. An unknown id shows "This monitor doesn't exist."
 * **Uptime.** One tile per range (`24h`, `7d`, `30d`, `90d`) with its uptime and average response time, from `GET /api/monitors/{id}/stats`; all four are read when the page loads.
 * **Response time chart.** The average response time of the chosen range (`components/ui/chart.tsx`, Recharts): every check for 24 hours, else one point per hourly or daily bucket. The line breaks wherever no check ran, so paused time shows as a gap: a 24-hour series breaks where two checks are more than two intervals apart, a bucketed one at every bucket without checks (`chartPoints()` in `lib/monitors.ts`).
 * **Last 90 days.** One bar per UTC day from the daily buckets of the `90d` stats, coloured like the dashboard's bar.
 * **Outages.** From `GET /api/monitors/{id}/outages`, newest first: each event that took the monitor `down` is an outage, and the next event of the monitor ends it, whatever it changed to (`up`, `paused`, …). Each row has its start, end ("Ongoing" while it lasts), duration and the check's message. "Show more" reads the next page.
 * **Notifications.** From `GET /api/monitors/{id}/notifications`, newest first: when each alert was queued, its event (down or back up), the channel, how its delivery went (queued, retrying with the next try, sent with the number of tries, or failed) and the last error. "Show more" reads the next page.
-* **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older".
+* **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older". A check taken during maintenance has a "Maintenance" badge.
 * **Live.** `monitor_state` sets the status and reads the first page of outages and notifications again, so a new outage and its alerts appear at the top. `notification_result` for this monitor reads the first page of notifications again, so a send shows as it ends. `check_result` adds the check to the 24-hour chart and, while the first page of checks is shown, reads it again. A later page stays as it is. Every (re)connect of the event stream reads everything again.
 
 ### The check engine
@@ -515,13 +519,13 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 * **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type"). Checkers share a few helpers, so every type reads its config and words its failures the same way: `check.Decode` reads a config, refuses unknown settings and turns a setting of the wrong kind into a field error; `check.TimeoutReason` and `check.NetReason` give the messages for a timeout and for DNS and connection failures.
 * **Claiming.** The engine claims due `monitor_locations` rows of location `master`, as many as it has free slots (`check_concurrency`, read before every claim, so a change applies at once). The claim takes the rows with `FOR UPDATE SKIP LOCKED` and moves each `next_run_at` to the claim time plus the interval in the same statement. Two backends therefore never check a monitor twice, and a backend that dies mid-check delays that monitor by at most one interval. Paused monitors are never claimed.
 * **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
-* **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check.
+* **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check. A monitor in maintenance keeps its status: the result is written with `maintenance` set and the location's state moves on, but there is no status change, event or alert (see [Maintenance windows](#maintenance-windows)).
 * **State machine.** `backend/internal/check/state` turns a location's state and its failed checks in a row into the next state for each result, with no database code, so the agent applies the same rules. One success makes a location `up` and clears its failures. A failure counts; on failure `retries + 1` in a row the location goes `down`. Until then it keeps its state, so a new monitor with `retries = 2` stays `pending` through two failures and goes down on the third.
 * **Notifications.** In the result's transaction, so listeners hear them on commit; pausing and resuming send `monitor_state` too. Browsers get them through [live updates](#live-updates):
 
   | Channel | When | Payload |
   | -- | -- | -- |
-  | `check_result` | Every result | `{"monitor_id", "location", "checked_at", "status", "latency_ms", "message"}`; `latency_ms` is `null` when the result measured none (a push without `ping`, a missed push) |
+  | `check_result` | Every result | `{"monitor_id", "location", "checked_at", "status", "latency_ms", "message", "maintenance"}`; `latency_ms` is `null` when the result measured none (a push without `ping`, a missed push); `maintenance` is `true` for a check during maintenance |
   | `monitor_state` | The monitor's status changes | `{"monitor_id", "from", "to", "at", "message"}` |
 
 * **Shutdown.** On SIGTERM the engine stops claiming. Running checks get 20 seconds to finish and are recorded. A check still running after that is canceled and not recorded, since it says nothing about the target; its monitor is checked again one interval after the claim, on this backend or another.
@@ -656,7 +660,7 @@ curl -fsS -m 10 --retry 3 -o /dev/null "https://status.example.com/api/push/TOKE
 
 ### Uptime stats
 
-Uptime is the share of checks that were up. A paused monitor has no checks, so paused time counts as neither up nor down. A failed check counts as down even while retries keep the monitor from going down.
+Uptime is the share of checks that were up. A paused monitor has no checks, so paused time counts as neither up nor down. Checks during a [maintenance window](#maintenance-windows) are kept but left out of the rollups, so maintenance counts as neither too, for latency as well. A failed check counts as down even while retries keep the monitor from going down.
 
 * **Rollups.** The `build_rollups` [housekeeping](#housekeeping) job sums up `check_results` into `check_rollups` every 5 minutes, per hour and per UTC day, the current hour and day included. It rebuilds each bucket it touches from all of its results, so building one again is safe. Each run rebuilds every bucket from the newest hourly bucket on, and from as far back as the longest monitor timeout plus a few minutes, because a result is written up to its monitor's timeout after its `checked_at`.
 * **Ranges.** The totals of a range come from the rollups: hourly for `24h` and `7d`, from the start of the hour that long ago; daily for `30d` and `90d`, from the start of that UTC day. So they trail the checks by up to 5 minutes. The series is every result of the last 24 hours for `24h`, else one point per hourly (`7d`) or daily bucket. Buckets without checks are left out.
@@ -718,7 +722,7 @@ A notification channel is a place alerts go to, such as a webhook, a Discord or 
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
 * **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL and Telegram its bot token.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
-* **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down.
+* **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down. A monitor in maintenance sends nothing; a [maintenance window](#maintenance-windows) that asks for it sends `maintenance_started` and `maintenance_ended` once each, to every enabled channel of the monitors it covers.
 * **Messages** are in the site's `default_language` (nl, en or de) and link to `<public_url>/monitors/{id}`.
 
 | Route | Who | What it does |
@@ -767,12 +771,13 @@ The `webhook` type sends every message as a `POST` with a JSON body.
 | `headers` | Optional. Extra request headers. They are stored and shown as entered, so they are not secret. |
 | `secret` | Optional, at most 256 characters. Signs the body. Stored encrypted and shown masked. |
 
-The body is `{"event", "monitor", "status", "message", "reason", "downtime_seconds", "time", "url"}`:
+The body is `{"event", "monitor", "maintenance", "status", "message", "reason", "downtime_seconds", "time", "url"}`:
 
-* `event` is `monitor_down`, `monitor_up` or `test`.
-* `monitor` is `{"id", "name"}`, or `null` for a test.
+* `event` is `monitor_down`, `monitor_up`, `maintenance_started`, `maintenance_ended` or `test`.
+* `monitor` is `{"id", "name"}`, or `null` for a test or a maintenance window.
+* `maintenance` is `{"id", "title"}` of the window for `maintenance_started` and `maintenance_ended`, and left out otherwise.
 * `message` is the text in the site's language; `time` is RFC 3339 in UTC.
-* `status`, `reason`, `downtime_seconds` and `url` are left out when empty.
+* `status`, `reason`, `downtime_seconds` and `url` are left out when empty; a maintenance event links to `/maintenance`.
 
 With a secret, the header `X-Statusly-Signature` is `sha256=` plus the hex HMAC-SHA256 of the raw body, keyed with the secret. Check it against the raw body, before parsing it, for example in Node:
 
@@ -907,7 +912,7 @@ The table `push_subscriptions` holds one row per device: `user_id`, the unique `
 
 A status page is a public page that shows a selection of monitors, in groups. There can be many, each at its own address (`slug`) and with its own looks. The routes live in `backend/internal/statuspage`. Like monitors, pages are shared by every signed-in user; the admin routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished. A page is not public until `published` is set; then anyone can read it under `/api/public/status/{slug}` and open it at `/status/<slug>`.
 
-* **Slug.** 1 to 64 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. It is trimmed and put in lower case before it is checked. The app's own paths are reserved and refused (`admin`, `api`, `setup`, `login`, `signup`, `monitors`, `notifications`, `status-pages`, `account`, `reset-password` and a few more; `reservedSlugs` in `statuspage.go`). A slug another page uses answers `422` with `fields.slug`; the unique index decides, so two pages saved at once can't both get it.
+* **Slug.** 1 to 64 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. It is trimmed and put in lower case before it is checked. The app's own paths are reserved and refused (`admin`, `api`, `setup`, `login`, `signup`, `monitors`, `notifications`, `status-pages`, `maintenance`, `account`, `reset-password` and a few more; `reservedSlugs` in `statuspage.go`). A slug another page uses answers `422` with `fields.slug`; the unique index decides, so two pages saved at once can't both get it.
 * **Styles are Go code.** `style` is one of `statuspage.Styles`: `bars` (the default), `list` or `cards`. The database only checks that it is set, so a new style needs a new value there and a component in the web app, and no migration.
 * **Looks.** `title` (1 to 100 characters), `description` (up to 1000), `footer_text` (up to 500), `accent_color` (`#rrggbb`, stored in lower case; `""` or `null` uses the theme's colour), `theme` (`light`, `dark` or `auto`, the default, which follows the visitor's system), `show_uptime` (default `true`), `show_response_times` (default `false`: response times say something about the infrastructure, so they are shown only when asked for), `history_days` (`30`, `60` or `90`, the default), `published` and `noindex` (both default `false`).
 * **Layout.** A page has groups in order, each with a name (may be empty: the monitors show without a heading) and monitors in order. A monitor is on a page at most once; its `display_name`, when set, replaces its own name there. `PUT …/layout` replaces the whole layout in one transaction: the page row is locked, so two saves don't interleave, and the monitors are locked with `FOR KEY SHARE`, so none can be deleted halfway. A refused layout leaves the stored one as it was. At most 50 groups and 200 monitors per page; names up to 100 characters. A problem comes back under `fields` by its place, such as `groups.1.monitors.0.monitor_id`.
@@ -973,6 +978,44 @@ Save sends what changed: the settings with `PATCH`, the layout with `PUT …/lay
 * **The `bars` style** shows each group with one row per monitor: its status, uptime and (when shown) average response time, and a bar per day of history. Pointing at a day, or tapping it, shows its date and checks; screen readers get the uptime of the whole bar.
 * **The `list` style** is for pages with many monitors: one short row per monitor with its status dot, name and (when shown) uptime over the last 30 days, whatever the page's history.
 * **The `cards` style** shows each group as a grid of tiles: the monitor's name, status, uptime over the page's history and, when response times are shown, a sparkline of each day's average response time in the accent colour with the overall average under it. Days without one break the line. The grid follows the width it gets (one, two or three columns), so the editor's preview shows it as the public page would at that width.
+
+## Maintenance windows
+
+A maintenance window is planned work: while it is in effect, its monitors don't alert and don't count as downtime. The routes live in `backend/internal/maintenance`. Like monitors, windows are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+
+* **What it covers.** Chosen monitors (`monitor_ids`), every monitor run from chosen locations (`locations`: an agent's id, or `master` for the backend itself), or both. A monitor added later to a location is covered too. At least one monitor or location is required.
+* **When.** `starts_at` is a wall-clock time (`2026-12-13T02:00`) in `time_zone` (an IANA name, the site's `time_zone` by default), and `duration_minutes` how long each occurrence lasts (default 60). Instead of the duration, `ends_at` (a wall-clock time in the same zone) may be sent. `recurrence` is `once` (the default), `daily`, `weekly` on `weekdays` (0 is Sunday to 6 Saturday; the start's weekday by default) or `monthly` on `day_of_month` (1 to 31, the start's day by default; a month without that day uses its last day). A recurring window runs from the date of `starts_at` on, at its time of day. An occurrence lasts at most 31 days (`once`), a day (`daily`), a week (`weekly`) or 28 days (`monthly`).
+* **Time zones.** Occurrences are worked out from the rule in `backend/internal/maintenance/schedule`, with no database code, so the agent can apply the same windows. A window at 02:00 stays at 02:00 local time across DST changes. On the night the clocks change, a start that doesn't exist (clocks going forward) moves on by the gap, a start that exists twice (clocks going back) is the first of the two, and an occurrence never lasts shorter than its duration: Sunday 02:00–03:00 in Europe/Amsterdam runs 03:00–04:00 on the last Sunday of March, and 02:00 CEST–03:00 CET on the last Sunday of October.
+* **`enabled`** (default `true`) turns a window on or off; a window that is off never applies.
+* **During a window** its monitors are `maintenance`. Their checks keep running and are recorded with `maintenance` set, but they make no status changes, events or alerts, and they are left out of the rollups, so maintenance time counts toward neither uptime nor latency (see [Uptime stats](#uptime-stats)). A paused monitor stays paused; one resumed during a window goes into maintenance. On a public status page a monitor in maintenance doesn't count toward the overall status, like a paused one.
+* **When it ends**, each of the monitor's locations starts over from its newest check, as if that were its first: `up` when it was up; when it failed, `down` (with the alert) once the monitor's `retries` are used up, so at once without retries, else `pending` until the checks after it use them up. The monitor's status follows as after any check, with a `monitor_events` row.
+* **Notifications.** With `notify` set (default off), the start and the end of each occurrence send `maintenance_started` and `maintenance_ended` (see [Notifications](#notifications)) to every enabled channel linked to a monitor the window covers, once per channel.
+* **End now** ends the occurrence in effect at once; a recurring window still runs its later occurrences. Changing a window's schedule starts it over.
+* **Applying the windows.** `statusly serve` runs `Run` on every backend. It applies the windows at start, after every window or monitor write (`LISTEN maintenance_changed` and `monitors_changed`), and at the next start or end of any window, at least once a minute. Each run is one transaction under `pg_try_advisory_xact_lock`, so one backend at a time does it and a start or end is announced once; `running_since` remembers the occurrence in effect, also across restarts. The routes also apply them before they answer, so the answer and the monitors already show a change.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/maintenance` | signed in | `{"windows", "locations"}`: every window by title, and every location monitors run from, by name, as `{"location", "monitors"}`, for the agent picker |
+| `POST /api/maintenance` | signed in, CSRF | `{"title", "description", "recurrence", "starts_at", "duration_minutes" or "ends_at", "weekdays", "day_of_month", "time_zone", "enabled", "notify", "monitor_ids", "locations"}`; `title` and `starts_at` are required → `201 {"window"}`; `422` with `fields` (`monitor_ids` for an unknown monitor or when nothing is covered) |
+| `GET /api/maintenance/{id}` | signed in | `{"window"}`; `404` for an unknown id |
+| `PATCH /api/maintenance/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is → `{"window"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
+| `DELETE /api/maintenance/{id}` | signed in, CSRF | Deletes the window; one in effect announces its end (with `notify`) and its monitors leave maintenance → `204`; `404` for an unknown id |
+| `POST /api/maintenance/{id}/end-now` | signed in, CSRF | Ends the occurrence in effect → `{"window"}`; `409` (`"code": "not_active"`) when none is, `404` for an unknown id |
+
+A window is `{"id", "title", "description", "recurrence", "starts_at", "ends_at", "duration_minutes", "weekdays", "day_of_month", "time_zone", "enabled", "notify", "monitor_ids", "locations", "state", "current", "next", "created_at", "updated_at"}`. `starts_at` and `ends_at` are wall-clock times in `time_zone`; `current` (the occurrence in effect) and `next` (the next one to start) are `{"starts_at", "ends_at"}` instants in UTC, or `null`. `state` is `active` (in effect), `upcoming`, `past` (no occurrence left) or `disabled`. Title: 1 to 100 characters; description: at most 1000; at most 500 monitors and 50 locations.
+
+The tables:
+
+| Table | What it holds |
+| -- | -- |
+| `maintenance_windows` | The settings above; `starts_at` is a `timestamp` (no time zone). `running_since` is the start of the occurrence in effect as last applied, `ended_occurrence` the start of one ended with "end now". |
+| `maintenance_monitors` | What each window covers: one row per monitor (`monitor_id`) or location (`location`). Deleting a window or a monitor deletes its rows. |
+
+### The maintenance page
+
+`/maintenance` in the web app (`app/(app)/maintenance/`) lists every window in three groups: in progress, upcoming (a window that is off shows there with a "Disabled" badge) and past. Each row has the title, the recurrence with its local times and time zone, the current or next occurrence in the viewer's time, how many monitors and agents it covers, and a bell when it sends notifications. Each row's menu edits the window, ends it now (in progress only) or deletes it after asking. The list reads again on every `monitor_state` event to or from `maintenance`, and every 30 seconds. The sidebar links to it for every signed-in user.
+
+**The editor** (`components/maintenance/window-dialog.tsx`) asks for the title, description and recurrence: a one-off window has a start and an end, a recurring one a first day, a start time and a duration, plus the weekdays (weekly) or the day of the month (monthly). Then the time zone (the browser's for a new window), the monitors and agents it covers (`master` shows as "This server"), and the enabled and notify switches. The backend's `422` `fields` land on the matching fields.
 
 ## Background queues
 

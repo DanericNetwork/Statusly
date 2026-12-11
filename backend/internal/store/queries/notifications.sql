@@ -68,6 +68,15 @@ FROM monitor_channels mc
 JOIN notification_channels c ON c.id = mc.channel_id
 WHERE mc.monitor_id = sqlc.arg(monitor_id) AND c.enabled;
 
+-- name: QueueChannelNotifications :execrows
+-- One notification per enabled channel linked to any of the monitors,
+-- about none of them, such as the start of a maintenance window.
+INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
+SELECT DISTINCT mc.channel_id, sqlc.arg(event)::text, sqlc.arg(payload)::jsonb, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
+FROM monitor_channels mc
+JOIN notification_channels c ON c.id = mc.channel_id
+WHERE mc.monitor_id = ANY(sqlc.arg(monitor_ids)::bigint[]) AND c.enabled;
+
 -- name: NotifyNotifications :exec
 -- Sent inside the queueing transaction, so workers wake on commit and a
 -- rolled-back change wakes nobody.

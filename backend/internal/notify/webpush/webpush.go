@@ -175,6 +175,10 @@ func (n *Notifier) payloadFor(msg notify.Message) payload {
 		p.URL = "/monitors/" + strconv.FormatInt(msg.Monitor.ID, 10)
 		p.Tag = "monitor-" + strconv.FormatInt(msg.Monitor.ID, 10)
 	}
+	if msg.Maintenance != nil {
+		p.URL = "/maintenance"
+		p.Tag = "maintenance-" + strconv.FormatInt(msg.Maintenance.ID, 10)
+	}
 	if utf8.RuneCountInString(p.Body) > maxBody {
 		p.Body = string([]rune(p.Body)[:maxBody-1]) + "…"
 	}

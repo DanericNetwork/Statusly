@@ -23,8 +23,10 @@ import (
 )
 
 const (
-	// channelMonitorsChanged wakes the worker after a monitor write.
-	channelMonitorsChanged = "monitors_changed"
+	// ChangedChannel is the NOTIFY channel of every monitor write. It
+	// wakes the check engine, and the maintenance windows for a new or
+	// resumed monitor.
+	ChangedChannel = "monitors_changed"
 	// recordTimeout bounds writing one result. It runs even during
 	// shutdown, so a finished check isn't lost.
 	recordTimeout = 5 * time.Second
@@ -75,7 +77,7 @@ func (s *Service) Worker(concurrency func() int) *Worker {
 func (w *Worker) Run(ctx context.Context) {
 	wake := make(chan struct{}, 1)
 	var listening sync.WaitGroup
-	listening.Go(func() { queue.Listen(ctx, w.s.pool, channelMonitorsChanged, wake, w.log) })
+	listening.Go(func() { queue.Listen(ctx, w.s.pool, ChangedChannel, wake, w.log) })
 	defer listening.Wait()
 
 	checkCtx, cancelChecks := context.WithCancel(context.WithoutCancel(ctx))
@@ -224,13 +226,16 @@ func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRo
 
 // resultNotice is the payload of NOTIFY check_result. LatencyMs is null
 // when the result measured none, such as a push without a ping.
+// Maintenance marks a check that ran during maintenance, which counts
+// toward no uptime.
 type resultNotice struct {
-	MonitorID int64        `json:"monitor_id"`
-	Location  string       `json:"location"`
-	CheckedAt time.Time    `json:"checked_at"`
-	Status    check.Status `json:"status"`
-	LatencyMs *int32       `json:"latency_ms"`
-	Message   string       `json:"message"`
+	MonitorID   int64        `json:"monitor_id"`
+	Location    string       `json:"location"`
+	CheckedAt   time.Time    `json:"checked_at"`
+	Status      check.Status `json:"status"`
+	LatencyMs   *int32       `json:"latency_ms"`
+	Message     string       `json:"message"`
+	Maintenance bool         `json:"maintenance"`
 }
 
 // stateNotice is the payload of NOTIFY monitor_state.
@@ -276,31 +281,48 @@ func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.R
 // apply writes one result of a locked monitor's locked location, in q's
 // transaction: the result, the location's new state and the monitor's
 // status derived from its locations, with an event, NOTIFY monitor_state
-// and the alerts when that changes.
+// and the alerts when that changes. A monitor in maintenance keeps its
+// status: the result is recorded as a maintenance check, and its location
+// state is worked out again when the maintenance ends.
 func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, loc store.MonitorLocation,
 	at time.Time, status check.Status, message string, latency *int32,
 ) error {
+	maintenance := m.Status == StatusMaintenance
 	err := q.InsertCheckResult(ctx, store.InsertCheckResultParams{
 		MonitorID: m.ID, CheckedAt: at, Status: string(status), LatencyMs: latency,
-		Message: message, Source: loc.Location,
+		Message: message, Source: loc.Location, Maintenance: maintenance,
 	})
 	if err != nil {
 		return err
 	}
 	next, _ := state.Next(state.Location{State: state.State(loc.Status), Failures: int(loc.Failures)}, int(m.Retries), status)
-	err = q.SetMonitorLocationState(ctx, store.SetMonitorLocationStateParams{
-		MonitorID: m.ID, Location: loc.Location, Status: string(next.State),
-		Failures: int32(min(next.Failures, math.MaxInt32)), //nolint:gosec // bounded by min
-	})
-	if err != nil {
+	if err := setLocationState(ctx, q, m.ID, loc.Location, next); err != nil {
 		return err
 	}
 	if err := notifyJSON(ctx, q.NotifyCheckResult, resultNotice{
 		MonitorID: m.ID, Location: loc.Location, CheckedAt: at, Status: status, LatencyMs: latency, Message: message,
+		Maintenance: maintenance,
 	}); err != nil {
 		return err
 	}
+	if maintenance {
+		return nil
+	}
+	return settle(ctx, q, m, at, message)
+}
 
+// setLocationState stores a location's state.
+func setLocationState(ctx context.Context, q *store.Queries, id int64, location string, l state.Location) error {
+	return q.SetMonitorLocationState(ctx, store.SetMonitorLocationStateParams{
+		MonitorID: id, Location: location, Status: string(l.State),
+		Failures: int32(min(l.Failures, math.MaxInt32)), //nolint:gosec // bounded by min
+	})
+}
+
+// settle derives a locked monitor's status from its locations, in q's
+// transaction, and when that differs from m's records the change and
+// queues its alerts. message says why, such as the last check's message.
+func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time, message string) error {
 	locations, err := q.ListMonitorLocationStates(ctx, m.ID)
 	if err != nil {
 		return err

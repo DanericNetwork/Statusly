@@ -81,7 +81,11 @@ export function TextInputField({
   placeholder,
   autoComplete = "off",
   ...common
-}: Common & { type?: "text" | "url" | "password"; placeholder?: string; autoComplete?: string }) {
+}: Common & {
+  type?: "text" | "url" | "password" | "date" | "time" | "datetime-local";
+  placeholder?: string;
+  autoComplete?: string;
+}) {
   return (
     <Controlled
       {...common}

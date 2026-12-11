@@ -7,6 +7,7 @@ const COLORS: Record<MonitorStatus, string> = {
   down: "bg-destructive",
   pending: "bg-warning",
   paused: "bg-muted-foreground/50",
+  maintenance: "bg-maintenance",
 };
 
 // A monitor's status as a coloured dot. With `pulse`, a down dot pulses,

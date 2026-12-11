@@ -65,8 +65,8 @@ export async function fetchPublishedStatusPage(slug: string): Promise<PublishedS
 }
 
 // Operational while every monitor that is up or down is up, a major outage
-// when all of them are down, a partial outage in between. Pending and
-// paused monitors don't count.
+// when all of them are down, a partial outage in between. Pending, paused
+// and maintenance monitors don't count.
 export function overallStatus(statuses: readonly MonitorStatus[]): OverallStatus {
   const known = statuses.filter((s) => s === "up" || s === "down");
   if (known.length === 0) return "unknown";

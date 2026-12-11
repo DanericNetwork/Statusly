@@ -11,6 +11,8 @@ export type CheckResultEvent = {
   // Null when the check measured none, such as a push without a ping.
   latency_ms: number | null;
   message: string;
+  // Checked during a maintenance window: left out of uptime and rollups.
+  maintenance: boolean;
 };
 
 export type MonitorStateEvent = {

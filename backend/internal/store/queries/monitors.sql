@@ -135,6 +135,23 @@ WHERE monitor_id = $1 AND location = $2;
 -- name: ListMonitorLocationStates :many
 SELECT status FROM monitor_locations WHERE monitor_id = $1 ORDER BY location;
 
+-- name: ListLatestLocationResults :many
+-- Each location of a monitor with its newest result, if any, for a monitor
+-- leaving maintenance. The lateral walks the (monitor_id, checked_at)
+-- index back from the newest result; with one location it reads one row.
+SELECT l.location, r.status AS result_status, r.message AS result_message
+FROM monitor_locations l
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = $1
+ORDER BY l.location;
+
 -- name: SetMonitorStatus :exec
 -- The status changes on its own, so updated_at, which follows the
 -- settings, stays.
@@ -142,8 +159,8 @@ UPDATE monitors SET status = sqlc.arg(status), status_since = sqlc.arg(now)
 WHERE id = sqlc.arg(id);
 
 -- name: InsertCheckResult :exec
-INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source)
-VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: NotifyCheckResult :exec
 -- Sent inside the result's transaction. The payload is a small JSON object.

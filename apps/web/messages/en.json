@@ -314,7 +314,9 @@
     "nextTry": "{attempts, plural, one {# try} other {# tries}}, next {at}",
     "attempts": "{attempts, plural, =0 {Not tried yet} one {# try} other {# tries}}",
     "actions": "Actions",
-    "createIncident": "Create incident"
+    "createIncident": "Create incident",
+    "runsFrom": "from {location}",
+    "source": "Checked from"
   },
   "MonitorTypes": {
     "http": {
@@ -372,7 +374,15 @@
     "channelsFailed": "The channels couldn't be loaded. Saving keeps the monitor's channels.",
     "noChannels": "No channels yet. <link>Add one</link> to get alerts.",
     "channelDefault": "Default",
-    "channelOff": "Off"
+    "channelOff": "Off",
+    "location": "Run from",
+    "locationDescription": "This server, or an agent that checks from its own network.",
+    "locationOffline": "{name} (offline)",
+    "locationPending": "{name} (not enrolled yet)",
+    "locationOfflineHint": "This agent is offline. The monitor stays pending until it is back.",
+    "locationPendingHint": "This agent isn't enrolled yet. The monitor stays pending until it reports in.",
+    "locationChangeHint": "The monitor starts over from the new place, as pending.",
+    "pushLocation": "Push monitors run on this server."
   },
   "HttpMonitor": {
     "url": "URL to check",
@@ -557,7 +567,7 @@
     "tokenTitle": "New enrollment token for {name}?",
     "tokenDescription": "The agent keeps working until someone enrolls with the new token. Then its current install stops working.",
     "revokeTitle": "Revoke {name}?",
-    "revokeDescription": "The agent is removed and its next request is refused. To use that server again, add it as a new agent.",
+    "revokeDescription": "The agent is removed and its next request is refused. Its monitors move to this server and start over there. To use that server again, add it as a new agent.",
     "revoked": "{name} is revoked.",
     "createTitle": "Add agent",
     "createDescription": "Name the agent after the server or place it runs on. The next screen shows a one-time enrollment token.",
@@ -580,6 +590,10 @@
     "commandsCopied": "Commands copied.",
     "copyFailed": "Copying didn't work. Select the text and copy it yourself.",
     "done": "Done"
+  },
+  "Locations": {
+    "thisServer": "This server",
+    "unknownAgent": "Agent #{id}"
   },
   "Account": {
     "title": "Account",
@@ -1308,7 +1322,6 @@
     "agents": "Agents",
     "agentsDescription": "Covers every monitor checked from these places.",
     "noAgents": "No agents yet.",
-    "thisServer": "This server",
     "agentMonitors": "{count, plural, one {# monitor} other {# monitors}}",
     "enabled": "Active",
     "enabledDescription": "A window that is off never applies.",

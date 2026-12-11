@@ -27,12 +27,14 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
 import {
   useLiveEvents,
   type CheckResultEvent,
   type MonitorStateEvent,
   type NotificationResultEvent,
 } from "@/hooks/use-live-events";
+import { MASTER } from "@/lib/agents";
 import { ApiError } from "@/lib/api";
 import {
   barUptime,
@@ -95,8 +97,12 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
   const [outagesReload, setOutagesReload] = useState(0);
   const [notificationsReload, setNotificationsReload] = useState(0);
   const [resultsReload, setResultsReload] = useState(0);
+  const [agentsReload, setAgentsReload] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // To name the agent it runs from, and the agents its checks came from.
+  const agents = useAgentSummaries(agentsReload);
+  const locationName = useLocationName(agents);
 
   // The monitor and its stats. The history tables load themselves.
   const load = useCallback(() => {
@@ -125,6 +131,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
       setOutagesReload((n) => n + 1);
       setNotificationsReload((n) => n + 1);
       setResultsReload((n) => n + 1);
+      setAgentsReload((n) => n + 1);
     },
     check_result: (e: CheckResultEvent) => {
       if (e.monitor_id !== id) return;
@@ -257,6 +264,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
                   interval: format.number(monitor.interval_seconds, { style: "unit", unit: "second", unitDisplay: "short" }),
                 })}
               </span>
+              {monitor.location !== MASTER && <span>{t("runsFrom", { location: locationName(monitor.location) })}</span>}
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -363,7 +371,7 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
         <h2 id="results" className="label-caps text-muted-foreground">
           {t("results")}
         </h2>
-        <Results monitorId={monitor.id} reload={resultsReload} />
+        <Results monitorId={monitor.id} reload={resultsReload} agents={agents} />
       </section>
 
       <MonitorEditor

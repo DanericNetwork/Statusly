@@ -471,26 +471,35 @@ func (q *Queries) QueueChannelNotifications(ctx context.Context, arg QueueChanne
 }
 
 const queueMonitorNotifications = `-- name: QueueMonitorNotifications :execrows
-INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, created_at)
-SELECT mc.channel_id, mc.monitor_id, $1, $2::jsonb, $3::timestamptz, $3::timestamptz
+INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)
+SELECT
+    mc.channel_id, mc.monitor_id, $1, $2::jsonb,
+    CASE WHEN $3::text IS NULL THEN $4::timestamptz END,
+    CASE WHEN $3::text IS NOT NULL THEN $4::timestamptz END,
+    $3::text,
+    $4::timestamptz
 FROM monitor_channels mc
 JOIN notification_channels c ON c.id = mc.channel_id
-WHERE mc.monitor_id = $4 AND c.enabled
+WHERE mc.monitor_id = $5 AND c.enabled
 `
 
 type QueueMonitorNotificationsParams struct {
 	Event     string
 	Payload   []byte
+	SentBy    *string
 	Now       time.Time
 	MonitorID int64
 }
 
 // One notification per enabled channel of the monitor, in the transaction
-// that changes its status.
+// that changes its status. With sent_by, an agent already sent the alert
+// while it couldn't reach the master: it is logged as sent by the agent
+// and not sent again.
 func (q *Queries) QueueMonitorNotifications(ctx context.Context, arg QueueMonitorNotificationsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, queueMonitorNotifications,
 		arg.Event,
 		arg.Payload,
+		arg.SentBy,
 		arg.Now,
 		arg.MonitorID,
 	)

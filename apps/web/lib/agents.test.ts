@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { binaryCommand, dockerCommand, shellWord, type Enrollment } from "./agents";
+import { agentForLocation, binaryCommand, dockerCommand, MASTER, shellWord, type Enrollment } from "./agents";
 
 const ENROLLMENT: Enrollment = {
   token: "tok_AbC-123.x",
@@ -41,5 +41,21 @@ describe("agent commands", () => {
     expect(binaryCommand({ ...ENROLLMENT, master_url: "https://example.com/status page" })).toContain(
       "--master 'https://example.com/status page' --token",
     );
+  });
+});
+
+describe("agentForLocation", () => {
+  const agents = [
+    { id: 4, name: "Amsterdam" },
+    { id: 14, name: "Berlin" },
+  ];
+
+  it("finds the agent by its id", () => {
+    expect(agentForLocation("14", agents)?.name).toBe("Berlin");
+  });
+
+  it("has none for this server or an agent the list doesn't have", () => {
+    expect(agentForLocation(MASTER, agents)).toBeUndefined();
+    expect(agentForLocation("9", agents)).toBeUndefined();
   });
 });

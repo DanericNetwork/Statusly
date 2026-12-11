@@ -28,7 +28,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
-  hooks/               React hooks: use-live-events.ts (live updates); use-mobile.ts comes from the shadcn CLI
+  hooks/               React hooks: use-live-events.ts (live updates), use-agent-summaries.ts (agent names for
+                       locations); use-mobile.ts comes from the shadcn CLI
   i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
@@ -36,8 +37,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        monitors.ts (monitors client), notifications.ts (notification channels client),
                        status-pages.ts (status pages client), public-status.ts (a status page's public data),
                        incidents.ts (incidents client),
-                       maintenance.ts (maintenance windows client), agents.ts (admin agents client and the
-                       install commands),
+                       maintenance.ts (maintenance windows client), agents.ts (agents client, location names and
+                       the install commands),
                        http.ts (URL and header helpers for forms), backend.ts (BACKEND_URL for server code)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup;
                        404s a status page that isn't published
@@ -77,7 +78,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
-  internal/agents/     the agent registry: the /api/admin/agents routes, enrollment and the agents' bearer auth
+  internal/agents/     agents: the /api/admin/agents routes, enrollment, the agents' bearer auth and the sync API
+                       (config long poll, result batches, going offline)
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
@@ -157,7 +159,7 @@ Run `make help` to list every target.
 * **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status, the body and the headers. `errorCode(err)` and `fieldErrors(err)` read its `code` and `fields`. A `Blob` body, such as a picked file, is sent as it is with its own type rather than as JSON.
 * **Writes.** Send every write with `change<T>(method, url, body?)` from `lib/session.ts`. It fetches the CSRF token once, sends it in `X-CSRF-Token`, fetches a new one and retries once after a CSRF `403`, and takes the new token from sign-in, sign-up and logout answers. A `401` fires `SIGNED_OUT_EVENT`, which shows the sign-in form.
 * **API clients.** One typed client per area in `lib/<area>.ts`, with its types and zod schemas. `lib/auth.ts` is the one for accounts and sessions.
-* **Live updates.** `useLiveEvents({ check_result, monitor_state, onOpen })` from `hooks/use-live-events.ts` keeps `GET /api/events` open while the component is mounted and calls the matching handler with each event's parsed data. `onOpen` runs on every (re)connect: read the current state there, because events sent while the stream was down are not sent again. After an error it closes the stream and reconnects after 1 s, doubling up to 30 s (half of each wait is random), and starts over at 1 s once a stream opens.
+* **Live updates.** `useLiveEvents({ check_result, monitor_state, agent_state, onOpen })` from `hooks/use-live-events.ts` keeps `GET /api/events` open while the component is mounted and calls the matching handler with each event's parsed data. `onOpen` runs on every (re)connect: read the current state there, because events sent while the stream was down are not sent again. After an error it closes the stream and reconnects after 1 s, doubling up to 30 s (half of each wait is random), and starts over at 1 s once a stream opens.
 * **Drag and drop.** `@dnd-kit/react` (`DragDropProvider`, `useSortable`, `useDroppable`) is the only drag-and-drop library. Give every sortable a handle button, so it can also be picked up with Space and moved with the arrow keys.
 * **Scoped themes.** The `dark:` variant applies under `.dark` unless a `.light` inside it is closer, and the light colours are set on `:root` and `.light`. So a wrapper with `light` or `dark` gives its contents that theme whatever the app's theme is; the [status page](#the-status-page-editor) and its preview use this.
 * **App shell.** Signed-in pages go in `app/(app)/`. Its layout renders `AppShell`, which reads the session in the browser with `GET /api/auth/me` (the server never renders signed-in data) and shows the sign-in form in place of the page while signed out. It checks again when the tab becomes visible, so a session ended elsewhere (for example by a password change) shows the sign-in form. Read the user with `useSession()`; wrap admin pages in `AdminOnly`. Sidebar entries live in `components/app-shell/app-sidebar.tsx`; admin entries show to admins only.
@@ -460,9 +462,9 @@ A monitor says what to check, how often and from where. The routes live in `back
 | Route | Who | What it does |
 | -- | -- | -- |
 | `GET /api/monitors` | signed in | `{"monitors"}`, by name |
-| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids"}`; `name` and `type` are required; without `channel_ids` the monitor gets the default channels → `201 {"monitor"}`; `422` with `fields` (`channel_ids` for an unknown channel) |
+| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids", "location"}`; `name` and `type` are required; without `channel_ids` the monitor gets the default channels, without `location` it runs on the master → `201 {"monitor"}`; `422` with `fields` (`channel_ids` for an unknown channel, `location` for an unknown agent or a push monitor on an agent) |
 | `GET /api/monitors/{id}` | signed in | `{"monitor"}`; `404` for an unknown id |
-| `PATCH /api/monitors/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is, and `channel_ids` replaces the monitor's channels. The result is checked as a whole, so a new `type` needs a `config` that fits it → `{"monitor"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
+| `PATCH /api/monitors/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is, and `channel_ids` replaces the monitor's channels. The result is checked as a whole, so a new `type` needs a `config` that fits it. A new `location` starts the monitor over there: pending, due at once → `{"monitor"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
 | `DELETE /api/monitors/{id}` | signed in, CSRF | Deletes the monitor with its results and events → `204`; `404` for an unknown id |
 | `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
@@ -474,16 +476,16 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `GET /api/monitors/{id}/notifications` | signed in | The notifications of the monitor's events, newest first, paged like `results` → `{"notifications", "next"}`, each `{"id", "event", "channel": {"id", "name", "type"}, "status", "attempts", "created_at", "sent_at", "next_attempt_at", "last_error"}`. `status` is `pending` (not tried yet), `retrying` (failed, tried again at `next_attempt_at`), `sent` or `failed` (given up on); `last_error` is the latest failed try's, also after a retry succeeded |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
-A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "channel_ids", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token). `channel_ids` are the ids of the notification channels its alerts go to (see [Notifications](#notifications)).
+A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "channel_ids", "location", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token). `channel_ids` are the ids of the notification channels its alerts go to (see [Notifications](#notifications)). `location` is where it runs from: `"master"` (this backend) or an [agent](#agents)'s id, such as `"7"`. Push monitors always run on the master, which receives the pushes.
 
 The tables:
 
 | Table | What it holds |
 | -- | -- |
 | `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint); a paused monitor is never put in `maintenance`. A push monitor's token is in `push_token`, encrypted with `crypt.Box` (context `monitor_push_token`) so the editor can show it, and its SHA-256 in `push_token_hash` (unique), which a push is looked up by. |
-| `monitor_locations` | Where a monitor runs from: `master` (the backend itself) or an agent's id, each with its own `next_run_at`, status and run of failed checks (`failures`). For now every monitor has one row, `master`, due at once when the monitor is created. |
+| `monitor_locations` | Where a monitor runs from: `master` (the backend itself) or an agent's id, each with its own `next_run_at`, status and run of failed checks (`failures`). For now every monitor has one row, due at once when the monitor is created or moved (checking from several locations comes later). |
 | `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message`, the `source` location and `maintenance` (checked while the monitor was in maintenance). Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
-| `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
+| `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). `check_rollup_backfill` holds the oldest `checked_at` of agent results that arrived too late for the regular builds; the next build starts there and clears it. |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
 Deleting a monitor deletes its locations, results, rollups, events and channel links with it, and removes it from every [status page](#status-pages) and [incident](#incidents).
@@ -497,7 +499,7 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 * **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status, a pause or resume in another tab included. A load that answers after a newer event keeps the event's check.
 * **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
 
-**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields, the check settings (interval, timeout, retries; a push monitor has no timeout) and the notification channels. The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
+**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields, the check settings (interval, timeout, retries; a push monitor has no timeout), **Run from** (this server or one agent, from `GET /api/agents`, with offline and not-yet-enrolled agents marked; hidden for push monitors, which run on this server) and the notification channels. The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
 
 **Notification channels** (`components/monitors/channels-field.tsx`) are one checkbox per channel from `GET /api/notifications/channels`, with its type icon and "Default" or "Off" badges. A new monitor starts with the default channels picked; an edit starts with the monitor's own. The editor sends `channel_ids`, except for a new monitor whose channel list didn't load: the backend then gives it the defaults, as the picker would have.
 
@@ -507,18 +509,18 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 
 `/monitors/[id]` in the web app (`app/(app)/monitors/[id]/`) shows one monitor with its history. The page reads the id from the route inside `Suspense` and loads everything in the browser.
 
-* **Header.** The status with since when (`status_since`), the target, the type and the interval; a "Maintenance" badge while the monitor is in a maintenance window. Edit opens the editor, pause and resume apply at once, and delete asks first, then goes back to `/monitors`. An unknown id shows "This monitor doesn't exist."
+* **Header.** The status with since when (`status_since`), the target, the type, the interval and, for a monitor that runs on an agent, the agent's name; a "Maintenance" badge while the monitor is in a maintenance window. Edit opens the editor, pause and resume apply at once, and delete asks first, then goes back to `/monitors`. An unknown id shows "This monitor doesn't exist."
 * **Uptime.** One tile per range (`24h`, `7d`, `30d`, `90d`) with its uptime and average response time, from `GET /api/monitors/{id}/stats`; all four are read when the page loads.
 * **Response time chart.** The average response time of the chosen range (`components/ui/chart.tsx`, Recharts): every check for 24 hours, else one point per hourly or daily bucket. The line breaks wherever no check ran, so paused time shows as a gap: a 24-hour series breaks where two checks are more than two intervals apart, a bucketed one at every bucket without checks (`chartPoints()` in `lib/monitors.ts`).
 * **Last 90 days.** One bar per UTC day from the daily buckets of the `90d` stats, coloured like the dashboard's bar.
 * **Outages.** From `GET /api/monitors/{id}/outages`, newest first: each event that took the monitor `down` is an outage, and the next event of the monitor ends it, whatever it changed to (`up`, `paused`, …). Each row has its start, end ("Ongoing" while it lasts), duration, the check's message and "Create incident" (see [Incidents](#the-incidents-pages)). "Show more" reads the next page.
 * **Notifications.** From `GET /api/monitors/{id}/notifications`, newest first: when each alert was queued, its event (down or back up), the channel, how its delivery went (queued, retrying with the next try, sent with the number of tries, or failed) and the last error. "Show more" reads the next page.
-* **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older". A check taken during maintenance has a "Maintenance" badge.
+* **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older". Each check shows where it ran from ("This server" or the agent's name). A check taken during maintenance has a "Maintenance" badge.
 * **Live.** `monitor_state` sets the status and reads the first page of outages and notifications again, so a new outage and its alerts appear at the top. `notification_result` for this monitor reads the first page of notifications again, so a send shows as it ends. `check_result` adds the check to the 24-hour chart and, while the first page of checks is shown, reads it again. A later page stays as it is. Every (re)connect of the event stream reads everything again.
 
 ### The check engine
 
-`statusly serve` runs the check engine (`Worker` in `backend/internal/monitor`) on every backend. It checks each monitor's `master` location.
+`statusly serve` runs the check engine (`Worker` in `backend/internal/monitor`) on every backend. It checks each monitor's `master` location; an agent checks the monitors that run on it and sends the results back (see [Agents](#agents)), and they are recorded the same way.
 
 * **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type"). Checkers share a few helpers, so every type reads its config and words its failures the same way: `check.Decode` reads a config, refuses unknown settings and turns a setting of the wrong kind into a field error; `check.TimeoutReason` and `check.NetReason` give the messages for a timeout and for DNS and connection failures.
 * **Claiming.** The engine claims due `monitor_locations` rows of location `master`, as many as it has free slots (`check_concurrency`, read before every claim, so a change applies at once). The claim takes the rows with `FOR UPDATE SKIP LOCKED` and moves each `next_run_at` to the claim time plus the interval in the same statement. Two backends therefore never check a monitor twice, and a backend that dies mid-check delays that monitor by at most one interval. Paused monitors are never claimed.
@@ -690,7 +692,7 @@ The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` a
 
 `GET /api/events` pushes changes to the browser over Server-Sent Events, so the dashboard updates the moment a check finishes, without polling. The route lives in `backend/internal/events`; the web app reads it with [`useLiveEvents()`](#web-app).
 
-* **One listener per backend.** `statusly serve` runs a hub that holds one Postgres connection and `LISTEN`s on `check_result`, `monitor_state`, `notification_result` (see [the notification outbox](#the-notification-outbox)) and `agent_state` (no sender yet; the agents will send it). It fans every notification out to the streams open on that backend. Postgres delivers a notification on commit, so a rolled-back change sends nothing, and every backend hears the changes made through the others.
+* **One listener per backend.** `statusly serve` runs a hub that holds one Postgres connection and `LISTEN`s on `check_result`, `monitor_state`, `notification_result` (see [the notification outbox](#the-notification-outbox)) and `agent_state` (see [Agents](#agents)). It fans every notification out to the streams open on that backend. Postgres delivers a notification on commit, so a rolled-back change sends nothing, and every backend hears the changes made through the others.
 * **Messages.** Each event is named after its channel and carries the channel's payload as `data` (see [the check engine](#the-check-engine)): `event: check_result` then `data: {"monitor_id": 7, ...}`. The stream opens with a `: connected` comment and gets a `: keep-alive` comment every 25 seconds, so Caddy, a Cloudflare tunnel (which drops a connection silent for 100 seconds) and the browser keep it open.
 * **No history.** A stream only carries what happens while it is open: read the current state when it opens. When the hub loses its listener, for example while Postgres restarts, it ends every stream, because they would miss events; it refuses new ones with `503` until it listens again (every 5 seconds). A stream more than 64 events behind is ended too, so one slow browser never holds up the others. In each case the browser reconnects and reads the state again.
 * **Ending.** A stream ends when the browser closes it, on shutdown, or at the next keep-alive once the session is gone (signed out, expired or disabled).
@@ -726,7 +728,7 @@ A notification channel is a place alerts go to, such as a webhook, a Discord or 
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
 * **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL and Telegram its bot token.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
-* **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down. A monitor in maintenance sends nothing; a [maintenance window](#maintenance-windows) that asks for it sends `maintenance_started` and `maintenance_ended` once each, to every enabled channel of the monitors it covers.
+* **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down. A monitor in maintenance sends nothing; a [maintenance window](#maintenance-windows) that asks for it sends `maintenance_started` and `maintenance_ended` once each, to every enabled channel of the monitors it covers. An [agent](#agents) that goes offline sends `agent_offline`, and `agent_online` when it calls again, once to every enabled channel of the monitors that run on it.
 * **Messages** are in the site's `default_language` (nl, en or de) and link to `<public_url>/monitors/{id}`.
 
 | Route | Who | What it does |
@@ -775,13 +777,13 @@ The `webhook` type sends every message as a `POST` with a JSON body.
 | `headers` | Optional. Extra request headers. They are stored and shown as entered, so they are not secret. |
 | `secret` | Optional, at most 256 characters. Signs the body. Stored encrypted and shown masked. |
 
-The body is `{"event", "monitor", "maintenance", "status", "message", "reason", "downtime_seconds", "time", "url"}`:
+The body is `{"event", "monitor", "maintenance", "agent", "status", "message", "reason", "downtime_seconds", "time", "url"}`:
 
-* `event` is `monitor_down`, `monitor_up`, `maintenance_started`, `maintenance_ended` or `test`.
-* `monitor` is `{"id", "name"}`, or `null` for a test or a maintenance window.
-* `maintenance` is `{"id", "title"}` of the window for `maintenance_started` and `maintenance_ended`, and left out otherwise.
+* `event` is `monitor_down`, `monitor_up`, `maintenance_started`, `maintenance_ended`, `agent_offline`, `agent_online` or `test`.
+* `monitor` is `{"id", "name"}`, or `null` for a test, a maintenance window or an agent.
+* `maintenance` is `{"id", "title"}` of the window for `maintenance_started` and `maintenance_ended`, and left out otherwise; `agent` is `{"id", "name"}` for `agent_offline` and `agent_online`, and left out otherwise.
 * `message` is the text in the site's language; `time` is RFC 3339 in UTC.
-* `status`, `reason`, `downtime_seconds` and `url` are left out when empty; a maintenance event links to `/maintenance`.
+* `status`, `reason`, `downtime_seconds` and `url` are left out when empty; a maintenance event links to `/maintenance`, an agent event to `/admin/agents`.
 
 With a secret, the header `X-Statusly-Signature` is `sha256=` plus the hex HMAC-SHA256 of the raw body, keyed with the secret. Check it against the raw body, before parsing it, for example in Node:
 
@@ -1069,7 +1071,7 @@ The tables:
 
 `/maintenance` in the web app (`app/(app)/maintenance/`) lists every window in three groups: in progress, upcoming (a window that is off shows there with a "Disabled" badge) and past. Each row has the title, the recurrence with its local times and time zone, the current or next occurrence in the viewer's time, how many monitors and agents it covers, and a bell when it sends notifications. Each row's menu edits the window, ends it now (in progress only) or deletes it after asking. The list reads again on every `monitor_state` event to or from `maintenance`, and every 30 seconds. The sidebar links to it for every signed-in user.
 
-**The editor** (`components/maintenance/window-dialog.tsx`) asks for the title, description and recurrence: a one-off window has a start and an end, a recurring one a first day, a start time and a duration, plus the weekdays (weekly) or the day of the month (monthly). Then the time zone (the browser's for a new window), the monitors and agents it covers (`master` shows as "This server"), and the enabled and notify switches. The backend's `422` `fields` land on the matching fields.
+**The editor** (`components/maintenance/window-dialog.tsx`) asks for the title, description and recurrence: a one-off window has a start and an end, a recurring one a first day, a start time and a duration, plus the weekdays (weekly) or the day of the month (monthly). Then the time zone (the browser's for a new window), the monitors and agents it covers (`master` shows as "This server", an agent by its name), and the enabled and notify switches. The backend's `422` `fields` land on the matching fields.
 
 ## Agents
 
@@ -1081,7 +1083,8 @@ An agent is another server that runs checks for this one (the master), for examp
 * **Re-enrolling.** A new token for an enrolled agent leaves its credential working until the token is used; enrolling with it replaces the credential, so the old install stops working.
 * **Revoking** an agent deletes it with its credential: its next call gets `401`.
 * **Admins only.** Members get `403` (`"code": "admin_only"`) on every admin route, so they never see a token; the credential is only ever in the enrollment answer to the agent. Signed-out visitors get `401`, writes need the CSRF token, and the gate answers `503` until setup is finished, for the agent routes too.
-* **Status** is `pending` until the agent enrolls, then `online`. Marking an agent `offline` when it stops calling comes with the agent sync API.
+* **Status** is `pending` until the agent enrolls, then `online`. An agent that misses three polls goes `offline` (see [Syncing](#syncing)), and its next call brings it back `online`.
+* **Revoking moves its monitors.** The monitors that ran on a revoked agent move to the master in the same transaction and start over there as `pending`, so they go on being checked.
 
 The agent itself is the `statusly agent` subcommand of the same image. The commands the web app shows after adding an agent:
 
@@ -1106,14 +1109,28 @@ statusly agent run
 | `POST /api/admin/agents/{id}/enrollment-token` | admin, CSRF | A new enrollment token, replacing the open one → `{"agent", "enrollment"}`; `404` for an unknown id |
 | `POST /api/agent/v1/enroll` | enrollment token | `{"version", "hostname", "os", "arch"}` (each cut to 100 characters; `{}` is fine) → `{"agent": {"id", "name"}, "credential"}`; `401` with `"code": "unauthenticated"`, `429` past the rate limit |
 | `GET /api/agent/v1/me` | credential | `{"agent": {"id", "name"}}`, so an agent can check its credential; `401` once it is revoked |
+| `GET /api/agent/v1/config` | credential | The monitors the agent runs → `{"revision", "monitors"}` with `ETag: "<revision>"`; each monitor `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries"}`, its secrets in the clear. `If-None-Match` with the current revision answers `304`; with `?wait=60s` (a duration, at most `60s`) it first waits for a change. `400` for a bad `wait` |
+| `POST /api/agent/v1/results` | credential | `{"seq", "results"}` → `{"acked_seq"}` (see [Syncing](#syncing)); `422` with `fields` (`seq`, `results`, `results.<i>.<field>`) |
+| `GET /api/agents` | signed in | `{"agents"}`, by name: each `{"id", "name", "status", "last_seen_at"}`, so every user can name the places monitors run from |
 
 An agent is `{"id", "name", "status", "enrolled_at", "last_seen_at", "version", "hostname", "os", "arch", "last_ip", "allow_local_alerts", "local_alert_channel_ids", "enrollment_expires_at", "created_at", "updated_at"}`. `version`, `hostname`, `os` and `arch` are what the agent reported when it enrolled (`""` before); `enrollment_expires_at` is when the open enrollment token expires, or `null` when there is none. An enrollment is `{"token", "expires_at", "master_url"}`. Name: 1 to 100 characters; at most 50 local alert channels. `allow_local_alerts` and `local_alert_channel_ids` (default off and none) say whether the agent may send alerts itself while it can't reach the master, and through which channels; the agent uses them once it can send alerts.
 
-The table `agents` holds the fields above, with the credential's SHA-256 in `credential_hash` and the open enrollment token's in `enrollment_token_hash` (both unique), and `enrollment_expires_at`. Check constraints keep an agent `pending` exactly until it has a credential.
+The table `agents` holds the fields above, with the credential's SHA-256 in `credential_hash` and the open enrollment token's in `enrollment_token_hash` (both unique), `enrollment_expires_at`, and `acked_seq`, the newest result batch stored (back to 0 when the agent enrolls again). Check constraints keep an agent `pending` exactly until it has a credential.
+
+### Syncing
+
+A monitor runs from the master or from one agent (its `location`). The master's check engine claims only `master` locations; an agent pulls the monitors that run on it and sends their results back. Every call goes out from the agent, over HTTPS.
+
+* **Config.** `GET /api/agent/v1/config` answers the agent's running monitors (paused ones are left out) and a `revision`, a hash of them, also sent as the `ETag`. An agent long-polls with `?wait=60s` and `If-None-Match`: the answer comes as soon as its monitors change, else `304` after the wait. Every monitor write sends `NOTIFY agent_config_changed` (payload: the agent's id) for the agents the monitor runs on, before and after a move; one connection per backend listens and wakes the waiting polls, so they hold no database connection while they wait. A monitor whose stored secret no longer decrypts is left out, with a warning in the log.
+* **Results.** `POST /api/agent/v1/results` takes `{"seq", "results"}`: `seq` numbers the agent's batches from 1 up, and each of at most 500 results is `{"monitor_id", "checked_at", "status", "latency_ms", "message", "notified_locally"}` (`status` `up` or `down`, `latency_ms` may be `null`). The answer `{"acked_seq"}` is the highest batch stored; the agent can drop every batch up to it. A batch whose `seq` is not above `acked_seq` was stored before: nothing of it is stored again, and it gets the same answer, so a resend after a lost answer is safe. The agent row is locked while a batch is stored, so two copies sent at once can't both pass.
+* **Recording.** A batch is stored in one transaction, its results sorted by `checked_at`, through the same state machine as the master's checks, so results the agent held back while it couldn't reach the master replay as they happened. `check_results.source` is the agent's id. A result for a monitor that doesn't run on this agent, or is paused, is skipped. A `checked_at` in the future counts as now. A status change happens at its result's time, but never before the monitor's previous change, so events stay in order. Results more than a minute old ask the next `build_rollups` run to rebuild from them (`check_rollup_backfill`), so late results count in the rollups too.
+* **Alerts the agent sent.** A result with `notified_locally` makes the alerts of the change it causes, if any, as usual, but logs them as sent (`sent_by` the agent's id) instead of sending them again.
+* **Last seen.** Every call sets `last_seen_at`. The housekeeping job `mark_agents_offline` takes an online agent `offline` once it hasn't called for 3 minutes (three missed polls); the job runs every minute. Its monitors become `pending` (with a `monitor_events` row, "The agent is offline."), not `down`, so a stopped agent sends no down alerts for them, and `agent_offline` is queued (see [Notifications](#notifications)). Its next call brings it back `online` with `agent_online`; its monitors stay `pending` until its next results.
+* **Live.** Going offline and coming back send `NOTIFY agent_state` with `{"agent_id", "name", "from", "to", "at"}`, which [live updates](#live-updates) pass on. Enrolling sends it too (from `pending` or `offline`), without an alert.
 
 ### The agents page
 
-`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired. **Add agent** asks for a name, then shows the token once with the Docker and binary commands to copy. Each row's menu makes a new enrollment token, renames the agent or revokes it after asking. The sidebar links to it for admins only.
+`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired. **Add agent** asks for a name, then shows the token once with the Docker and binary commands to copy. Each row's menu makes a new enrollment token, renames the agent or revokes it after asking (its monitors move to this server). The status follows `agent_state` events live, and the list is read again on every reconnect of the event stream. The sidebar links to it for admins only.
 
 ## Background queues
 
@@ -1135,6 +1152,7 @@ The table `agents` holds the fields above, with the credential's SHA-256 in `cre
 | `prune_check_results` | 1 hour | Deletes check results older than `retention_raw_days` once they are rolled up |
 | `prune_check_rollups` | 1 hour | Deletes rollups older than `retention_rollup_days` |
 | `prune_notifications` | 1 hour | Deletes sent and given-up notifications older than `retention_raw_days` |
+| `mark_agents_offline` | every tick (1 minute) | Takes agents that haven't called for 3 minutes offline (see [Syncing](#syncing)) |
 
 A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).
 

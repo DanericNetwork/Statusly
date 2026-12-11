@@ -314,7 +314,9 @@
     "nextTry": "{attempts, plural, one {# poging} other {# pogingen}}, volgende {at}",
     "attempts": "{attempts, plural, =0 {Nog niet geprobeerd} one {# poging} other {# pogingen}}",
     "actions": "Acties",
-    "createIncident": "Incident aanmaken"
+    "createIncident": "Incident aanmaken",
+    "runsFrom": "vanaf {location}",
+    "source": "Gecontroleerd vanaf"
   },
   "MonitorTypes": {
     "http": {
@@ -372,7 +374,15 @@
     "channelsFailed": "De kanalen konden niet worden geladen. Bij opslaan blijven de kanalen van de monitor zoals ze zijn.",
     "noChannels": "Nog geen kanalen. <link>Voeg er een toe</link> om meldingen te krijgen.",
     "channelDefault": "Standaard",
-    "channelOff": "Uit"
+    "channelOff": "Uit",
+    "location": "Controleren vanaf",
+    "locationDescription": "Deze server, of een agent die vanuit zijn eigen netwerk controleert.",
+    "locationOffline": "{name} (niet verbonden)",
+    "locationPending": "{name} (nog niet gekoppeld)",
+    "locationOfflineHint": "Deze agent is niet verbonden. De monitor blijft wachten tot hij terug is.",
+    "locationPendingHint": "Deze agent is nog niet gekoppeld. De monitor blijft wachten tot hij zich meldt.",
+    "locationChangeHint": "De monitor begint opnieuw vanaf de nieuwe plek en wacht eerst op een controle.",
+    "pushLocation": "Push-monitoren draaien op deze server."
   },
   "HttpMonitor": {
     "url": "Te controleren URL",
@@ -557,7 +567,7 @@
     "tokenTitle": "Nieuwe koppeltoken voor {name}?",
     "tokenDescription": "De agent blijft werken tot iemand met de nieuwe token koppelt. Daarna werkt de huidige installatie niet meer.",
     "revokeTitle": "{name} intrekken?",
-    "revokeDescription": "De agent wordt verwijderd en zijn volgende verzoek wordt geweigerd. Wil je die server later weer gebruiken, voeg hem dan toe als nieuwe agent.",
+    "revokeDescription": "De agent wordt verwijderd en zijn volgende verzoek wordt geweigerd. Zijn monitoren gaan naar deze server en beginnen daar opnieuw. Wil je die server later weer gebruiken, voeg hem dan toe als nieuwe agent.",
     "revoked": "{name} is ingetrokken.",
     "createTitle": "Agent toevoegen",
     "createDescription": "Noem de agent naar de server of plek waar hij draait. Het volgende scherm toont een eenmalige koppeltoken.",
@@ -580,6 +590,10 @@
     "commandsCopied": "Opdrachten gekopieerd.",
     "copyFailed": "Kopiëren lukte niet. Selecteer de tekst en kopieer hem zelf.",
     "done": "Klaar"
+  },
+  "Locations": {
+    "thisServer": "Deze server",
+    "unknownAgent": "Agent nr. {id}"
   },
   "Account": {
     "title": "Je account",
@@ -1308,7 +1322,6 @@
     "agents": "Meetpunten",
     "agentsDescription": "Omvat elke monitor die vanaf deze plekken wordt gecontroleerd.",
     "noAgents": "Nog geen agents.",
-    "thisServer": "Deze server",
     "agentMonitors": "{count, plural, one {# monitor} other {# monitors}} hier",
     "enabled": "Actief",
     "enabledDescription": "Een venster dat uit staat, geldt nooit.",

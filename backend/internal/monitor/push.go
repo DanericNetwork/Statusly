@@ -245,7 +245,7 @@ func (s *Service) push(ctx context.Context, id int64, hash []byte, p pushReport)
 		if err != nil {
 			return err
 		}
-		if err := s.apply(ctx, q, m, loc, now, p.status, p.message, p.latency); err != nil {
+		if err := s.apply(ctx, q, m, loc, outcome{at: now, status: p.status, message: p.message, latency: p.latency}); err != nil {
 			return err
 		}
 		return q.SetMonitorRuns(ctx, store.SetMonitorRunsParams{MonitorID: id, NextRunAt: now.Add(s.wait(m))})

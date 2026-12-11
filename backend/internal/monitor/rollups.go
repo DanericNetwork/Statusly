@@ -67,7 +67,8 @@ func rollupSince(ctx context.Context, q *store.Queries, now time.Time) (time.Tim
 }
 
 // BuildRollups rebuilds the hourly and daily rollups that new results may
-// have changed, the current hour and day included. The build_rollups
+// have changed, the current hour and day included, and those of results an
+// agent delivered late (check_rollup_backfill). The build_rollups
 // housekeeping job runs it.
 func (s *Service) BuildRollups(ctx context.Context) error {
 	now := s.now()
@@ -75,6 +76,15 @@ func (s *Service) BuildRollups(ctx context.Context) error {
 		since, ok, err := rollupSince(ctx, q, now)
 		if err != nil || !ok {
 			return err
+		}
+		backfills, err := q.TakeRollupBackfill(ctx)
+		if err != nil {
+			return fmt.Errorf("take backfills: %w", err)
+		}
+		for _, b := range backfills {
+			if b.Before(since) {
+				since = b
+			}
 		}
 		hours, err := q.BuildCheckRollups(ctx, store.BuildCheckRollupsParams{Period: PeriodHour, Since: since.Truncate(time.Hour)})
 		if err != nil {

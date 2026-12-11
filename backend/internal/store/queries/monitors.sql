@@ -169,3 +169,62 @@ SELECT pg_notify('check_result', sqlc.arg(payload)::text);
 -- name: NotifyMonitorState :exec
 -- Sent inside the transaction that changes a monitor's status.
 SELECT pg_notify('monitor_state', sqlc.arg(payload)::text);
+
+-- name: ListMonitorLocationNames :many
+-- Where every monitor runs from, for the monitor list.
+SELECT monitor_id, location FROM monitor_locations ORDER BY monitor_id, location;
+
+-- name: GetMonitorLocationName :one
+-- Where one monitor runs from. A monitor has one location for now.
+SELECT location FROM monitor_locations WHERE monitor_id = $1 ORDER BY location LIMIT 1;
+
+-- name: DeleteMonitorLocations :exec
+DELETE FROM monitor_locations WHERE monitor_id = $1;
+
+-- name: LockAgentKey :one
+-- Checks that an agent exists, and keeps it from being deleted until the
+-- transaction ends, so a monitor is never assigned to a revoked agent.
+SELECT id FROM agents WHERE id = $1 FOR KEY SHARE;
+
+-- name: NotifyAgentConfigChanged :exec
+-- Sent inside a monitor write, once per agent the monitor runs from, so
+-- the agent's long poll of GET /api/agent/v1/config answers on commit.
+-- Postgres sends a repeated notification once per transaction.
+SELECT pg_notify('agent_config_changed', location)
+FROM monitor_locations
+WHERE monitor_id = $1 AND location <> 'master';
+
+-- name: ListAgentMonitors :many
+-- The running monitors of a location, for an agent's config.
+SELECT m.id, m.name, m.type, m.config, m.interval_seconds, m.timeout_seconds, m.retries
+FROM monitors m
+JOIN monitor_locations l ON l.monitor_id = m.id
+WHERE l.location = $1 AND NOT m.paused
+ORDER BY m.id;
+
+-- name: LockLocationMonitors :many
+-- Locks every monitor that runs from a location, in id order, so two
+-- writes that lock several monitors never wait on each other in a circle.
+SELECT m.id
+FROM monitors m
+JOIN monitor_locations l ON l.monitor_id = m.id
+WHERE l.location = $1
+ORDER BY m.id
+FOR UPDATE OF m;
+
+-- name: LockMonitorsForUpdate :many
+-- Locks the monitors among ids that exist, in id order.
+SELECT id FROM monitors WHERE id = ANY(sqlc.arg(ids)::bigint[]) ORDER BY id FOR UPDATE;
+
+-- name: MoveLocation :many
+-- Moves every monitor of one location to another, starting over there:
+-- pending, with no failed checks counted, due at next_run_at. A monitor has
+-- one location for now, so the new one is never taken.
+UPDATE monitor_locations
+SET location = sqlc.arg(to_location), status = 'pending', failures = 0, next_run_at = sqlc.arg(next_run_at)
+WHERE location = sqlc.arg(from_location)
+RETURNING monitor_id;
+
+-- name: ListLocationMonitorIDs :many
+-- The monitors that run from a location.
+SELECT monitor_id FROM monitor_locations WHERE location = $1 ORDER BY monitor_id;

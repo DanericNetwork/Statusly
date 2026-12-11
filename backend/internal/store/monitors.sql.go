@@ -158,6 +158,15 @@ func (q *Queries) DeleteMonitor(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteMonitorLocations = `-- name: DeleteMonitorLocations :exec
+DELETE FROM monitor_locations WHERE monitor_id = $1
+`
+
+func (q *Queries) DeleteMonitorLocations(ctx context.Context, monitorID int64) error {
+	_, err := q.db.Exec(ctx, deleteMonitorLocations, monitorID)
+	return err
+}
+
 const getMonitor = `-- name: GetMonitor :one
 SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash FROM monitors WHERE id = $1
 `
@@ -247,6 +256,18 @@ func (q *Queries) GetMonitorLocationForUpdate(ctx context.Context, arg GetMonito
 	return i, err
 }
 
+const getMonitorLocationName = `-- name: GetMonitorLocationName :one
+SELECT location FROM monitor_locations WHERE monitor_id = $1 ORDER BY location LIMIT 1
+`
+
+// Where one monitor runs from. A monitor has one location for now.
+func (q *Queries) GetMonitorLocationName(ctx context.Context, monitorID int64) (string, error) {
+	row := q.db.QueryRow(ctx, getMonitorLocationName, monitorID)
+	var location string
+	err := row.Scan(&location)
+	return location, err
+}
+
 const insertCheckResult = `-- name: InsertCheckResult :exec
 INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -299,6 +320,53 @@ func (q *Queries) InsertMonitorEvent(ctx context.Context, arg InsertMonitorEvent
 	return err
 }
 
+const listAgentMonitors = `-- name: ListAgentMonitors :many
+SELECT m.id, m.name, m.type, m.config, m.interval_seconds, m.timeout_seconds, m.retries
+FROM monitors m
+JOIN monitor_locations l ON l.monitor_id = m.id
+WHERE l.location = $1 AND NOT m.paused
+ORDER BY m.id
+`
+
+type ListAgentMonitorsRow struct {
+	ID              int64
+	Name            string
+	Type            string
+	Config          []byte
+	IntervalSeconds int32
+	TimeoutSeconds  int32
+	Retries         int32
+}
+
+// The running monitors of a location, for an agent's config.
+func (q *Queries) ListAgentMonitors(ctx context.Context, location string) ([]ListAgentMonitorsRow, error) {
+	rows, err := q.db.Query(ctx, listAgentMonitors, location)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentMonitorsRow
+	for rows.Next() {
+		var i ListAgentMonitorsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Type,
+			&i.Config,
+			&i.IntervalSeconds,
+			&i.TimeoutSeconds,
+			&i.Retries,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestLocationResults = `-- name: ListLatestLocationResults :many
 SELECT l.location, r.status AS result_status, r.message AS result_message
 FROM monitor_locations l
@@ -333,6 +401,61 @@ func (q *Queries) ListLatestLocationResults(ctx context.Context, monitorID int64
 	for rows.Next() {
 		var i ListLatestLocationResultsRow
 		if err := rows.Scan(&i.Location, &i.ResultStatus, &i.ResultMessage); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLocationMonitorIDs = `-- name: ListLocationMonitorIDs :many
+SELECT monitor_id FROM monitor_locations WHERE location = $1 ORDER BY monitor_id
+`
+
+// The monitors that run from a location.
+func (q *Queries) ListLocationMonitorIDs(ctx context.Context, location string) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listLocationMonitorIDs, location)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var monitor_id int64
+		if err := rows.Scan(&monitor_id); err != nil {
+			return nil, err
+		}
+		items = append(items, monitor_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMonitorLocationNames = `-- name: ListMonitorLocationNames :many
+SELECT monitor_id, location FROM monitor_locations ORDER BY monitor_id, location
+`
+
+type ListMonitorLocationNamesRow struct {
+	MonitorID int64
+	Location  string
+}
+
+// Where every monitor runs from, for the monitor list.
+func (q *Queries) ListMonitorLocationNames(ctx context.Context) ([]ListMonitorLocationNamesRow, error) {
+	rows, err := q.db.Query(ctx, listMonitorLocationNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMonitorLocationNamesRow
+	for rows.Next() {
+		var i ListMonitorLocationNamesRow
+		if err := rows.Scan(&i.MonitorID, &i.Location); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -407,6 +530,111 @@ func (q *Queries) ListMonitors(ctx context.Context) ([]Monitor, error) {
 	return items, nil
 }
 
+const lockAgentKey = `-- name: LockAgentKey :one
+SELECT id FROM agents WHERE id = $1 FOR KEY SHARE
+`
+
+// Checks that an agent exists, and keeps it from being deleted until the
+// transaction ends, so a monitor is never assigned to a revoked agent.
+func (q *Queries) LockAgentKey(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockAgentKey, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const lockLocationMonitors = `-- name: LockLocationMonitors :many
+SELECT m.id
+FROM monitors m
+JOIN monitor_locations l ON l.monitor_id = m.id
+WHERE l.location = $1
+ORDER BY m.id
+FOR UPDATE OF m
+`
+
+// Locks every monitor that runs from a location, in id order, so two
+// writes that lock several monitors never wait on each other in a circle.
+func (q *Queries) LockLocationMonitors(ctx context.Context, location string) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockLocationMonitors, location)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockMonitorsForUpdate = `-- name: LockMonitorsForUpdate :many
+SELECT id FROM monitors WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE
+`
+
+// Locks the monitors among ids that exist, in id order.
+func (q *Queries) LockMonitorsForUpdate(ctx context.Context, ids []int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockMonitorsForUpdate, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveLocation = `-- name: MoveLocation :many
+UPDATE monitor_locations
+SET location = $1, status = 'pending', failures = 0, next_run_at = $2
+WHERE location = $3
+RETURNING monitor_id
+`
+
+type MoveLocationParams struct {
+	ToLocation   string
+	NextRunAt    time.Time
+	FromLocation string
+}
+
+// Moves every monitor of one location to another, starting over there:
+// pending, with no failed checks counted, due at next_run_at. A monitor has
+// one location for now, so the new one is never taken.
+func (q *Queries) MoveLocation(ctx context.Context, arg MoveLocationParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, moveLocation, arg.ToLocation, arg.NextRunAt, arg.FromLocation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var monitor_id int64
+		if err := rows.Scan(&monitor_id); err != nil {
+			return nil, err
+		}
+		items = append(items, monitor_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextDueCheck = `-- name: NextDueCheck :one
 SELECT l.next_run_at
 FROM monitor_locations l
@@ -422,6 +650,20 @@ func (q *Queries) NextDueCheck(ctx context.Context, location string) (time.Time,
 	var next_run_at time.Time
 	err := row.Scan(&next_run_at)
 	return next_run_at, err
+}
+
+const notifyAgentConfigChanged = `-- name: NotifyAgentConfigChanged :exec
+SELECT pg_notify('agent_config_changed', location)
+FROM monitor_locations
+WHERE monitor_id = $1 AND location <> 'master'
+`
+
+// Sent inside a monitor write, once per agent the monitor runs from, so
+// the agent's long poll of GET /api/agent/v1/config answers on commit.
+// Postgres sends a repeated notification once per transaction.
+func (q *Queries) NotifyAgentConfigChanged(ctx context.Context, monitorID int64) error {
+	_, err := q.db.Exec(ctx, notifyAgentConfigChanged, monitorID)
+	return err
 }
 
 const notifyCheckResult = `-- name: NotifyCheckResult :exec

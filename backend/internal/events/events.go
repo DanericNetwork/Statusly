@@ -30,7 +30,7 @@ import (
 
 // channels are the NOTIFY channels a stream carries. In the stream, the
 // event name is the channel and the data is its payload, a JSON object.
-// agent_state has no sender yet; the agents will send it.
+// internal/agents sends agent_state when an agent goes offline or online.
 var channels = []string{"check_result", "monitor_state", "notification_result", "agent_state"}
 
 const (

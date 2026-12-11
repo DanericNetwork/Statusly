@@ -61,9 +61,16 @@ SELECT sqlc.arg(monitor_id), id FROM notification_channels WHERE is_default;
 
 -- name: QueueMonitorNotifications :execrows
 -- One notification per enabled channel of the monitor, in the transaction
--- that changes its status.
-INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, created_at)
-SELECT mc.channel_id, mc.monitor_id, sqlc.arg(event), sqlc.arg(payload)::jsonb, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
+-- that changes its status. With sent_by, an agent already sent the alert
+-- while it couldn't reach the master: it is logged as sent by the agent
+-- and not sent again.
+INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)
+SELECT
+    mc.channel_id, mc.monitor_id, sqlc.arg(event), sqlc.arg(payload)::jsonb,
+    CASE WHEN sqlc.narg(sent_by)::text IS NULL THEN sqlc.arg(now)::timestamptz END,
+    CASE WHEN sqlc.narg(sent_by)::text IS NOT NULL THEN sqlc.arg(now)::timestamptz END,
+    sqlc.narg(sent_by)::text,
+    sqlc.arg(now)::timestamptz
 FROM monitor_channels mc
 JOIN notification_channels c ON c.id = mc.channel_id
 WHERE mc.monitor_id = sqlc.arg(monitor_id) AND c.enabled;

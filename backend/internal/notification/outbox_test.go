@@ -52,7 +52,7 @@ func (e *env) queue(monitorID int64, ev notify.Event) {
 	e.t.Helper()
 	ctx := e.t.Context()
 	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
-		return QueueMonitorEvent(ctx, store.New(e.pool).WithTx(tx), monitorID, ev)
+		return QueueMonitorEvent(ctx, store.New(e.pool).WithTx(tx), monitorID, ev, "")
 	})
 	if err != nil {
 		e.t.Fatal(err)

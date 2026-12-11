@@ -1,8 +1,9 @@
-// The admin agents API (admin routes). An agent is another server that runs
-// checks. Admins add one by name and get a one-time enrollment token; the
-// agent trades it for its own credential. Revoking deletes the agent, and its
-// credential stops working at once. Reads need an admin session; writes also
-// send the CSRF token.
+// The agents API. An agent is another server that runs checks. Admins add
+// one by name and get a one-time enrollment token; the agent trades it for
+// its own credential. Revoking deletes the agent, and its credential stops
+// working at once; its monitors move to this server. The admin routes need
+// an admin session, and writes also send the CSRF token. GET /api/agents,
+// the agents' names and states, is open to every signed-in user.
 
 import { z } from "zod";
 
@@ -10,6 +11,14 @@ import { request } from "./api";
 import { change } from "./session";
 
 export type AgentStatus = "pending" | "online" | "offline";
+
+// The place a monitor runs from: "master" is this server, anything else an
+// agent's id as a decimal string.
+export const MASTER = "master";
+
+// An agent as GET /api/agents gives it to every user, to name the places
+// monitors run from.
+export type AgentSummary = Pick<Agent, "id" | "name" | "status" | "last_seen_at">;
 
 export type Agent = {
   id: number;
@@ -55,6 +64,18 @@ function agentUrl(id: Agent["id"]) {
 // Sorted by name.
 export async function listAgents(): Promise<Agent[]> {
   return (await request<{ agents: Agent[] }>("GET", "/api/admin/agents")).agents;
+}
+
+// Sorted by name.
+export async function listAgentSummaries(): Promise<AgentSummary[]> {
+  return (await request<{ agents: AgentSummary[] }>("GET", "/api/agents")).agents;
+}
+
+// The agent a location names, if it is in the list. Undefined for this
+// server and for an agent the list doesn't have.
+export function agentForLocation<T extends Pick<Agent, "id">>(location: string, agents: readonly T[]): T | undefined {
+  if (location === MASTER) return undefined;
+  return agents.find((a) => String(a.id) === location);
 }
 
 // A 409 has "code": "name_taken"; a 422 has `fields`.

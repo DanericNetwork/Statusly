@@ -14,11 +14,11 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
 import { fieldErrors } from "@/lib/api";
 import {
   formField,
   initialValues,
-  MASTER,
   MAX_DURATION,
   maintenanceApi,
   maintenanceSchema,
@@ -62,6 +62,7 @@ export function WindowForm({ window, locations, onSaved }: Pick<Props, "window" 
   const form = useForm<MaintenanceValues>({ resolver: zodResolver(maintenanceSchema), defaultValues: initialValues(window) });
   const recurrence = useWatch({ control: form.control, name: "recurrence" });
   const [monitors, setMonitors] = useState<Monitor[] | null | "failed">(null);
+  const locationName = useLocationName(useAgentSummaries());
   const zones = useMemo(() => {
     const all = Intl.supportedValuesOf("timeZone");
     const current = form.getValues("time_zone");
@@ -158,7 +159,7 @@ export function WindowForm({ window, locations, onSaved }: Pick<Props, "window" 
             empty={t("noAgents")}
             options={locations.map((l) => ({
               value: l.location,
-              label: l.location === MASTER ? t("thisServer") : l.location,
+              label: locationName(l.location),
               hint: t("agentMonitors", { count: l.monitors }),
             }))}
           />

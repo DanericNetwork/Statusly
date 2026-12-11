@@ -231,6 +231,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	incidents := incident.New(pool, logger)
 	registry := agents.New(pool, agents.Config{
 		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
+		Monitors:  monitors,
 		Logger:    logger,
 	})
 	windows := maintenance.New(pool, maintenance.Config{
@@ -255,6 +256,9 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		housekeeping.Job{Name: "prune_notifications", Every: time.Hour, Run: func(ctx context.Context) error {
 			return alerts.Prune(ctx, settings.Get(cfg, settings.RetentionRawDays))
 		}},
+		// Shorter than the runner's tick, so it runs on every tick: an
+		// agent goes offline at most a minute after its third missed poll.
+		housekeeping.Job{Name: "mark_agents_offline", Every: housekeeping.Tick / 2, Run: registry.MarkOffline},
 	)
 	background.Go(func() { hk.Run(ctx) })
 	background.Go(func() { mailer.Worker().Run(ctx) })
@@ -264,6 +268,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	})
 	background.Go(func() { hub.Run(ctx) })
 	background.Go(func() { windows.Run(ctx) })
+	background.Go(func() { registry.Run(ctx) })
 
 	srv := server.New(server.Config{
 		Addr:    addr,
@@ -272,7 +277,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
-		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.Routes()))
+		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
+		registry.Routes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

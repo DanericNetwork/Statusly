@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentSummary } from "@/lib/agents";
 import type { Monitor } from "@/lib/monitors";
 import type { Channel } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
@@ -32,6 +33,7 @@ const STORED: Monitor = {
   paused: false,
   tags: ["prod"],
   channel_ids: [],
+  location: "master",
   status: "up",
   status_since: "2026-12-10T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",
@@ -55,8 +57,13 @@ function channel(id: number, name: string, extra: Partial<Channel> = {}): Channe
 }
 
 // The backend answers a write with `answer`, or echoes the body back as the
-// saved monitor. The channel list is `channels`, or a 500 with null.
-function mockBackend(answer?: { status: number; body: unknown }, channels: Channel[] | null = []) {
+// saved monitor. The channel list is `channels`, or a 500 with null; the
+// agent list likewise `agents`.
+function mockBackend(
+  answer?: { status: number; body: unknown },
+  channels: Channel[] | null = [],
+  agents: AgentSummary[] | null = [],
+) {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -67,6 +74,7 @@ function mockBackend(answer?: { status: number; body: unknown }, channels: Chann
       const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
       if (url === "/api/notifications/channels") return channels ? json(200, { channels }) : json(500, { error: "boom" });
+      if (url === "/api/agents") return agents ? json(200, { agents }) : json(500, { error: "boom" });
       if (answer) return json(answer.status, answer.body);
       return json(method === "POST" ? 201 : 200, { monitor: { ...STORED, ...(body as object), id: 7 } });
     }),
@@ -127,6 +135,7 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: ["prod", "eu"],
       channel_ids: [],
+      location: "master",
     });
   });
 
@@ -180,6 +189,7 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
+      location: "master",
     });
   });
 
@@ -278,6 +288,7 @@ describe("MonitorEditor", () => {
       retries: 2,
       tags: ["prod"],
       channel_ids: [],
+      location: "master",
     });
   });
 
@@ -310,6 +321,7 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
+      location: "master",
     });
   });
 
@@ -340,6 +352,7 @@ describe("MonitorEditor", () => {
       retries: 0,
       tags: [],
       channel_ids: [],
+      location: "master",
     });
   });
 
@@ -437,5 +450,68 @@ describe("MonitorEditor", () => {
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).not.toHaveProperty("channel_ids");
+  });
+
+  it("runs a new monitor from the agent picked, and says which agents aren't online", async () => {
+    const calls = mockBackend(undefined, [], [
+      { id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" },
+      { id: 5, name: "Frankfurt", status: "offline", last_seen_at: "2026-12-09T10:00:00Z" },
+      { id: 6, name: "Paris", status: "pending", last_seen_at: null },
+    ]);
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    const runFrom = within(sheet).getByLabelText("Run from");
+    expect(runFrom).toHaveValue("master");
+    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "This server",
+      "Amsterdam",
+      "Frankfurt (offline)",
+      "Paris (not enrolled yet)",
+    ]);
+    await user.selectOptions(runFrom, "Frankfurt (offline)");
+    expect(within(sheet).getByText("This agent is offline. The monitor stays pending until it is back.")).toBeInTheDocument();
+    await user.selectOptions(runFrom, "Amsterdam");
+
+    await user.type(within(sheet).getByLabelText("Name"), "Website");
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({ location: "4" });
+  });
+
+  it("runs a push monitor on this server, whatever was picked", async () => {
+    const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    await user.selectOptions(within(sheet).getByLabelText("Run from"), "Amsterdam");
+    await user.click(within(sheet).getByRole("radio", { name: /Push \(heartbeat\)/ }));
+    expect(within(sheet).queryByLabelText("Run from")).not.toBeInTheDocument();
+    expect(within(sheet).getByText("Push monitors run on this server.")).toBeInTheDocument();
+
+    await user.type(within(sheet).getByLabelText("Name"), "Nightly backup");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({ location: "master" });
+  });
+
+  it("keeps the stored agent when the agent list doesn't load, and shows a refused location", async () => {
+    const calls = mockBackend(
+      { status: 422, body: { error: "Check the highlighted fields.", fields: { location: "Pick an agent that exists." } } },
+      [],
+      null,
+    );
+    const { user, sheet } = renderEditor({ ...STORED, location: "9" });
+
+    const runFrom = within(sheet).getByLabelText("Run from");
+    expect(runFrom).toHaveValue("9");
+    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["This server", "Agent #9"]);
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    expect(await within(sheet).findByText("Pick an agent that exists.")).toBeInTheDocument();
+    expect(runFrom).toHaveAttribute("aria-invalid", "true");
+    expect(writes(calls)[0].body).toMatchObject({ location: "9" });
   });
 });

@@ -38,19 +38,24 @@ const (
 
 // QueueMonitorEvent queues ev for every enabled channel linked to a
 // monitor. Pass the Queries of the transaction that changes the monitor's
-// status, so the alerts go out if and only if the change commits.
-func QueueMonitorEvent(ctx context.Context, q *store.Queries, monitorID int64, ev notify.Event) error {
+// status, so the alerts go out if and only if the change commits. A
+// non-empty sentBy is the agent that already sent the alert itself, while
+// it couldn't reach the master: the notifications are logged as sent by it
+// and not sent again.
+func QueueMonitorEvent(ctx context.Context, q *store.Queries, monitorID int64, ev notify.Event, sentBy string) error {
 	payload, err := json.Marshal(ev)
 	if err != nil {
 		return err
 	}
-	n, err := q.QueueMonitorNotifications(ctx, store.QueueMonitorNotificationsParams{
-		MonitorID: monitorID, Event: string(ev.Kind), Payload: payload, Now: ev.At,
-	})
+	params := store.QueueMonitorNotificationsParams{MonitorID: monitorID, Event: string(ev.Kind), Payload: payload, Now: ev.At}
+	if sentBy != "" {
+		params.SentBy = &sentBy
+	}
+	n, err := q.QueueMonitorNotifications(ctx, params)
 	if err != nil {
 		return fmt.Errorf("queue notifications: %w", err)
 	}
-	if n == 0 {
+	if n == 0 || sentBy != "" {
 		return nil
 	}
 	return q.NotifyNotifications(ctx)

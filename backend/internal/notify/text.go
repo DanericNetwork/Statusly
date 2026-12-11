@@ -8,10 +8,12 @@ import (
 
 // texts are the message texts of one language. The verbs take the
 // monitor's name first; test takes the site's name; downtime takes how
-// long a monitor was down; the maintenance texts take the window's title.
+// long a monitor was down; the maintenance texts take the window's title;
+// the agent texts take the agent's name.
 type texts struct {
 	down, downReason, up, test           string
 	maintenanceStarted, maintenanceEnded string
+	agentOffline, agentOnline            string
 	// downtime and openMonitor label the parts of a message that channels
 	// with a layout, such as Slack, show on their own.
 	downtime, openMonitor string
@@ -28,6 +30,8 @@ var languages = map[string]texts{
 		test:               "This is a test notification from %s. The channel works.",
 		maintenanceStarted: "Maintenance started: %s.",
 		maintenanceEnded:   "Maintenance ended: %s.",
+		agentOffline:       "Agent %s is offline. Its monitors are pending until it reports again.",
+		agentOnline:        "Agent %s is online again.",
 		downtime:           "Downtime: %s",
 		openMonitor:        "Open the monitor",
 		units:              [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
@@ -39,6 +43,8 @@ var languages = map[string]texts{
 		test:               "Dit is een testmelding van %s. Het kanaal werkt.",
 		maintenanceStarted: "Onderhoud begonnen: %s.",
 		maintenanceEnded:   "Onderhoud afgelopen: %s.",
+		agentOffline:       "Agent %s is offline. Zijn monitors staan in afwachting tot hij weer meldt.",
+		agentOnline:        "Agent %s is weer online.",
 		downtime:           "Storingsduur: %s",
 		openMonitor:        "Monitor openen",
 		units:              [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
@@ -50,6 +56,8 @@ var languages = map[string]texts{
 		test:               "Dies ist eine Testbenachrichtigung von %s. Der Kanal funktioniert.",
 		maintenanceStarted: "Wartung begonnen: %s.",
 		maintenanceEnded:   "Wartung beendet: %s.",
+		agentOffline:       "Agent %s ist offline. Seine Monitore sind ausstehend, bis er sich wieder meldet.",
+		agentOnline:        "Agent %s ist wieder online.",
 		downtime:           "Ausfallzeit: %s",
 		openMonitor:        "Monitor öffnen",
 		units:              [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},

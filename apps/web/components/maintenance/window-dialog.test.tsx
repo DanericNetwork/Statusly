@@ -42,6 +42,7 @@ function mockBackend(answer: "ok" | "invalid" = "ok") {
       calls.push({ method, url, body: typeof init.body === "string" ? JSON.parse(init.body) : {} });
       const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+      if (url === "/api/agents") return json(200, { agents: [{ id: 3, name: "Frankfurt", status: "online", last_seen_at: null }] });
       if (url === "/api/monitors") return json(200, { monitors: [{ id: 1, name: "Website" }, { id: 2, name: "API" }] });
       if (answer === "invalid") {
         return json(422, { error: "Check the fields.", fields: { starts_at: "Pick a start in the future.", locations: "Unknown agent." } });
@@ -60,7 +61,9 @@ function open(window: MaintenanceWindow | null, onSaved = vi.fn()) {
       window={window}
       locations={[
         { location: "master", monitors: 2 },
-        { location: "agent-eu", monitors: 1 },
+        { location: "3", monitors: 1 },
+        // An agent GET /api/agents doesn't have.
+        { location: "5", monitors: 1 },
       ]}
       onSaved={onSaved}
     />,
@@ -120,6 +123,19 @@ describe("WindowDialog", () => {
 
     expect(await screen.findByText("Pick at least one monitor or agent.")).toBeInTheDocument();
     expect(writes(calls)).toEqual([]);
+  });
+
+  it("names the agents by their names", async () => {
+    const calls = mockBackend();
+    const { user, onSaved } = open(null);
+
+    await user.type(screen.getByLabelText("Title"), "Network work");
+    await user.click(await screen.findByLabelText(/Frankfurt/));
+    expect(screen.getByLabelText(/Agent #5/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add window" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({ locations: ["3"] });
   });
 
   it("puts the backend's field errors on the fields shown", async () => {

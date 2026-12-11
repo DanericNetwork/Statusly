@@ -29,6 +29,8 @@ func (s *Service) Routes() map[string]http.Handler {
 		"GET /api/agent/v1/me": s.RequireAgent(func(w http.ResponseWriter, _ *http.Request, a Enrolled) {
 			writeJSON(w, http.StatusOK, map[string]Enrolled{"agent": a})
 		}),
+		"GET /api/agent/v1/config":   s.RequireAgent(s.serveConfig),
+		"POST /api/agent/v1/results": s.RequireAgent(s.serveResults),
 	}
 }
 
@@ -72,8 +74,8 @@ func (s *Service) serveEnroll(w http.ResponseWriter, r *http.Request) {
 
 // RequireAgent calls h with the agent whose credential is in the
 // Authorization header, or answers 401. Each call records when and from
-// where the agent was last seen. A revoked agent's row is gone, so its
-// next call gets 401.
+// where the agent was last seen, which brings an offline agent back
+// online. A revoked agent's row is gone, so its next call gets 401.
 func (s *Service) RequireAgent(h func(http.ResponseWriter, *http.Request, Enrolled)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -100,16 +102,23 @@ func (s *Service) authenticate(ctx context.Context, credential string, r *http.R
 	if addr, ok := clientip.From(r); ok {
 		ip = &addr
 	}
-	row, err := s.q.TouchAgentByCredential(ctx, store.TouchAgentByCredentialParams{
-		Now: s.now(), LastIp: ip, CredentialHash: secretHash(credential),
+	var agent Enrolled
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		now := s.now()
+		row, err := q.TouchAgentByCredential(ctx, store.TouchAgentByCredentialParams{
+			Now: now, LastIp: ip, CredentialHash: secretHash(credential),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find agent: %w", err)
+		}
+		agent = Enrolled{ID: row.ID, Name: row.Name}
+		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now)
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Enrolled{}, errNotFound
-	}
-	if err != nil {
-		return Enrolled{}, fmt.Errorf("find agent: %w", err)
-	}
-	return Enrolled(row), nil
+	return agent, err
 }
 
 // bearer returns the token of an "Authorization: Bearer <token>" header.

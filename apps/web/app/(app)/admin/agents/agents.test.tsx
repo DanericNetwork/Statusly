@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Agent } from "@/lib/agents";
 import { resetCsrfToken } from "@/lib/session";
+import { FakeEventSource } from "@/test/fake-event-source";
 import { renderWithProviders } from "@/test/render";
 
 import { Agents } from "./agents";
@@ -78,7 +79,11 @@ function row(name: string) {
   return screen.getByRole("row", { name: new RegExp(name) });
 }
 
-beforeEach(() => resetCsrfToken());
+beforeEach(() => {
+  resetCsrfToken();
+  FakeEventSource.all = [];
+  vi.stubGlobal("EventSource", FakeEventSource);
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   toastSuccess.mockClear();
@@ -102,6 +107,30 @@ describe("Agents", () => {
     expect(within(berlin).getByText(/^Waiting for enrollment/)).toBeInTheDocument();
     expect(within(berlin).getByText("Never")).toBeInTheDocument();
     expect(within(row("Cork")).getByText("The enrollment token has expired.")).toBeInTheDocument();
+  });
+
+  it("shows an agent going offline or coming back online as it happens", async () => {
+    const { calls } = mockBackend();
+    renderWithProviders(<Agents />);
+    await screen.findByText("Amsterdam");
+
+    const source = FakeEventSource.latest();
+    const send = (agent_id: number, name: string, from: string, to: string) =>
+      act(() => source.send("agent_state", JSON.stringify({ agent_id, name, from, to, at: new Date().toISOString() })));
+
+    send(1, "Amsterdam", "online", "offline");
+    expect(within(row("Amsterdam")).getByText("Offline")).toBeInTheDocument();
+    // It was last seen before it went offline.
+    expect(within(row("Amsterdam")).queryByText("now")).not.toBeInTheDocument();
+
+    send(2, "Berlin", "pending", "online");
+    expect(within(row("Berlin")).getByText("Online")).toBeInTheDocument();
+    expect(within(row("Berlin")).getByText("now")).toBeInTheDocument();
+
+    // Each (re)connect reads the list again, for the changes missed meanwhile.
+    const before = calls.length;
+    act(() => source.open());
+    await waitFor(() => expect(calls.slice(before)).toContainEqual(expect.objectContaining({ method: "GET", url: "/api/admin/agents" })));
   });
 
   it("adds an agent and shows its token and commands once", async () => {

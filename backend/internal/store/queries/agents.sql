@@ -39,8 +39,14 @@ RETURNING *;
 -- name: EnrollAgent :one
 -- Trades an open, unexpired enrollment token for a credential in one
 -- statement, so a token works once even when two agents race for it. The
--- credential replaces the agent's old one, if it had one.
-UPDATE agents SET
+-- credential replaces the agent's old one, if it had one, and the count of
+-- result batches starts over. previous_status is the status before.
+WITH prev AS (
+    SELECT p.id, p.status FROM agents p
+    WHERE p.enrollment_token_hash = sqlc.arg(token_hash) AND p.enrollment_expires_at > sqlc.arg(now)
+    FOR UPDATE
+)
+UPDATE agents a SET
     credential_hash = sqlc.arg(credential_hash),
     enrollment_token_hash = NULL,
     enrollment_expires_at = NULL,
@@ -52,16 +58,53 @@ UPDATE agents SET
     os = sqlc.arg(os),
     arch = sqlc.arg(arch),
     last_ip = sqlc.narg(last_ip),
+    acked_seq = 0,
     updated_at = sqlc.arg(now)
-WHERE enrollment_token_hash = sqlc.arg(token_hash) AND enrollment_expires_at > sqlc.arg(now)
-RETURNING id, name;
+FROM prev
+WHERE a.id = prev.id
+RETURNING a.id, a.name, prev.status AS previous_status;
 
 -- name: TouchAgentByCredential :one
--- Finds the agent a credential belongs to and records that it was seen.
--- A revoked agent's row is gone, so its credential finds nothing.
-UPDATE agents SET
+-- Finds the agent a credential belongs to and records that it was seen,
+-- which makes it online. previous_status says whether it was offline. A
+-- revoked agent's row is gone, so its credential finds nothing.
+WITH prev AS (
+    SELECT p.id, p.status FROM agents p WHERE p.credential_hash = sqlc.arg(credential_hash) FOR NO KEY UPDATE
+)
+UPDATE agents a SET
     status = 'online',
     last_seen_at = sqlc.arg(now)::timestamptz,
-    last_ip = coalesce(sqlc.narg(last_ip), last_ip)
-WHERE credential_hash = sqlc.arg(credential_hash)
+    last_ip = coalesce(sqlc.narg(last_ip), a.last_ip)
+FROM prev
+WHERE a.id = prev.id
+RETURNING a.id, a.name, prev.status AS previous_status;
+
+-- name: ListAgentSummaries :many
+-- Every agent with what members may see, to name the places monitors run
+-- from.
+SELECT id, name, status, last_seen_at FROM agents ORDER BY lower(name), id;
+
+-- name: LockAgentResults :one
+-- Locks an agent while a batch of its results is stored, so two copies of
+-- one batch can't both pass the acked_seq check. FOR NO KEY UPDATE doesn't
+-- block a monitor being assigned to the agent (FOR KEY SHARE).
+SELECT acked_seq FROM agents WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: SetAgentAckedSeq :exec
+UPDATE agents SET acked_seq = sqlc.arg(acked_seq) WHERE id = sqlc.arg(id);
+
+-- name: ListStaleAgents :many
+-- Online agents not seen since the cutoff.
+SELECT id FROM agents WHERE status = 'online' AND last_seen_at < sqlc.arg(cutoff)::timestamptz ORDER BY id;
+
+-- name: MarkAgentOffline :one
+-- Takes an online agent offline when it still hasn't been seen since the
+-- cutoff; a call that came in meanwhile keeps it online.
+UPDATE agents SET status = 'offline'
+WHERE id = sqlc.arg(id) AND status = 'online' AND last_seen_at < sqlc.arg(cutoff)::timestamptz
 RETURNING id, name;
+
+-- name: NotifyAgentState :exec
+-- Sent inside the transaction that changes an agent's status. The payload
+-- is a small JSON object.
+SELECT pg_notify('agent_state', sqlc.arg(payload)::text);

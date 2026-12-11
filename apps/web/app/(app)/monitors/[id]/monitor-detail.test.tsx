@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentSummary } from "@/lib/agents";
 import type { CheckResult, Monitor, Outage, Stats, StatsRange } from "@/lib/monitors";
 import type { Delivery } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
@@ -25,6 +26,7 @@ const WEBSITE: Monitor = {
   paused: false,
   tags: ["prod"],
   channel_ids: [],
+  location: "master",
   status: "up",
   status_since: "2026-12-10T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",
@@ -91,21 +93,23 @@ function delivery(id: number, extra: Partial<Delivery> = {}): Delivery {
 
 type Call = { method: string; url: string };
 
-// The backend for one monitor. `outages`, `notifications` and `results` are
-// what the next request reads, so a test can change them between requests;
-// results are served two to a page.
+// The backend for one monitor. `outages`, `notifications`, `results` and
+// `agents` are what the next request reads, so a test can change them
+// between requests; results are served two to a page.
 function mockBackend(monitor: Monitor | null = WEBSITE) {
   const calls: Call[] = [];
   const data = {
     outages: [{ id: 5, started_at: "2026-12-01T08:00:00Z", ended_at: "2026-12-01T08:05:30Z", message: "status 503" }] as Outage[],
     results: [result(3, { maintenance: true }), result(2, { status: "down", latency_ms: null, message: "connection refused" }), result(1)],
     notifications: [delivery(1)],
+    agents: [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" }] as AgentSummary[],
   };
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     calls.push({ method, url });
     const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
     if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+    if (url === "/api/agents") return json(200, { agents: data.agents });
     if (!monitor) return json(404, { error: "This monitor doesn't exist." });
     if (method === "GET" && url === "/api/monitors/1") return json(200, { monitor });
     const range = /^\/api\/monitors\/1\/stats\?range=(\w+)$/.exec(url);
@@ -169,6 +173,27 @@ describe("MonitorDetail", () => {
     expect(within(results).getByText("103 ms")).toBeInTheDocument();
     expect(within(results).getByText("connection refused")).toBeInTheDocument();
     expect(within(within(results).getAllByRole("row")[1]).getByText("Maintenance")).toBeInTheDocument();
+  });
+
+  it("names the agent it runs from and the place each check came from", async () => {
+    const { data } = mockBackend({ ...WEBSITE, location: "4" });
+    data.results = [result(3, { source: "4" }), result(2, { source: "9" })];
+    renderWithProviders(<MonitorDetail id="1" />);
+
+    await waitFor(() => expect(within(header()).getByText("from Amsterdam")).toBeInTheDocument());
+    const results = await screen.findByRole("table", { name: "Latest checks" });
+    await waitFor(() => expect(within(results).getAllByRole("row")[1]).toHaveTextContent("Amsterdam"));
+    // An agent the list doesn't have, such as one revoked since.
+    expect(within(results).getAllByRole("row")[2]).toHaveTextContent("Agent #9");
+  });
+
+  it("shows checks from this server as such", async () => {
+    mockBackend();
+    renderWithProviders(<MonitorDetail id="1" />);
+    const results = await screen.findByRole("table", { name: "Latest checks" });
+    expect(within(results).getByRole("columnheader", { name: "Checked from" })).toBeInTheDocument();
+    expect(within(results).getAllByText("This server")).toHaveLength(2);
+    expect(within(header()).queryByText(/^from /)).not.toBeInTheDocument();
   });
 
   it("switches the chart between ranges", async () => {

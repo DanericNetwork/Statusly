@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 
+import type { AgentStatus } from "@/lib/agents";
+
 // Live updates from GET /api/events (Server-Sent Events). Each event is named
 // after the backend's NOTIFY channel, and its data is that channel's payload.
 
@@ -32,10 +34,21 @@ export type NotificationResultEvent = {
   status: "sent" | "retrying" | "failed";
 };
 
+// An agent went offline (it missed three polls) or came back online. Its
+// monitors' own changes come as monitor_state events.
+export type AgentStateEvent = {
+  agent_id: number;
+  name: string;
+  from: AgentStatus;
+  to: AgentStatus;
+  at: string;
+};
+
 export type LiveEvents = {
   check_result: CheckResultEvent;
   monitor_state: MonitorStateEvent;
   notification_result: NotificationResultEvent;
+  agent_state: AgentStateEvent;
 };
 
 export type LiveEventHandlers = {
@@ -47,7 +60,12 @@ export type LiveEventHandlers = {
   onOpen?: () => void;
 };
 
-const EVENT_NAMES = ["check_result", "monitor_state", "notification_result"] as const satisfies readonly (keyof LiveEvents)[];
+const EVENT_NAMES = [
+  "check_result",
+  "monitor_state",
+  "notification_result",
+  "agent_state",
+] as const satisfies readonly (keyof LiveEvents)[];
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 30_000;

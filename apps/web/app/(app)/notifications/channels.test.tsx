@@ -24,6 +24,12 @@ const OPS: Channel = {
   updated_at: "2026-12-01T10:00:00Z",
 };
 
+const RECIPIENTS = [
+  { id: 1, email: "admin@example.com", role: "admin", devices: 2 },
+  { id: 2, email: "ann@example.com", role: "member", devices: 0 },
+  { id: 3, email: "bob@example.com", role: "member", devices: 1 },
+];
+
 type Call = { method: string; url: string; body: unknown };
 
 // The backend with `channels` stored and the channel types `types`. A write
@@ -42,6 +48,7 @@ function mockBackend(channels: Channel[], test: unknown = { ok: true }, types = 
       if (url === "/api/notifications/types") {
         return json(200, { types: Object.entries(types).map(([type, available]) => ({ type, available })) });
       }
+      if (url === "/api/push/recipients") return json(200, { users: RECIPIENTS });
       if (method === "GET") return json(200, { channels });
       if (method === "DELETE") return new Response(null, { status: 204 });
       const stored = method === "PATCH" ? channels.find((c) => url.endsWith(`/${c.id}`)) : undefined;
@@ -526,5 +533,33 @@ describe("Channels", () => {
     await waitFor(() => expect(radio).toBeDisabled());
     expect(within(dialog).getByText(/Email isn't set up yet\. An admin fills in the SMTP server/)).toBeInTheDocument();
     expect(within(dialog).getByRole("radio", { name: /Generic webhook/ })).toBeChecked();
+  });
+
+  it("adds a web push channel for the people picked", async () => {
+    const phones: Channel = { ...OPS, id: 4, name: "Admin phones", type: "webpush", config: { user_ids: [] } };
+    const calls = mockBackend([phones]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("Admin phones")).closest("tr")).toHaveTextContent("All admins");
+    await user.click(screen.getByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Web push/ }));
+    expect(within(dialog).getByText(/With nobody picked, every admin gets them\./)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Name"), "On call");
+
+    const ann = await within(dialog).findByRole("checkbox", { name: /ann@example\.com/ });
+    expect(within(dialog).getByText("ann@example.com").closest("label")).toHaveTextContent("No devices");
+    expect(within(dialog).getByText("admin@example.com").closest("label")).toHaveTextContent("Admin2 devices");
+    await user.click(ann);
+    await user.click(within(dialog).getByRole("checkbox", { name: /bob@example\.com/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: { name: "On call", type: "webpush", config: { user_ids: [2, 3] }, is_default: false, enabled: true },
+    });
+    expect((await screen.findByText("On call")).closest("tr")).toHaveTextContent("2 people");
   });
 });

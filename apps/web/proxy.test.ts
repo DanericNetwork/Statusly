@@ -50,5 +50,6 @@ describe("proxy", () => {
     expect(matches("/api/setup/status")).toBe(false);
     expect(matches("/_next/static/chunks/app.js")).toBe(false);
     expect(matches("/icons/icon-192.png")).toBe(false);
+    expect(matches("/sw.js")).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { SIDEBAR_STORAGE_KEY, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { getMe, getOptions, signOut as endSession, type User } from "@/lib/auth";
+import { registerServiceWorker } from "@/lib/push";
 import { SIGNED_OUT_EVENT } from "@/lib/session";
 
 import { AppSidebar } from "./app-sidebar";
@@ -43,6 +44,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
     return me;
   }, []);
+
+  // The service worker shows push notifications (see public/sw.js).
+  useEffect(registerServiceWorker, []);
 
   useEffect(() => {
     // Checks again when the tab comes back, so a session ended elsewhere

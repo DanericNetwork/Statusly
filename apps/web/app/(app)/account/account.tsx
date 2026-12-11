@@ -13,6 +13,8 @@ import { FieldGroup } from "@/components/ui/field";
 import { errorCode } from "@/lib/api";
 import { changePassword, passwordChangeSchema, type PasswordChange } from "@/lib/auth";
 
+import { PushDevices } from "./push-devices";
+
 const EMPTY: PasswordChange = { current_password: "", password: "", password_confirm: "" };
 
 export function Account() {
@@ -87,6 +89,7 @@ export function Account() {
           </form>
         </CardContent>
       </Card>
+      <PushDevices />
     </div>
   );
 }

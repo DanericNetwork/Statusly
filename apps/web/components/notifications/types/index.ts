@@ -8,12 +8,13 @@ import type { ChannelTypeDef } from "./registry";
 import { slack } from "./slack";
 import { telegram } from "./telegram";
 import { webhook } from "./webhook";
+import { webpush } from "./webpush";
 
 export type { ChannelTypeDef } from "./registry";
 
 // Every channel type the dialog offers, in the order the type picker shows
 // them. The first is picked for a new channel, so it needs nothing set up.
-export const CHANNEL_TYPES: readonly ChannelTypeDef[] = [webhook, discord, slack, telegram, ntfy, gotify, email];
+export const CHANNEL_TYPES: readonly ChannelTypeDef[] = [webhook, discord, slack, telegram, ntfy, gotify, email, webpush];
 
 export function channelType(type: string): ChannelTypeDef | undefined {
   return CHANNEL_TYPES.find((def) => def.type === type);

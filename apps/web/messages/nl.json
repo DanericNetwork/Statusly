@@ -124,6 +124,7 @@
     "telegramChatRequired": "Vul de chat-ID in.",
     "telegramChatInvalid": "Vul een chat-ID in, zoals -1001234567890, of de @gebruikersnaam van een kanaal.",
     "telegramThreadInvalid": "Vul de ID van het topic in: alleen cijfers.",
+    "tooManyPushUsers": "Kies maximaal 100 personen.",
     "serverUrlInvalid": "Vul de URL van de server in, beginnend met http:// of https://, zonder gebruikersnaam, wachtwoord, ? of #.",
     "tokenRequired": "Vul het token in.",
     "tokenWithSpaces": "Vul het token in zonder spaties.",
@@ -505,6 +506,30 @@
     "passwordChanged": "Wachtwoord gewijzigd. Andere browsers zijn uitgelogd.",
     "passwordFailed": "Het wachtwoord wijzigen is niet gelukt. Probeer het opnieuw."
   },
+  "PushDevices": {
+    "title": "Pushmeldingen",
+    "description": "Krijg meldingen als notificatie op dit apparaat. Ze komen binnen wanneer een kanaal van het type Webpush naar jou stuurt.",
+    "iosNote": "Op iPhone en iPad werken pushmeldingen alleen in de app die op het beginscherm is gezet, vanaf iOS 16.4.",
+    "iosNotInstalled": "Op iPhone en iPad werken pushmeldingen alleen in de app die op het beginscherm is gezet, vanaf iOS 16.4. Tik in Safari op Deel en dan op Zet op beginscherm, en open Statusly vanaf daar.",
+    "unsupported": "Deze browser ondersteunt geen pushmeldingen.",
+    "denied": "Meldingen zijn geblokkeerd voor deze site. Sta ze toe in de site-instellingen van je browser en laad deze pagina daarna opnieuw.",
+    "enable": "Push aanzetten op dit apparaat",
+    "on": "Pushmeldingen staan aan op dit apparaat.",
+    "disable": "Uitzetten op dit apparaat",
+    "disabled": "Pushmeldingen staan uit op dit apparaat.",
+    "enableFailed": "Pushmeldingen aanzetten is niet gelukt. Probeer het opnieuw.",
+    "disableFailed": "Pushmeldingen uitzetten is niet gelukt. Probeer het opnieuw.",
+    "devices": "Je apparaten",
+    "devicesFailed": "Je apparaten konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen.",
+    "noDevices": "Nog geen apparaat krijgt pushmeldingen.",
+    "deviceName": "{browser} op {os}",
+    "unknownDevice": "Onbekend apparaat",
+    "thisDevice": "Dit apparaat",
+    "added": "Toegevoegd op {date}",
+    "remove": "{device} verwijderen",
+    "removed": "{device} krijgt geen pushmeldingen meer.",
+    "removeFailed": "Het apparaat verwijderen is niet gelukt. Probeer het opnieuw."
+  },
   "Setup": {
     "title": "Statusly instellen",
     "description": "Een paar stappen om deze Statusly klaar te maken. Elke stap wordt apart opgeslagen, dus je kunt stoppen en later verdergaan.",
@@ -691,6 +716,12 @@
       "name": "E-mail",
       "description": "Mailt elke melding naar een of meer adressen.",
       "unavailable": "E-mail is nog niet ingesteld. Een beheerder vult de SMTP-server en het afzenderadres in onder Instellingen, op het tabblad E-mail."
+    },
+    "webpush": {
+      "name": "Webpush",
+      "description": "Stuurt elke melding als pushmelding naar de apparaten van mensen.",
+      "allAdmins": "Alle beheerders",
+      "people": "{count, plural, one {# persoon} other {# personen}}"
     }
   },
   "WebhookChannel": {
@@ -772,6 +803,13 @@
   "EmailChannel": {
     "to": "Ontvangers",
     "toDescription": "Eén adres per regel. Elke melding is één mail aan allemaal."
+  },
+  "WebPushChannel": {
+    "sendTo": "Versturen naar",
+    "sendToDescription": "Kies wie deze meldingen krijgt. Kies je niemand, dan krijgt elke beheerder ze. Iedereen zet pushmeldingen per apparaat aan op de eigen accountpagina.",
+    "usersFailed": "De personen konden niet worden geladen. Sluit dit venster en probeer het opnieuw.",
+    "admin": "Beheerder",
+    "devices": "{count, plural, =0 {Geen apparaten} one {# apparaat} other {# apparaten}}"
   },
   "ChannelDialog": {
     "createTitle": "Kanaal toevoegen",

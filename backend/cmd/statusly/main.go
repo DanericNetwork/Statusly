@@ -48,6 +48,8 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/notify/slack"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/telegram"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/webpush"
+	"github.com/DanericNetwork/statusly/backend/internal/push"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
@@ -193,6 +195,10 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	checks.Register(dnscheck.Type, dnscheck.New())
 	checks.Register(pushcheck.Type, pushcheck.New())
 	monitors := monitor.New(pool, checks, box, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
+	pushes := push.New(pool, cfg, logger)
+	if err := pushes.EnsureKey(ctx); err != nil {
+		return err
+	}
 	// notifiers holds the notification channel types. A channel of a type
 	// that isn't registered here is refused with 422.
 	notifiers := notify.NewRegistry()
@@ -203,6 +209,13 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	notifiers.Register(telegram.Type, telegram.New(version))
 	notifiers.Register(ntfy.Type, ntfy.New(version))
 	notifiers.Register(gotify.Type, gotify.New(version))
+	notifiers.Register(webpush.Type, webpush.New(pushes, webpush.Options{
+		Version:    version,
+		PrivateKey: pushes.PrivateKey,
+		Subject:    pushes.Subject,
+		SiteName:   func() string { return settings.Get(cfg, settings.SiteName) },
+		Logger:     logger,
+	}))
 	alerts := notification.New(pool, notifiers, box, notification.Config{
 		SiteName:  func() string { return settings.Get(cfg, settings.SiteName) },
 		Language:  func() string { return settings.Get(cfg, settings.DefaultLanguage) },
@@ -243,7 +256,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), hub.Routes(a)))
+	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a), hub.Routes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

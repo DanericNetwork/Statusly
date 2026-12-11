@@ -53,8 +53,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Pages only: not the API (Caddy sends it to the backend anyway), Next.js
-  // assets, icons or metadata files.
+  // assets, icons, metadata files or the service worker.
   matcher: [
-    "/((?!api/|_next/static|_next/image|icons/|favicon.ico|icon.svg|manifest.webmanifest|robots.txt|sitemap.xml).*)",
+    "/((?!api/|_next/static|_next/image|icons/|favicon.ico|icon.svg|manifest.webmanifest|robots.txt|sitemap.xml|sw.js).*)",
   ],
 };

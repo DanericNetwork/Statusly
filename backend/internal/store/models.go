@@ -72,6 +72,11 @@ type Monitor struct {
 	PushTokenHash   []byte
 }
 
+type MonitorChannel struct {
+	MonitorID int64
+	ChannelID int64
+}
+
 type MonitorEvent struct {
 	ID         int64
 	MonitorID  int64
@@ -87,6 +92,30 @@ type MonitorLocation struct {
 	NextRunAt time.Time
 	Status    string
 	Failures  int32
+}
+
+type Notification struct {
+	ID            int64
+	ChannelID     int64
+	Event         string
+	Payload       []byte
+	Attempts      int32
+	NextAttemptAt *time.Time
+	SentAt        *time.Time
+	SentBy        *string
+	LastError     *string
+	CreatedAt     time.Time
+}
+
+type NotificationChannel struct {
+	ID        int64
+	Name      string
+	Type      string
+	Config    []byte
+	IsDefault bool
+	Enabled   bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Outbox struct {

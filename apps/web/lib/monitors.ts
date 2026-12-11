@@ -23,6 +23,8 @@ export type Monitor = {
   retries: number;
   paused: boolean;
   tags: string[];
+  /** The notification channels its alerts go to. */
+  channel_ids: number[];
   status: MonitorStatus;
   status_since: string;
   created_at: string;

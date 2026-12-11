@@ -47,6 +47,10 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/clientip/   the visitor's address behind Caddy, for rate limits
   internal/ratelimit/  in-memory rate limits per key (golang.org/x/time/rate), for the push route
   internal/mail/       email over SMTP: templates, the outbox and its worker
+  internal/notify/     notification channel types: the Notifier interface, a registry and the alert texts
+  internal/notify/webhook/ the generic webhook channel type
+  internal/notification/ notification channels: the /api/notifications routes, the notification outbox and its
+                       worker
   internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine and
@@ -429,9 +433,9 @@ A monitor says what to check, how often and from where. The routes live in `back
 | Route | Who | What it does |
 | -- | -- | -- |
 | `GET /api/monitors` | signed in | `{"monitors"}`, by name |
-| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags"}`; `name` and `type` are required → `201 {"monitor"}`; `422` with `fields` |
+| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids"}`; `name` and `type` are required; without `channel_ids` the monitor gets the default channels → `201 {"monitor"}`; `422` with `fields` (`channel_ids` for an unknown channel) |
 | `GET /api/monitors/{id}` | signed in | `{"monitor"}`; `404` for an unknown id |
-| `PATCH /api/monitors/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is. The result is checked as a whole, so a new `type` needs a `config` that fits it → `{"monitor"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
+| `PATCH /api/monitors/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is, and `channel_ids` replaces the monitor's channels. The result is checked as a whole, so a new `type` needs a `config` that fits it → `{"monitor"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
 | `DELETE /api/monitors/{id}` | signed in, CSRF | Deletes the monitor with its results and events → `204`; `404` for an unknown id |
 | `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
@@ -442,7 +446,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `GET /api/monitors/{id}/outages` | signed in | The outages, newest first, paged like `results` → `{"outages", "next"}`, each `{"id", "started_at", "ended_at", "message"}` (see [The monitor page](#the-monitor-page)) |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
-A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token).
+A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "channel_ids", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token). `channel_ids` are the ids of the notification channels its alerts go to (see [Notifications](#notifications)).
 
 The tables:
 
@@ -454,7 +458,7 @@ The tables:
 | `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
-Deleting a monitor deletes its locations, results, rollups and events with it.
+Deleting a monitor deletes its locations, results, rollups, events and channel links with it.
 
 ### The dashboard
 
@@ -682,9 +686,72 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 * **The worker** runs in `statusly serve` on every backend. It claims the oldest due mail with `FOR UPDATE SKIP LOCKED` and moves its `run_at` 2 minutes ahead in the same statement (the lease), so two workers never send the same mail and a mail whose backend crashed mid-send goes out once the lease runs out. A sent mail is deleted, so the links in it don't stay in the database.
 * **Retries.** A failed send records the error in `last_error`, counts the attempt and waits 15 seconds, doubling each time up to 10 minutes, so a mail queued while the server is down goes out at most 10 minutes after it is back. After 72 hours the worker gives up on a mail and logs an error.
 
+## Notifications
+
+A notification channel is a place alerts go to, such as a webhook. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
+
+* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`.
+* **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
+* **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down.
+* **Messages** are in the site's `default_language` (nl, en or de) and link to `<public_url>/monitors/{id}`.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/notifications/channels` | signed in | `{"channels"}` |
+| `POST /api/notifications/channels` | signed in, CSRF | `{"name", "type", "config", "is_default", "enabled"}`; `name` and `type` are required → `201 {"channel"}`; `422` with `fields` |
+| `PATCH /api/notifications/channels/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is → `{"channel"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
+| `DELETE /api/notifications/channels/{id}` | signed in, CSRF | Deletes the channel, its monitor links and its notifications → `204`; `404` for an unknown id |
+| `POST /api/notifications/channels/{id}/test` | signed in, CSRF | Sends a `test` message to the stored channel at once → `{"ok": true}` or `{"ok": false, "error"}`; `404` for an unknown id |
+| `POST /api/notifications/test` | signed in, CSRF | `{"type", "config"}`: sends a `test` message to a channel that isn't stored yet → `{"ok": true}`, `{"ok": false, "error"}`, or `{"ok": false, "error", "fields"}` for an invalid config |
+
+A channel is `{"id", "name", "type", "config", "is_default", "enabled", "created_at", "updated_at"}`, with secrets in `config` masked.
+
+The tables:
+
+| Table | What it holds |
+| -- | -- |
+| `notification_channels` | The channels above, with secrets encrypted in `config`. |
+| `monitor_channels` | Which channels each monitor's alerts go to. |
+| `notifications` | The notification outbox and delivery log: one row per alert and channel, with `attempts`, `next_attempt_at`, `sent_at`, `sent_by` and `last_error`. |
+
+### The notification outbox
+
+* **Queueing.** A status change inserts one row per linked, enabled channel in the same transaction as the change, and sends `NOTIFY notifications`. A change that rolls back sends nothing.
+* **The worker** runs in `statusly serve` on every backend, on `backend/internal/queue`. It claims a due row with `FOR UPDATE SKIP LOCKED` and a 2-minute lease, and wakes on `LISTEN notifications`.
+* **Retries.** A failed send records the error and waits 30 seconds, doubling each time up to 1 hour. After 10 attempts the worker gives up. A send that can't succeed, such as to a channel that was turned off, is given up on at once.
+* **The delivery log.** Sent and given-up rows stay, so they show what was delivered. The housekeeping job `prune_notifications` deletes them after `retention_raw_days`.
+
+### Webhooks
+
+The `webhook` type sends every message as a `POST` with a JSON body.
+
+| Setting | What it is |
+| -- | -- |
+| `url` | Required. An `http://` or `https://` URL, at most 2048 characters, without credentials in it. |
+| `headers` | Optional. Extra request headers. They are stored and shown as entered, so they are not secret. |
+| `secret` | Optional, at most 256 characters. Signs the body. Stored encrypted and shown masked. |
+
+The body is `{"event", "monitor", "status", "message", "reason", "downtime_seconds", "time", "url"}`:
+
+* `event` is `monitor_down`, `monitor_up` or `test`.
+* `monitor` is `{"id", "name"}`, or `null` for a test.
+* `message` is the text in the site's language; `time` is RFC 3339 in UTC.
+* `status`, `reason`, `downtime_seconds` and `url` are left out when empty.
+
+With a secret, the header `X-Statusly-Signature` is `sha256=` plus the hex HMAC-SHA256 of the raw body, keyed with the secret. Check it against the raw body, before parsing it, for example in Node:
+
+```js
+const expected = Buffer.from("sha256=" + crypto.createHmac("sha256", secret).update(rawBody).digest("hex"));
+const given = Buffer.from(req.headers["x-statusly-signature"] ?? "");
+const ok = given.length === expected.length && crypto.timingSafeEqual(given, expected);
+```
+
+A request may take 10 seconds. Redirects are not followed. Any `2xx` answer counts as delivered; anything else is a failure and is retried.
+
 ## Background queues
 
-`backend/internal/queue` runs the workers for job tables such as the outbox. A `queue.Queue[J]` supplies the table's SQL, the `queue.Worker` the loop around it: **claim** a due job (with `FOR UPDATE SKIP LOCKED` and a lease, as above), **run** it, mark it **done**, or record the failure and **back off** (`queue.Backoff(attempt, base, limit)`). New job queues, such as notifications, follow the same pattern.
+`backend/internal/queue` runs the workers for job tables such as the mail outbox and the notification outbox. A `queue.Queue[J]` supplies the table's SQL, the `queue.Worker` the loop around it: **claim** a due job (with `FOR UPDATE SKIP LOCKED` and a lease, as above), **run** it, mark it **done**, or record the failure and **back off** (`queue.Backoff(attempt, base, limit)`).
 
 * **Waking.** Each worker holds one connection that `LISTEN`s on the queue's channel, so a job added with `NOTIFY` in its transaction runs right after the commit. An idle worker otherwise sleeps until the next job is due, at most a minute, so a missed notification costs at most that.
 * **Panics** in a job, or in the queue's own SQL, are recovered and logged with their stack; a job that panicked counts as failed. The worker goes on.
@@ -701,6 +768,7 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 | `build_rollups` | 5 minutes | Sums up recent check results into hourly and daily rollups (see [Uptime stats](#uptime-stats)) |
 | `prune_check_results` | 1 hour | Deletes check results older than `retention_raw_days` once they are rolled up |
 | `prune_check_rollups` | 1 hour | Deletes rollups older than `retention_rollup_days` |
+| `prune_notifications` | 1 hour | Deletes sent and given-up notifications older than `retention_raw_days` |
 
 A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).
 

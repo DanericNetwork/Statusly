@@ -1,0 +1,118 @@
+package notify
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+var at = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+func TestRenderText(t *testing.T) {
+	api := &Monitor{ID: 7, Name: "API"}
+	down := Event{Kind: MonitorDown, At: at, Monitor: api}
+	downReason := Event{Kind: MonitorDown, At: at, Monitor: api, Reason: "status 500"}
+	up := Event{Kind: MonitorUp, At: at, Monitor: api, DowntimeSeconds: 2*3600 + 5*60}
+	test := Event{Kind: Test, At: at}
+
+	tests := []struct {
+		language string
+		ev       Event
+		status   string
+		text     string
+	}{
+		{"en", down, "down", "API is down."},
+		{"en", downReason, "down", "API is down: status 500"},
+		{"en", up, "up", "API is up again. It was down for 2 hours 5 minutes."},
+		{"en", test, "", "This is a test notification from Acme Status. The channel works."},
+		{"nl", down, "down", "API heeft een storing."},
+		{"nl", downReason, "down", "API heeft een storing: status 500"},
+		{"nl", up, "up", "API werkt weer. De storing duurde 2 uur 5 minuten."},
+		{"nl", test, "", "Dit is een testmelding van Acme Status. Het kanaal werkt."},
+		{"de", down, "down", "API hat eine Störung."},
+		{"de", downReason, "down", "API hat eine Störung: status 500"},
+		{"de", up, "up", "API ist wieder erreichbar. Die Störung dauerte 2 Stunden 5 Minuten."},
+		{"de", test, "", "Dies ist eine Testbenachrichtigung von Acme Status. Der Kanal funktioniert."},
+		{"fr", downReason, "down", "API is down: status 500"},
+		{"", up, "up", "API is up again. It was down for 2 hours 5 minutes."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.language+"/"+string(tt.ev.Kind), func(t *testing.T) {
+			msg := Render(tt.ev, Site{Name: "Acme Status", Language: tt.language})
+			if msg.Text != tt.text {
+				t.Errorf("text %q, want %q", msg.Text, tt.text)
+			}
+			if msg.Status != tt.status {
+				t.Errorf("status %q, want %q", msg.Status, tt.status)
+			}
+			if msg.Event != tt.ev.Kind || msg.Monitor != tt.ev.Monitor || msg.Reason != tt.ev.Reason || !msg.Time.Equal(at) {
+				t.Errorf("message %+v doesn't carry event %+v", msg, tt.ev)
+			}
+			if want := time.Duration(tt.ev.DowntimeSeconds) * time.Second; msg.Downtime != want {
+				t.Errorf("downtime %v, want %v", msg.Downtime, want)
+			}
+		})
+	}
+}
+
+func TestRenderDowntime(t *testing.T) {
+	tests := []struct {
+		language string
+		seconds  int64
+		want     string
+	}{
+		{"en", 0, "1 second"},
+		{"en", 1, "1 second"},
+		{"en", 45, "45 seconds"},
+		{"en", 90, "1 minute 30 seconds"},
+		{"en", 3600, "1 hour"},
+		{"en", 3600 + 60 + 1, "1 hour 1 minute"},
+		{"en", 2*86400 + 3*3600 + 4*60 + 5, "2 days 3 hours"},
+		{"en", 86400 + 3*60, "1 day"},
+		{"nl", 3600 + 1, "1 uur"},
+		{"nl", 86400 + 2*3600, "1 dag 2 uur"},
+		{"nl", 2*86400 + 60, "2 dagen"},
+		{"nl", 61, "1 minuut 1 seconde"},
+		{"nl", 2*60 + 2, "2 minuten 2 seconden"},
+		{"de", 86400 + 3600, "1 Tag 1 Stunde"},
+		{"de", 2*86400 + 2*3600, "2 Tage 2 Stunden"},
+		{"de", 61, "1 Minute 1 Sekunde"},
+		{"de", 2*60 + 2, "2 Minuten 2 Sekunden"},
+	}
+	for _, tt := range tests {
+		ev := Event{Kind: MonitorUp, At: at, Monitor: &Monitor{ID: 1, Name: "API"}, DowntimeSeconds: tt.seconds}
+		msg := Render(ev, Site{Language: tt.language})
+		if !strings.HasSuffix(msg.Text, " "+tt.want+".") {
+			t.Errorf("%s, %d s: %q, want it to end in %q", tt.language, tt.seconds, msg.Text, tt.want+".")
+		}
+	}
+}
+
+func TestRenderURL(t *testing.T) {
+	api := &Monitor{ID: 7, Name: "API"}
+	tests := []struct {
+		name      string
+		publicURL string
+		monitor   *Monitor
+		want      string
+	}{
+		{"monitor", "https://status.example.com", api, "https://status.example.com/monitors/7"},
+		{"monitor, trailing slash", "https://status.example.com/", api, "https://status.example.com/monitors/7"},
+		{"monitor, sub path", "https://example.com/status/", api, "https://example.com/status/monitors/7"},
+		{"monitor, no public URL", "", api, ""},
+		{"test event", "https://status.example.com/", nil, "https://status.example.com/"},
+		{"test event, no public URL", "", nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kind := MonitorDown
+			if tt.monitor == nil {
+				kind = Test
+			}
+			msg := Render(Event{Kind: kind, At: at, Monitor: tt.monitor}, Site{Name: "Acme", Language: "en", PublicURL: tt.publicURL})
+			if msg.URL != tt.want {
+				t.Errorf("URL %q, want %q", msg.URL, tt.want)
+			}
+		})
+	}
+}

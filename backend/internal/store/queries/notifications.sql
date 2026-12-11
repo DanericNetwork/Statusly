@@ -1,0 +1,112 @@
+-- name: ListNotificationChannels :many
+SELECT * FROM notification_channels ORDER BY lower(name), id;
+
+-- name: GetNotificationChannel :one
+SELECT * FROM notification_channels WHERE id = $1;
+
+-- name: GetNotificationChannelForUpdate :one
+-- Locks the row until the transaction ends, so two changes to one channel
+-- don't overwrite each other.
+SELECT * FROM notification_channels WHERE id = $1 FOR UPDATE;
+
+-- name: CreateNotificationChannel :one
+INSERT INTO notification_channels (name, type, config, is_default, enabled, created_at, updated_at)
+VALUES (
+    sqlc.arg(name), sqlc.arg(type), sqlc.arg(config), sqlc.arg(is_default), sqlc.arg(enabled),
+    sqlc.arg(now), sqlc.arg(now)
+)
+RETURNING *;
+
+-- name: UpdateNotificationChannel :one
+UPDATE notification_channels SET
+    name = sqlc.arg(name),
+    type = sqlc.arg(type),
+    config = sqlc.arg(config),
+    is_default = sqlc.arg(is_default),
+    enabled = sqlc.arg(enabled),
+    updated_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: DeleteNotificationChannel :execrows
+-- Its links to monitors and its notifications go with it.
+DELETE FROM notification_channels WHERE id = $1;
+
+-- name: LockNotificationChannels :many
+-- Returns which of ids exist, and keeps them from being deleted until the
+-- transaction ends, so linking them to a monitor can't fail halfway.
+SELECT id FROM notification_channels
+WHERE id = ANY(sqlc.arg(ids)::bigint[])
+ORDER BY id
+FOR KEY SHARE;
+
+-- name: ListMonitorChannelLinks :many
+SELECT monitor_id, channel_id FROM monitor_channels ORDER BY monitor_id, channel_id;
+
+-- name: ListMonitorChannelIDs :many
+SELECT channel_id FROM monitor_channels WHERE monitor_id = $1 ORDER BY channel_id;
+
+-- name: DeleteMonitorChannels :exec
+DELETE FROM monitor_channels WHERE monitor_id = $1;
+
+-- name: AddMonitorChannels :exec
+INSERT INTO monitor_channels (monitor_id, channel_id)
+SELECT sqlc.arg(monitor_id), unnest(sqlc.arg(channel_ids)::bigint[])
+ON CONFLICT DO NOTHING;
+
+-- name: AddDefaultMonitorChannels :exec
+-- A new monitor that names no channels gets the default ones.
+INSERT INTO monitor_channels (monitor_id, channel_id)
+SELECT sqlc.arg(monitor_id), id FROM notification_channels WHERE is_default;
+
+-- name: QueueMonitorNotifications :execrows
+-- One notification per enabled channel of the monitor, in the transaction
+-- that changes its status.
+INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
+SELECT mc.channel_id, sqlc.arg(event), sqlc.arg(payload)::jsonb, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
+FROM monitor_channels mc
+JOIN notification_channels c ON c.id = mc.channel_id
+WHERE mc.monitor_id = sqlc.arg(monitor_id) AND c.enabled;
+
+-- name: NotifyNotifications :exec
+-- Sent inside the queueing transaction, so workers wake on commit and a
+-- rolled-back change wakes nobody.
+SELECT pg_notify('notifications', '');
+
+-- name: ClaimNotification :one
+-- Takes the oldest due notification and moves its next_attempt_at to the
+-- end of the lease in one statement, with the channel to send it to. Rows
+-- another worker is claiming are skipped, not waited on.
+UPDATE notifications n
+SET next_attempt_at = sqlc.arg(lease_until)::timestamptz
+FROM notification_channels c
+WHERE c.id = n.channel_id AND n.id = (
+    SELECT d.id FROM notifications d
+    WHERE d.next_attempt_at <= sqlc.arg(now)::timestamptz
+    ORDER BY d.next_attempt_at, d.id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING n.id, n.channel_id, n.event, n.payload, n.attempts, c.type, c.config, c.enabled;
+
+-- name: MarkNotificationSent :exec
+UPDATE notifications
+SET attempts = attempts + 1, sent_at = sqlc.arg(now)::timestamptz, sent_by = sqlc.arg(sent_by),
+    next_attempt_at = NULL
+WHERE id = sqlc.arg(id);
+
+-- name: RetryNotification :exec
+-- A null next_attempt_at gives up on the notification.
+UPDATE notifications
+SET attempts = attempts + 1, last_error = sqlc.arg(last_error), next_attempt_at = sqlc.narg(next_attempt_at)
+WHERE id = sqlc.arg(id);
+
+-- name: NextNotificationAttempt :one
+SELECT next_attempt_at FROM notifications
+WHERE next_attempt_at IS NOT NULL
+ORDER BY next_attempt_at
+LIMIT 1;
+
+-- name: PruneNotifications :execrows
+-- Sent notifications and those given up on, created before the cutoff.
+DELETE FROM notifications WHERE next_attempt_at IS NULL AND created_at < sqlc.arg(before)::timestamptz;

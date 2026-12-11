@@ -16,6 +16,8 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/state"
+	"github.com/DanericNetwork/statusly/backend/internal/notification"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/queue"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
@@ -273,8 +275,8 @@ func (w *Worker) record(ctx context.Context, id int64, at time.Time, res check.R
 
 // apply writes one result of a locked monitor's locked location, in q's
 // transaction: the result, the location's new state and the monitor's
-// status derived from its locations, with an event and NOTIFY
-// monitor_state when that changes.
+// status derived from its locations, with an event, NOTIFY monitor_state
+// and the alerts when that changes.
 func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, loc store.MonitorLocation,
 	at time.Time, status check.Status, message string, latency *int32,
 ) error {
@@ -314,7 +316,29 @@ func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, 
 	if err := q.SetMonitorStatus(ctx, store.SetMonitorStatusParams{ID: m.ID, Status: overall, Now: at}); err != nil {
 		return err
 	}
-	return recordChange(ctx, q, m.ID, m.Status, overall, at, message)
+	if err := recordChange(ctx, q, m.ID, m.Status, overall, at, message); err != nil {
+		return err
+	}
+	return queueAlert(ctx, q, m, overall, at, message)
+}
+
+// queueAlert queues the alerts for a change of a monitor's status, in q's
+// transaction: down (from up or pending) with the reason, and up again
+// after being down with how long that lasted. A first success (pending to
+// up) is no news. The monitor's retries already keep a flapping target
+// from alerting on every failed check.
+func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to string, at time.Time, reason string) error {
+	ev := notify.Event{At: at, Monitor: &notify.Monitor{ID: m.ID, Name: m.Name}}
+	switch {
+	case to == StatusDown:
+		ev.Kind, ev.Reason = notify.MonitorDown, reason
+	case to == StatusUp && m.Status == StatusDown:
+		ev.Kind = notify.MonitorUp
+		ev.DowntimeSeconds = int64(at.Sub(m.StatusSince).Round(time.Second) / time.Second)
+	default:
+		return nil
+	}
+	return notification.QueueMonitorEvent(ctx, q, m.ID, ev)
 }
 
 // recordChange writes a change of a monitor's status to monitor_events and
@@ -330,10 +354,10 @@ func recordChange(ctx context.Context, q *store.Queries, id int64, from, to stri
 }
 
 // notifyJSON sends v as the JSON payload of a NOTIFY query.
-func notifyJSON(ctx context.Context, notify func(context.Context, string) error, v any) error {
+func notifyJSON(ctx context.Context, send func(context.Context, string) error, v any) error {
 	payload, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	return notify(ctx, string(payload))
+	return send(ctx, string(payload))
 }

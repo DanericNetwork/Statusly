@@ -106,6 +106,9 @@
     "expectedIPv6": "Vul een IPv6-adres in, zoals 2001:db8::1.",
     "expectedHost": "Vul een hostnaam in, zoals mail.example.com.",
     "expectedTooLong": "Gebruik hoogstens 1000 tekens.",
+    "containerRequired": "Vul de naam of ID van de container in.",
+    "containerTooLong": "Gebruik hoogstens 255 tekens.",
+    "containerInvalid": "Vul een containernaam of ID in, zoals web of 3f2a9c1b7d4e.",
     "graceRange": "Gebruik 0 tot 86400 seconden.",
     "channelNameRequired": "Vul een naam in.",
     "channelNameTooLong": "Gebruik hoogstens 100 tekens.",
@@ -335,6 +338,10 @@
       "name": "DNS-record",
       "description": "Zoekt een domein op en controleert de records."
     },
+    "docker": {
+      "name": "Docker-container",
+      "description": "Controleert of een container op de server van een agent draait en gezond is."
+    },
     "push": {
       "name": "Push (hartslag)",
       "description": "Een taak roept de URL aan. Storing zodra de aanroepen stoppen."
@@ -360,6 +367,7 @@
     "retries": "Herhalingen",
     "retriesDescription": "Mislukte controles op rij voordat de monitor een storing meldt.",
     "unknownType": "Monitoren van de soort {type} kun je hier nog niet bewerken.",
+    "typeNeedsAgent": "Draait vanaf een agent; een beheerder voegt die toe onder Agents.",
     "cancel": "Annuleren",
     "create": "Monitor toevoegen",
     "save": "Opslaan",
@@ -382,6 +390,7 @@
     "locationOfflineHint": "Deze agent is niet verbonden. De monitor blijft wachten tot hij terug is.",
     "locationPendingHint": "Deze agent is nog niet gekoppeld. De monitor blijft wachten tot hij zich meldt.",
     "locationChangeHint": "De monitor begint opnieuw vanaf de nieuwe plek en wacht eerst op een controle.",
+    "locationAgentOnly": "Dit type controleert de server waarop het draait, dus het draait vanaf een agent.",
     "pushLocation": "Push-monitoren draaien op deze server."
   },
   "HttpMonitor": {
@@ -454,6 +463,16 @@
     "resolver": "DNS-server",
     "resolverDescription": "Laat leeg om de resolver van het systeem te gebruiken, of vul een IP-adres in, eventueel met een poort, zoals 1.1.1.1 of 1.1.1.1:53.",
     "resolverPlaceholder": "Resolver van het systeem"
+  },
+  "DockerMonitor": {
+    "container": "Naam of ID van de container",
+    "containerDescription": "Zoals docker ps die toont.",
+    "containersListed": "{count, plural, one {De agent meldde # container: begin te typen om hem te kiezen.} other {De agent meldde # containers: begin te typen om er een te kiezen.}}",
+    "containersNone": "De agent meldde geen containers.",
+    "containersNotReported": "De agent heeft zijn containers nog niet gemeld.",
+    "containersError": "De agent kan ze niet opvragen: {error}",
+    "requireHealthy": "Gezond vereist",
+    "requireHealthyDescription": "Down, tenzij Docker de container gezond noemt. Een container zonder health check is dan ook down."
   },
   "PushMonitor": {
     "grace": "Speling (seconden)",

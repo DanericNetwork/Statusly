@@ -138,12 +138,19 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
     };
   }, [form, isNew]);
 
+  // An agent-only type has no place on this server: picking it moves "Run
+  // from" to an agent, an online one if there is one.
+  const firstAgent = agents?.find((a) => a.status === "online") ?? agents?.[0];
+
   function pickType(next: string) {
     const nextDef = monitorType(next);
     if (!nextDef) return;
     form.setValue("type", next);
     form.setValue("config", nextDef.newConfig());
     form.clearErrors("config");
+    if (nextDef.agentOnly && form.getValues("location") === MASTER && firstAgent) {
+      form.setValue("location", String(firstAgent.id));
+    }
   }
 
   async function submit(values: Values) {
@@ -190,18 +197,24 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
             <FieldSet>
               <FieldLegend variant="label">{t("type")}</FieldLegend>
               <RadioGroup value={type} onValueChange={pickType} className="grid-cols-1 sm:grid-cols-2">
-                {MONITOR_TYPES.map((d) => (
-                  <FieldLabel key={d.type} htmlFor={`type-${d.type}`}>
-                    <Field orientation="horizontal">
-                      <d.icon className="size-4 shrink-0 text-muted-foreground" />
-                      <FieldContent>
-                        <FieldTitle>{typeText.name(d.type)}</FieldTitle>
-                        <FieldDescription>{typeText.description(d.type)}</FieldDescription>
-                      </FieldContent>
-                      <RadioGroupItem value={d.type} id={`type-${d.type}`} />
-                    </Field>
-                  </FieldLabel>
-                ))}
+                {MONITOR_TYPES.map((d) => {
+                  const disabled = d.agentOnly === true && !firstAgent;
+                  return (
+                    <FieldLabel key={d.type} htmlFor={`type-${d.type}`}>
+                      <Field orientation="horizontal" data-disabled={disabled || undefined}>
+                        <d.icon className="size-4 shrink-0 text-muted-foreground" />
+                        <FieldContent>
+                          <FieldTitle>{typeText.name(d.type)}</FieldTitle>
+                          <FieldDescription>
+                            {typeText.description(d.type)}
+                            {disabled && ` ${t("typeNeedsAgent")}`}
+                          </FieldDescription>
+                        </FieldContent>
+                        <RadioGroupItem value={d.type} id={`type-${d.type}`} disabled={disabled} />
+                      </Field>
+                    </FieldLabel>
+                  );
+                })}
               </RadioGroup>
             </FieldSet>
           )}
@@ -239,7 +252,7 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
             {def?.pushed ? (
               <FieldDescription>{t("pushLocation")}</FieldDescription>
             ) : (
-              <LocationField agents={agents} stored={monitor?.location ?? null} />
+              <LocationField agents={agents} stored={monitor?.location ?? null} agentOnly={def?.agentOnly === true} />
             )}
           </FieldSet>
 
@@ -262,15 +275,25 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
 
 // Where the monitor runs from: this server or one agent. An agent that
 // isn't online says so. The stored place stays selectable when the list
-// doesn't have it, such as when the list didn't load.
-function LocationField({ agents, stored }: { agents: readonly AgentSummary[] | null; stored: string | null }) {
+// doesn't have it, such as when the list didn't load. An agent-only type
+// leaves this server out, unless the monitor is there now (its agent was
+// revoked), so the field shows where it is.
+function LocationField({
+  agents,
+  stored,
+  agentOnly,
+}: {
+  agents: readonly AgentSummary[] | null;
+  stored: string | null;
+  agentOnly: boolean;
+}) {
   const t = useTranslations("MonitorEditor");
   const locationName = useLocationName(agents);
   const location = useWatch<Values, "location">({ name: "location" });
   const list = agents ?? [];
 
   const options = [
-    { value: MASTER, label: locationName(MASTER) },
+    ...(agentOnly && location !== MASTER ? [] : [{ value: MASTER, label: locationName(MASTER) }]),
     ...list.map((a) => ({
       value: String(a.id),
       label:
@@ -289,9 +312,13 @@ function LocationField({ agents, stored }: { agents: readonly AgentSummary[] | n
       ? t("locationOfflineHint")
       : status === "pending"
         ? t("locationPendingHint")
-        : stored !== null && location !== stored
-          ? t("locationChangeHint")
-          : t("locationDescription");
+        : agentOnly && location === MASTER
+          ? t("locationAgentOnly")
+          : stored !== null && location !== stored
+            ? t("locationChangeHint")
+            : agentOnly
+              ? t("locationAgentOnly")
+              : t("locationDescription");
 
   return <SelectField name="location" label={t("location")} description={description} options={options} />;
 }

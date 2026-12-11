@@ -73,6 +73,15 @@ type Pushed interface {
 	Grace(config json.RawMessage) time.Duration
 }
 
+// AgentOnly is implemented by a Checker that checks the host it runs on,
+// such as its Docker containers, so its monitors make sense only on an
+// agent. The master refuses such a monitor at its own location and never
+// checks one there: a monitor that lands on the master anyway, because its
+// agent was revoked, is down until it moves to an agent.
+type AgentOnly interface {
+	AgentOnly()
+}
+
 // Run runs one check with a timeout and cleans up its result: a panic
 // becomes a down result (and is logged with its stack), an unknown status
 // counts as down, the message is cut to MaxMessage and a missing latency

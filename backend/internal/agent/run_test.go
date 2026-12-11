@@ -280,6 +280,70 @@ func TestRunEndsWhenTheCredentialIsRefused(t *testing.T) {
 	}
 }
 
+// The agent reports its containers when the list changes, and again after
+// a report the master didn't take; an unchanged list isn't sent again.
+func TestReportContainers(t *testing.T) {
+	var mu sync.Mutex
+	var got []agentapi.Containers
+	refuse := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != agentapi.ContainersPath {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		var in agentapi.Containers
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if refuse {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		got = append(got, in)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	var names []string
+	var listErr error
+	r := &runner{
+		log:        discard,
+		client:     &client{http: srv.Client(), master: srv.URL, bearer: "credential", userAgent: agentapi.UserAgent("test")},
+		containers: func(context.Context) ([]string, error) { return names, listErr },
+	}
+	var last *agentapi.Containers
+	step := func(n []string, err error, masterRefuses bool) {
+		names, listErr = n, err
+		mu.Lock()
+		refuse = masterRefuses
+		mu.Unlock()
+		last = r.reportContainers(t.Context(), last)
+	}
+	step([]string{"db", "web"}, nil, false)
+	step([]string{"db", "web"}, nil, false)                                    // unchanged: not sent
+	step(nil, errors.New("can't reach Docker at /var/run/docker.sock"), false) // the error is news
+	step([]string{"web"}, nil, true)                                           // refused: tried again next time
+	step([]string{"web"}, nil, false)
+	step([]string{"web"}, nil, false)
+
+	want := []agentapi.Containers{
+		{Names: []string{"db", "web"}},
+		{Names: []string{}, Error: "can't reach Docker at /var/run/docker.sock"},
+		{Names: []string{"web"}},
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != len(want) {
+		t.Fatalf("reports %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if !slices.Equal(got[i].Names, want[i].Names) || got[i].Error != want[i].Error {
+			t.Errorf("report %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
 func TestHealthcheck(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)

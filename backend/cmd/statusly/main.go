@@ -30,6 +30,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/agents"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
@@ -197,10 +198,17 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
-	// checks holds the monitor types: the ones agents check too, and push,
-	// which only the master has (a push comes to the master's push URL).
+	// checks holds the monitor types: the ones agents check too, push,
+	// which only the master has (a push comes to the master's push URL),
+	// and docker, which only agents check: the master only validates its
+	// configs, so it never talks to a Docker.
 	checks := checkTypes()
 	checks.Register(pushcheck.Type, pushcheck.New())
+	docker, err := dockercheck.New("")
+	if err != nil {
+		return err
+	}
+	checks.Register(dockercheck.Type, docker)
 	monitors := monitor.New(pool, checks, box, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
 	pushes := push.New(pool, cfg, logger)
 	if err := pushes.EnsureKey(ctx); err != nil {

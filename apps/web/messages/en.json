@@ -106,6 +106,9 @@
     "expectedIPv6": "Enter an IPv6 address, such as 2001:db8::1.",
     "expectedHost": "Enter a host name, such as mail.example.com.",
     "expectedTooLong": "Use at most 1000 characters.",
+    "containerRequired": "Enter the container's name or ID.",
+    "containerTooLong": "Use at most 255 characters.",
+    "containerInvalid": "Enter a container name or ID, such as web or 3f2a9c1b7d4e.",
     "graceRange": "Use 0 to 86400 seconds.",
     "channelNameRequired": "Enter a name.",
     "channelNameTooLong": "Use at most 100 characters.",
@@ -335,6 +338,10 @@
       "name": "DNS record",
       "description": "Looks up a domain and checks its records."
     },
+    "docker": {
+      "name": "Docker container",
+      "description": "Checks that a container on an agent's server runs and is healthy."
+    },
     "push": {
       "name": "Push (heartbeat)",
       "description": "A job calls its URL. Down when the calls stop."
@@ -360,6 +367,7 @@
     "retries": "Retries",
     "retriesDescription": "Failed checks in a row before the monitor is down.",
     "unknownType": "Monitors of type {type} can't be edited here yet.",
+    "typeNeedsAgent": "Runs from an agent; an admin adds one under Agents.",
     "cancel": "Cancel",
     "create": "Add monitor",
     "save": "Save",
@@ -382,6 +390,7 @@
     "locationOfflineHint": "This agent is offline. The monitor stays pending until it is back.",
     "locationPendingHint": "This agent isn't enrolled yet. The monitor stays pending until it reports in.",
     "locationChangeHint": "The monitor starts over from the new place, as pending.",
+    "locationAgentOnly": "This type checks the server it runs on, so it runs from an agent.",
     "pushLocation": "Push monitors run on this server."
   },
   "HttpMonitor": {
@@ -454,6 +463,16 @@
     "resolver": "DNS server",
     "resolverDescription": "Leave empty to use the system's resolver, or enter an IP address with an optional port, such as 1.1.1.1 or 1.1.1.1:53.",
     "resolverPlaceholder": "System resolver"
+  },
+  "DockerMonitor": {
+    "container": "Container name or ID",
+    "containerDescription": "As docker ps shows it.",
+    "containersListed": "{count, plural, one {The agent reported # container: start typing to pick it.} other {The agent reported # containers: start typing to pick one.}}",
+    "containersNone": "The agent reported no containers.",
+    "containersNotReported": "The agent hasn't reported its containers yet.",
+    "containersError": "The agent can't list them: {error}",
+    "requireHealthy": "Healthy required",
+    "requireHealthyDescription": "Down unless Docker reports the container healthy. A container without a health check is then down too."
   },
   "PushMonitor": {
     "grace": "Grace (seconds)",

@@ -17,6 +17,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/agent/buffer"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/dnscheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pingcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/tcpcheck"
@@ -36,6 +37,9 @@ Settings (environment):
   STATUSLY_AGENT_BUFFER_DAYS keep results at most this many days while the
                              master is unreachable (default 7)
   STATUSLY_AGENT_BUFFER_MB   keep at most this many MB of results (default 200)
+  DOCKER_HOST                the Docker that docker monitors check:
+                             unix:///path/to/docker.sock or tcp://host:port
+                             (default unix:///var/run/docker.sock)
   LOG_LEVEL                  debug, info, warn or error (default info)
 `
 
@@ -47,7 +51,8 @@ func (e *usageError) Error() string { return e.msg }
 
 // checkTypes holds the monitor types that both the master and agents
 // check. A monitor of a type that isn't registered is refused with 422 on
-// the master, and checked as down on an agent.
+// the master, and checked as down on an agent. The agent-only docker type
+// is registered next to these, since each side builds it differently.
 func checkTypes() *check.Registry {
 	checks := check.NewRegistry()
 	checks.Register(httpcheck.Type, httpcheck.New(version))
@@ -77,10 +82,17 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 		if err != nil {
 			return err
 		}
+		docker, err := dockercheck.New(getenv("DOCKER_HOST"))
+		if err != nil {
+			return err
+		}
+		checks := checkTypes()
+		checks.Register(dockercheck.Type, docker)
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		return agent.Run(ctx, agent.Options{
-			StateDir: dir, Version: version, Checks: checkTypes(), Limits: limits, Logger: logger,
+			StateDir: dir, Version: version, Checks: checks, Limits: limits, Logger: logger,
+			Containers: docker.Containers,
 		})
 	case "healthcheck":
 		return agent.Healthcheck(dir, time.Now())

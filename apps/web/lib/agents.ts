@@ -78,6 +78,17 @@ export function agentForLocation<T extends Pick<Agent, "id">>(location: string, 
   return agents.find((a) => String(a.id) === location);
 }
 
+// The Docker containers on an agent's host, by name, as the agent last
+// reported them with its polls: names is null until it reports, and error
+// says why it couldn't list them (no access to the Docker socket, say).
+export type AgentContainers = { names: string[] | null; error: string };
+
+// Open to every signed-in user, like the agent's name; 404 for an agent
+// that is gone.
+export function getAgentContainers(id: Agent["id"]): Promise<AgentContainers> {
+  return request<AgentContainers>("GET", `/api/agents/${encodeURIComponent(id)}/containers`);
+}
+
 // A 409 has "code": "name_taken"; a 422 has `fields`.
 export function createAgent(name: string): Promise<WithEnrollment> {
   return change<WithEnrollment>("POST", "/api/admin/agents", { name });

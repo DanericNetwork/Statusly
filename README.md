@@ -47,6 +47,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/housekeeping/ scheduled jobs, once across all backends
   internal/monitor/    monitors: data model and the /api/monitors routes
   internal/check/      monitor types: each a checker in Go code, kept in a registry
+  internal/check/httpcheck/ the HTTP(S) monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -259,7 +260,7 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 * **Where a value comes from**, in order: the environment variable, the `settings` table, the default. An empty variable counts as unset. A setting set in the environment is **locked**: `Set` returns `ErrLocked`, so a change in the UI can't be undone silently by the next restart.
 * **Live.** Reads come from an in-memory cache. `Set` writes the row and sends `NOTIFY settings_changed` in the same transaction; `Watch`, started by `serve`, reloads every backend's cache. Read a setting when you need it, not once at startup. `OnChange` runs code after a reload, as the log level does.
 * **Names are row keys.** Never rename one once released.
-* **Secrets** (`Secret: true`, strings only) are stored encrypted with AES-256-GCM under `APP_SECRET_KEY`. `List` and `Describe` return them masked (`sk_live_…a1b2`), and `Set` refuses a value that holds the mask. Other areas encrypt their own secrets with `crypt.Box`, passing a context such as `"channels:<id>"` so a value copied to another row won't decrypt.
+* **Secrets** (`Secret: true`, strings only) are stored encrypted with AES-256-GCM under `APP_SECRET_KEY`. `List` and `Describe` return them masked with `crypt.Mask` (`sk_live_…a1b2`), and `Set` refuses a value that holds the mask. Other areas encrypt their own secrets with `crypt.Box`, passing a context such as `"channels:<id>"` so a value copied to another row won't decrypt.
 * **The key.** `serve` refuses to start when `APP_SECRET_KEY` is missing, is not 32 bytes of base64, or is not the key the database was set up with (checked against `secret_key_check`), or when a stored secret won't decrypt. Lose the key and every stored secret is lost with it: back it up.
 * **Admin API.** `List` and `Describe` give each setting's value, default, options, source (`env`, `db` or `default`) and whether it is locked. `Set(ctx, key, json)` takes the value as JSON; `null` resets it to the default. Invalid values return an `*InvalidError` (`errors.Is(err, settings.ErrInvalid)`).
 
@@ -404,6 +405,7 @@ Here a user also has `disabled_at`: when the account was disabled, or `null` whi
 A monitor says what to check, how often and from where. The routes live in `backend/internal/monitor`. One instance is shared, so every signed-in user sees and changes every monitor; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
 * **Types are Go code.** A monitor's `type` names a checker in `backend/internal/check`, registered by name in a `check.Registry` in `serve`; there is no table of types. `config` is a JSON object with that type's own settings, which its checker's `Validate` checks before anything is stored, and its `Check` uses to check the target (see [The check engine](#the-check-engine)). A problem with one setting comes back under `fields` as `config.<setting>`, a problem with the whole config as `config`. An unknown type answers `422` with `fields.type`. The package imports no database code, so the agent can reuse the checkers.
+* **Secrets in a config**, such as a password, are the settings the type's checker names in `Secrets()` (`check.SecretHolder`). They are stored encrypted with `crypt.Box` (context `monitor_config:<setting>`), the API shows them masked (`crypt.Mask`), and the check engine decrypts them right before a check. To keep a secret when editing a config, leave it out; send `""` or `null`, or drop the object that holds it, to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret that no longer decrypts (another `APP_SECRET_KEY`) shows as `…`, and its checks are down ("the stored secret …: can't decrypt with this APP_SECRET_KEY").
 * **Limits.** `interval_seconds` is 20 to 86400 (default 60), `timeout_seconds` is at least 1 and shorter than the interval (default 10), `retries` is 0 to 10 (default 0): the failed checks in a row a monitor tolerates before it goes down. A `name` has 1 to 100 characters. `tags` are trimmed, with empty ones and repeats dropped; at most 20, of at most 40 characters each.
 * **Status** is `pending` (not checked yet), `up`, `down` or `paused`; `status_since` says since when. A new monitor is `pending`.
 * **Pausing** sets the status to `paused`; the check engine claims no paused monitor. **Resuming** sets it to `pending` and starts over: due at once, with no failed checks counted. Both are recorded in `monitor_events`. Pausing a paused monitor, or resuming a running one, changes nothing.
@@ -449,6 +451,42 @@ Deleting a monitor deletes its locations, results and events with it.
   | `monitor_state` | The monitor's status changes | `{"monitor_id", "from", "to", "at", "message"}` |
 
 * **Shutdown.** On SIGTERM the engine stops claiming. Running checks get 20 seconds to finish and are recorded. A check still running after that is canceled and not recorded, since it says nothing about the target; its monitor is checked again one interval after the claim, on this backend or another.
+
+### HTTP(S) monitors
+
+Type `http` (`backend/internal/check/httpcheck`) requests a URL and checks the answer: is a website or API up and answering what we expect. Only `url` is required:
+
+| Setting | Default | What it does |
+| -- | -- | -- |
+| `url` | | An `http://` or `https://` URL, at most 2048 characters, without a user name or password in it |
+| `method` | `GET` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS` |
+| `headers` | none | An object of header names and values, at most 50. A `Host` header sets the host asked for; a `User-Agent` header replaces Statusly's |
+| `body` | none | Sent as is, at most 64 KB. Set a `Content-Type` header to match |
+| `follow_redirects` | `true` | Follow up to 10 redirects. Without it, a redirect is the answer and its status code is checked |
+| `accepted_statuses` | `["200-299"]` | Status codes (`"204"`) and ranges (`"200-399"`) that count as up |
+| `ignore_tls_errors` | `false` | Accept an expired, self-signed or wrong-host certificate |
+| `basic_auth` | none | `{"username", "password"}`. The password is a secret (see [Monitors](#monitors)) |
+| `keyword` | none | `{"value", "absent"}`: the body's first 1 MB holds `value` (case-sensitive), or with `"absent": true`, doesn't |
+| `json` | none | `{"path", "op", "value"}`: the JSON body (at most 1 MB) has `value` at `path`. A path is keys and array indexes, such as `data.items[0].status` (`.0` works too, a leading `$.` is allowed, `$` alone is the whole body). `op` is `equals` (the default: the same text, or the same number, so `1.0` equals `"1"`) or `contains` (a string holds `value`, or an array has an element equal to it) |
+
+* **Every check is fresh.** Keep-alives are off, so each check looks up the host, connects and shakes hands anew, and sees a DNS, connection or certificate problem as it is now. Two transports are built once: one that verifies certificates and one that doesn't.
+* **The timeout bounds the whole check**, redirects and body included: the monitor's `timeout_seconds` is the only timeout.
+* **The User-Agent** is `Statusly/<version>`.
+* **Latency** is the time from sending the request to the answer, with the body when an assertion reads it.
+* **One line says why.** The checks run in this order, and the first failure is the result's message:
+
+  | Failure | Message |
+  | -- | -- |
+  | Too slow | `timed out after 10s` (`… while reading the body` once the answer started) |
+  | DNS | `DNS: no such host example.invalid` |
+  | Connection | `connection refused`, `connection reset`, `host unreachable`, `the server closed the connection without an answer` |
+  | TLS | `TLS: certificate expired`, `TLS: certificate is not valid for example.com`, `TLS: certificate signed by an unknown authority`, `TLS: the server didn't answer with TLS` |
+  | Redirects | `redirect loop at https://example.com/a` (at the first repeated request), `more than 10 redirects` |
+  | Status code | `status 503` |
+  | Keyword | `keyword "ok" not found`, `keyword "error" found` |
+  | JSON | `JSON path "status" is "degraded", not "ok"`, `JSON path "tags" doesn't contain "eu"`, `JSON path "data.status" not found`, `body is not JSON`, `body is over 1 MB, too large for the JSON check` |
+
+  An up result says `status 200`.
 
 ## Email
 

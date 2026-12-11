@@ -1,4 +1,4 @@
-package settings
+package crypt
 
 import "strings"
 
@@ -25,5 +25,6 @@ func Mask(secret string) string {
 	return prefix + maskMark + string(r[len(r)-4:])
 }
 
-// isMasked reports whether a value sent in holds a mask.
-func isMasked(value string) bool { return strings.Contains(value, maskMark) }
+// IsMasked reports whether a value sent in holds a mask. The API refuses
+// one, so a mask sent back is never stored as the secret.
+func IsMasked(value string) bool { return strings.Contains(value, maskMark) }

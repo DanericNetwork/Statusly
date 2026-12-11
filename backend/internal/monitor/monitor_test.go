@@ -18,6 +18,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 )
 
@@ -59,6 +60,7 @@ type env struct {
 	pool    *pgxpool.Pool
 	s       *Service
 	checker *testChecker
+	secrets *secretChecker
 	srv     *httptest.Server
 	client  *http.Client
 	csrf    string
@@ -68,11 +70,16 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	e := &env{t: t, pool: dbtest.EmptyDB(t), checker: &testChecker{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	e := &env{t: t, pool: dbtest.EmptyDB(t), checker: &testChecker{}, secrets: &secretChecker{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
 	checks := check.NewRegistry()
 	checks.Register("test", e.checker)
-	e.s = New(e.pool, checks, discard)
+	checks.Register("secret", e.secrets)
+	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s = New(e.pool, checks, box, discard)
 	e.s.now = func() time.Time { return e.now }
 
 	mux := http.NewServeMux()

@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -55,21 +56,23 @@ type Service struct {
 	pool   *pgxpool.Pool
 	q      *store.Queries
 	checks *check.Registry
+	box    *crypt.Box
 	log    *slog.Logger
 	now    func() time.Time
 }
 
 // New returns a Service backed by pool. checks holds the monitor types a
-// monitor may have; nil logger means slog.Default().
-func New(pool *pgxpool.Pool, checks *check.Registry, logger *slog.Logger) *Service {
+// monitor may have; box encrypts the secrets in their configs. A nil logger
+// means slog.Default().
+func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{pool: pool, q: store.New(pool), checks: checks, log: logger, now: time.Now}
+	return &Service{pool: pool, q: store.New(pool), checks: checks, box: box, log: logger, now: time.Now}
 }
 
 // Monitor is a monitor as the API returns it. Intervals and timeouts are in
-// seconds.
+// seconds. Secrets in Config are masked.
 type Monitor struct {
 	ID              int64           `json:"id"`
 	Name            string          `json:"name"`
@@ -86,7 +89,7 @@ type Monitor struct {
 	UpdatedAt       time.Time       `json:"updated_at"`
 }
 
-func monitorFrom(row store.Monitor) Monitor {
+func (s *Service) monitorFrom(row store.Monitor) Monitor {
 	tags := row.Tags
 	if tags == nil {
 		tags = []string{}
@@ -95,7 +98,7 @@ func monitorFrom(row store.Monitor) Monitor {
 		ID:              row.ID,
 		Name:            row.Name,
 		Type:            row.Type,
-		Config:          row.Config,
+		Config:          s.masked(row.Type, row.Config),
 		IntervalSeconds: row.IntervalSeconds,
 		TimeoutSeconds:  row.TimeoutSeconds,
 		Retries:         row.Retries,
@@ -295,16 +298,25 @@ func notify(ctx context.Context, q *store.Queries, id int64) error {
 	return q.NotifyMonitorsChanged(ctx, strconv.FormatInt(id, 10))
 }
 
-// create stores a new monitor with its master location, due at once.
+// create stores a new monitor with its master location, due at once. v
+// passed validation; its secrets are encrypted here, and a mask sent as one
+// is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 	var row store.Monitor
+	config, fields, err := s.seal(v.typ, v.config, "", nil)
+	if err != nil {
+		return row, err
+	}
+	if fields != nil {
+		return row, &invalidError{fields: fields}
+	}
 	now := s.now()
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err = s.inTx(ctx, func(q *store.Queries) error {
 		var err error
 		row, err = q.CreateMonitor(ctx, store.CreateMonitorParams{
 			Name:            v.name,
 			Type:            v.typ,
-			Config:          v.config,
+			Config:          config,
 			IntervalSeconds: v.interval,
 			TimeoutSeconds:  v.timeout,
 			Retries:         v.retries,
@@ -326,6 +338,8 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 }
 
 // update applies in to a monitor. A validation problem is an *invalidError.
+// Without a new config, the stored one is decrypted, so it is validated and
+// sealed again like a config that was sent, also under a new type.
 func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor, error) {
 	var row store.Monitor
 	now := s.now()
@@ -335,15 +349,27 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 			return err
 		}
 		v := valuesFrom(old)
+		if !present(in.Config) {
+			if v.config, err = s.open(old.Type, old.Config); err != nil {
+				return err
+			}
+		}
 		v.apply(in)
 		if fields := s.validate(v); fields != nil {
+			return &invalidError{fields: fields}
+		}
+		config, fields, err := s.seal(v.typ, v.config, old.Type, old.Config)
+		if err != nil {
+			return err
+		}
+		if fields != nil {
 			return &invalidError{fields: fields}
 		}
 		row, err = q.UpdateMonitor(ctx, store.UpdateMonitorParams{
 			ID:              id,
 			Name:            v.name,
 			Type:            v.typ,
-			Config:          v.config,
+			Config:          config,
 			IntervalSeconds: v.interval,
 			TimeoutSeconds:  v.timeout,
 			Retries:         v.retries,

@@ -1,6 +1,10 @@
 package settings
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
+)
 
 // Info describes one setting for the admin API. A secret's Value and Default
 // are masked; its real value never leaves the package.
@@ -37,7 +41,7 @@ func (s *Store) describe(e entry) Info {
 	v, src := s.lookup(e)
 	def := e.defaultValue()
 	if e.secret() {
-		v, def = Mask(v.(string)), Mask(def.(string))
+		v, def = crypt.Mask(v.(string)), crypt.Mask(def.(string))
 	}
 	return Info{
 		Key:     e.name(),

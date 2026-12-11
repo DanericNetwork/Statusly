@@ -187,10 +187,15 @@ func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRo
 	}()
 
 	var res check.Result
-	if c, ok := w.s.checks.Lookup(row.Type); ok {
-		res = check.Run(checkCtx, c, row.Config, time.Duration(row.TimeoutSeconds)*time.Second, log)
-	} else {
+	c, known := w.s.checks.Lookup(row.Type)
+	config, err := w.s.open(row.Type, row.Config)
+	switch {
+	case !known:
 		res = check.Result{Status: check.Down, Message: fmt.Sprintf("unknown monitor type %q", row.Type)}
+	case err != nil:
+		res = check.Result{Status: check.Down, Message: "the stored secret " + err.Error()}
+	default:
+		res = check.Run(checkCtx, c, config, time.Duration(row.TimeoutSeconds)*time.Second, log)
 	}
 	if checkCtx.Err() != nil {
 		// Shutdown cut the check off: its result says nothing about the

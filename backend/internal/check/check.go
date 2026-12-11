@@ -54,6 +54,15 @@ type Checker interface {
 	Check(ctx context.Context, config json.RawMessage) Result
 }
 
+// SecretHolder is implemented by a Checker whose config holds secrets, such
+// as a password. Secrets names them as dot-separated paths to string
+// settings, such as "basic_auth.password". The monitor service stores them
+// encrypted, never returns them (only a mask), and hands Check the config
+// with the plain values, so a checker never deals with encryption.
+type SecretHolder interface {
+	Secrets() []string
+}
+
 // Run runs one check with a timeout and cleans up its result: a panic
 // becomes a down result (and is logged with its stack), an unknown status
 // counts as down, the message is cut to MaxMessage and a missing latency

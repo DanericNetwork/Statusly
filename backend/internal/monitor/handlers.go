@@ -40,7 +40,7 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request, _ auth.User)
 	}
 	monitors := make([]Monitor, len(rows))
 	for i, row := range rows {
-		monitors[i] = monitorFrom(row)
+		monitors[i] = s.monitorFrom(row)
 	}
 	writeJSON(w, http.StatusOK, map[string][]Monitor{"monitors": monitors})
 }
@@ -57,7 +57,7 @@ func (s *Service) serveGet(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	writeMonitor(w, http.StatusOK, row)
+	s.writeMonitor(w, http.StatusOK, row)
 }
 
 // serveCreate stores a new monitor. name and type are required; the rest
@@ -77,7 +77,7 @@ func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request, _ auth.Use
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	writeMonitor(w, http.StatusCreated, row)
+	s.writeMonitor(w, http.StatusCreated, row)
 }
 
 // serveUpdate changes the fields that are sent and keeps the rest. The
@@ -100,7 +100,7 @@ func (s *Service) serveUpdate(w http.ResponseWriter, r *http.Request, _ auth.Use
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	writeMonitor(w, http.StatusOK, row)
+	s.writeMonitor(w, http.StatusOK, row)
 }
 
 func (s *Service) serveDelete(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -125,12 +125,12 @@ func (s *Service) change(f func(context.Context, int64) (store.Monitor, error)) 
 		if s.writeFailure(w, r, err) {
 			return
 		}
-		writeMonitor(w, http.StatusOK, row)
+		s.writeMonitor(w, http.StatusOK, row)
 	}
 }
 
-func writeMonitor(w http.ResponseWriter, status int, row store.Monitor) {
-	writeJSON(w, status, map[string]Monitor{"monitor": monitorFrom(row)})
+func (s *Service) writeMonitor(w http.ResponseWriter, status int, row store.Monitor) {
+	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row)})
 }
 
 func writeInvalid(w http.ResponseWriter, fields map[string]string) {

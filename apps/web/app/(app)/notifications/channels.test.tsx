@@ -173,6 +173,66 @@ describe("Channels", () => {
     expect(writes(calls)[0].body).toMatchObject({ config: { url: "https://hooks.example.com/ops", secret: "" } });
   });
 
+  it("adds a Discord channel with a role mention", async () => {
+    const calls = mockBackend([]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Discord channel/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "Team chat");
+
+    // A new channel needs a URL, and only a Discord webhook's.
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Enter the webhook URL.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Webhook URL"), "https://hooks.example.com/ops");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText(/Enter a Discord webhook URL/)).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(dialog).getByLabelText("Webhook URL"));
+    await user.type(within(dialog).getByLabelText("Webhook URL"), "https://discord.com/api/webhooks/123/tok-en");
+    await user.selectOptions(within(dialog).getByLabelText("Mention"), "role");
+    await user.type(within(dialog).getByLabelText("Role ID"), "987654321012345678");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: {
+        name: "Team chat",
+        type: "discord",
+        config: { url: "https://discord.com/api/webhooks/123/tok-en", mention: "987654321012345678" },
+        is_default: false,
+        enabled: true,
+      },
+    });
+  });
+
+  it("edits a Discord channel with its saved URL kept", async () => {
+    const chat: Channel = { ...OPS, id: 3, name: "Chat", type: "discord", config: { url: "…abcd", mention: "@here" } };
+    const calls = mockBackend([chat]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("Chat")).closest("tr")).toHaveTextContent("…abcd");
+    await user.click(screen.getByRole("button", { name: "Actions for Chat" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Chat" });
+    expect(within(dialog).getByLabelText("Webhook URL")).toHaveValue("");
+    expect(within(dialog).getByText("A webhook URL is saved (…abcd). Leave this empty to keep it.")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Mention")).toHaveValue("here");
+
+    await user.type(within(dialog).getByLabelText("Sender name"), "Status bot");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({
+      method: "PATCH",
+      url: "/api/notifications/channels/3",
+      body: { config: { username: "Status bot", mention: "@here" } },
+    });
+  });
+
   it("deletes a channel after asking", async () => {
     const calls = mockBackend([OPS]);
     const { user } = renderWithProviders(<Channels />);

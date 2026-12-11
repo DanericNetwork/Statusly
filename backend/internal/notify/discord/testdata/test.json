@@ -1,0 +1,13 @@
+{
+  "allowed_mentions": {
+    "parse": []
+  },
+  "embeds": [
+    {
+      "title": "This is a test notification from Statusly. The channel works.",
+      "url": "https://status.example.com",
+      "color": 5793266,
+      "timestamp": "2026-01-02T03:04:05Z"
+    }
+  ]
+}

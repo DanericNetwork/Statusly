@@ -1,0 +1,17 @@
+{
+  "content": "@here",
+  "allowed_mentions": {
+    "parse": [
+      "everyone"
+    ]
+  },
+  "embeds": [
+    {
+      "title": "API",
+      "description": "API is up again. It was down for 2 minutes 5 seconds.",
+      "url": "https://status.example.com/monitors/7",
+      "color": 5763719,
+      "timestamp": "2026-01-02T03:04:05Z"
+    }
+  ]
+}

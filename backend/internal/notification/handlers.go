@@ -75,14 +75,6 @@ func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request, _ auth.Use
 	}
 	v := defaults()
 	v.apply(in)
-	fields := s.validate(v)
-	if fields == nil {
-		fields = s.unavailable(v.typ)
-	}
-	if fields != nil {
-		writeInvalid(w, fields)
-		return
-	}
 	row, err := s.create(r.Context(), v)
 	if s.writeFailure(w, r, err) {
 		return
@@ -192,23 +184,13 @@ func (s *Service) serveTest(w http.ResponseWriter, r *http.Request, _ auth.User)
 		}
 		prevType, prev = row.Type, row.Config
 	}
-	fields := s.validateConfig(in.Type, in.Config)
-	config := in.Config
+	config, fields, err := s.resolve(in.Type, in.Config, prevType, prev)
+	if err != nil {
+		writeTest(w, fmt.Errorf("the stored secret %w", err))
+		return
+	}
 	if fields == nil {
-		// Sealing finds a mask sent as a secret and fills in the kept ones;
-		// opening the result gives the config to send.
-		sealed, invalid, err := s.seal(in.Type, in.Config, prevType, prev)
-		if err != nil {
-			s.internalError(w, r, err)
-			return
-		}
-		fields = invalid
-		if fields == nil {
-			if config, err = s.open(in.Type, sealed); err != nil {
-				writeTest(w, fmt.Errorf("the stored secret %w", err))
-				return
-			}
-		}
+		fields = s.validateConfig(in.Type, config)
 	}
 	if fields != nil {
 		writeJSON(w, http.StatusOK, testResult{Error: "Check the highlighted fields.", Fields: fields})

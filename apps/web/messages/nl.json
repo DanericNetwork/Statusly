@@ -111,7 +111,12 @@
     "recipientsRequired": "Vul minstens één e-mailadres in.",
     "tooManyRecipients": "Gebruik hoogstens 20 adressen.",
     "recipientsInvalid": "Vul e-mailadressen in zoals ops@example.com, één per regel.",
-    "recipientsTwice": "Vul elk adres één keer in."
+    "recipientsTwice": "Vul elk adres één keer in.",
+    "discordUrlRequired": "Vul de webhook-URL in.",
+    "discordUrlInvalid": "Vul een Discord-webhook-URL in, zoals https://discord.com/api/webhooks/…",
+    "discordUsernameTooLong": "Gebruik maximaal 80 tekens.",
+    "discordUsernameReserved": "Discord staat \"discord\" en \"clyde\" niet toe in de naam.",
+    "discordRoleInvalid": "Vul de ID van de rol in: alleen cijfers."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -645,6 +650,10 @@
       "name": "Algemene webhook",
       "description": "Stuurt elke melding als JSON naar een URL."
     },
+    "discord": {
+      "name": "Discord-kanaal",
+      "description": "Plaatst elke melding als embed via een Discord-webhook."
+    },
     "email": {
       "name": "E-mail",
       "description": "Mailt elke melding naar een of meer adressen.",
@@ -659,6 +668,20 @@
     "secretDescription": "Optioneel. Ondertekent elke body in de header X-Statusly-Signature.",
     "secretKept": "Er is een geheim opgeslagen ({mask}). Laat dit leeg om het te houden.",
     "clearSecret": "Het opgeslagen geheim verwijderen"
+  },
+  "DiscordChannel": {
+    "url": "Webhook-URL",
+    "urlDescription": "Open in Discord de instellingen van het kanaal, dan Integraties, Webhooks, en kopieer de webhook-URL. Hij wordt versleuteld opgeslagen.",
+    "urlKept": "Er is een webhook-URL opgeslagen ({mask}). Laat dit leeg om hem te houden.",
+    "username": "Afzendernaam",
+    "usernameDescription": "Optioneel. Staat als afzender in plaats van de naam van de webhook.",
+    "mention": "Vermelding",
+    "mentionDescription": "Wie bij elke melding een seintje krijgt.",
+    "mentionNone": "Niemand",
+    "mentionHere": "@here (iedereen die online is in het kanaal)",
+    "mentionRole": "Een rol",
+    "roleId": "Rol-ID",
+    "roleIdDescription": "Zet in Discord de ontwikkelaarsmodus aan, klik dan met rechts op de rol en kopieer de ID."
   },
   "EmailChannel": {
     "to": "Ontvangers",

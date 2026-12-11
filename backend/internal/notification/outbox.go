@@ -131,7 +131,9 @@ func (s *Service) sent(ctx context.Context, row store.ClaimNotificationRow) erro
 }
 
 // failed backs a notification off after a failed send, or gives up on it
-// after MaxAttempts tries or a permanent failure.
+// after MaxAttempts tries or a permanent failure. A receiver that said when
+// to try again (a notify.RetryAfterError) gets at least that long, up to
+// retryLimit.
 func (s *Service) failed(ctx context.Context, row store.ClaimNotificationRow, sendErr error, now time.Time) error {
 	attempts := int(row.Attempts) + 1
 	msg := sendErr.Error()
@@ -141,7 +143,11 @@ func (s *Service) failed(ctx context.Context, row store.ClaimNotificationRow, se
 	if _, perm := errors.AsType[*permanentError](sendErr); perm || attempts >= MaxAttempts {
 		log.ErrorContext(ctx, "giving up on a notification")
 	} else {
-		next := now.Add(queue.Backoff(attempts, retryBase, retryLimit))
+		backoff := queue.Backoff(attempts, retryBase, retryLimit)
+		if ra, ok := errors.AsType[*notify.RetryAfterError](sendErr); ok {
+			backoff = max(backoff, min(ra.After, retryLimit))
+		}
+		next := now.Add(backoff)
 		params.NextAttemptAt = &next
 		status = StatusRetrying
 		log.WarnContext(ctx, "sending a notification failed; will retry", "retry_at", next)

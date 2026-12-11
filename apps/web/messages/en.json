@@ -111,7 +111,12 @@
     "recipientsRequired": "Enter at least one email address.",
     "tooManyRecipients": "Use at most 20 addresses.",
     "recipientsInvalid": "Enter email addresses such as ops@example.com, one per line.",
-    "recipientsTwice": "Enter each address once."
+    "recipientsTwice": "Enter each address once.",
+    "discordUrlRequired": "Enter the webhook URL.",
+    "discordUrlInvalid": "Enter a Discord webhook URL, such as https://discord.com/api/webhooks/…",
+    "discordUsernameTooLong": "Use at most 80 characters.",
+    "discordUsernameReserved": "Discord doesn't allow \"discord\" or \"clyde\" in the name.",
+    "discordRoleInvalid": "Enter the role's ID: digits only."
   },
   "LinkRequest": {
     "email": "Email",
@@ -645,6 +650,10 @@
       "name": "Generic webhook",
       "description": "Posts each alert as JSON to a URL."
     },
+    "discord": {
+      "name": "Discord channel",
+      "description": "Posts each alert as an embed through a Discord webhook."
+    },
     "email": {
       "name": "Email",
       "description": "Mails each alert to one or more addresses.",
@@ -659,6 +668,20 @@
     "secretDescription": "Optional. Signs each body in the X-Statusly-Signature header.",
     "secretKept": "A secret is saved ({mask}). Leave this empty to keep it.",
     "clearSecret": "Remove the saved secret"
+  },
+  "DiscordChannel": {
+    "url": "Webhook URL",
+    "urlDescription": "In Discord, open the channel's settings, then Integrations, Webhooks, and copy the webhook URL. It is stored encrypted.",
+    "urlKept": "A webhook URL is saved ({mask}). Leave this empty to keep it.",
+    "username": "Sender name",
+    "usernameDescription": "Optional. Shown as the sender instead of the webhook's own name.",
+    "mention": "Mention",
+    "mentionDescription": "Who gets notified of each alert.",
+    "mentionNone": "No one",
+    "mentionHere": "@here (everyone online in the channel)",
+    "mentionRole": "A role",
+    "roleId": "Role ID",
+    "roleIdDescription": "In Discord, turn on Developer Mode, then right-click the role and copy its ID."
   },
   "EmailChannel": {
     "to": "Recipients",

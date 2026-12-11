@@ -27,6 +27,19 @@ type CheckResult struct {
 	Source    string
 }
 
+type CheckRollup struct {
+	MonitorID    int64
+	Period       string
+	BucketStart  time.Time
+	Checks       int32
+	Up           int32
+	LatencyCount int32
+	LatencyAvgMs *float64
+	LatencyMinMs *int32
+	LatencyMaxMs *int32
+	LatencyP95Ms *float64
+}
+
 type HousekeepingRun struct {
 	Job        string
 	StartedAt  time.Time

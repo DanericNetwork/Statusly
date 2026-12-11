@@ -333,6 +333,14 @@
       "label": "Gelijktijdige checks",
       "description": "Hoeveel checks elke backend tegelijk uitvoert."
     },
+    "retention_raw_days": {
+      "label": "Checkresultaten bewaren (dagen)",
+      "description": "Hoe lang elk afzonderlijk checkresultaat bewaard blijft. De uptimegeschiedenis houdt de totalen per uur en per dag."
+    },
+    "retention_rollup_days": {
+      "label": "Uptimegeschiedenis bewaren (dagen)",
+      "description": "Hoe lang de uptimetotalen per uur en per dag bewaard blijven."
+    },
     "tests": {
       "email": "Stuur jezelf een testmail"
     }

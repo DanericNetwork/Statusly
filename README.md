@@ -45,7 +45,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/mail/       email over SMTP: templates, the outbox and its worker
   internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
-  internal/monitor/    monitors: data model and the /api/monitors routes
+  internal/monitor/    monitors: data model, the /api/monitors routes, the check engine and uptime stats
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
@@ -280,6 +280,8 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `smtp_from` | `SMTP_FROM` | none |
 | `log_level` | `LOG_LEVEL` | `info` |
 | `check_concurrency` | `CHECK_CONCURRENCY` | `32` (1 to 1000): checks one backend runs at once (see [The check engine](#the-check-engine)) |
+| `retention_raw_days` | `RETENTION_RAW_DAYS` | `14` (3 to 365): days every check result is kept (see [Uptime stats](#uptime-stats)) |
+| `retention_rollup_days` | `RETENTION_ROLLUP_DAYS` | `400` (90 to 3650): days the hourly and daily rollups are kept |
 
 ## Accounts and sessions
 
@@ -420,6 +422,8 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `DELETE /api/monitors/{id}` | signed in, CSRF | Deletes the monitor with its results and events → `204`; `404` for an unknown id |
 | `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
+| `GET /api/monitors/{id}/stats` | signed in | `?range=24h`, `7d`, `30d` or `90d` (default `24h`) → uptime, average latency and a series for charts (see [Uptime stats](#uptime-stats)); `400` with `fields.range` for another range, `404` for an unknown id |
+| `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d"}`, read in one query for the dashboard |
 
 A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`.
 
@@ -430,9 +434,10 @@ The tables:
 | `monitors` | The settings above and the current status. A paused monitor's status is always `paused` (a check constraint). |
 | `monitor_locations` | Where a monitor runs from: `master` (the backend itself) or an agent's id, each with its own `next_run_at`, status and run of failed checks (`failures`). For now every monitor has one row, `master`, due at once when the monitor is created. |
 | `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message` and the `source` location. Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
+| `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
-Deleting a monitor deletes its locations, results and events with it.
+Deleting a monitor deletes its locations, results, rollups and events with it.
 
 ### The check engine
 
@@ -488,6 +493,27 @@ Type `http` (`backend/internal/check/httpcheck`) requests a URL and checks the a
 
   An up result says `status 200`.
 
+### Uptime stats
+
+Uptime is the share of checks that were up. A paused monitor has no checks, so paused time counts as neither up nor down. A failed check counts as down even while retries keep the monitor from going down.
+
+* **Rollups.** The `build_rollups` [housekeeping](#housekeeping) job sums up `check_results` into `check_rollups` every 5 minutes, per hour and per UTC day, the current hour and day included. It rebuilds each bucket it touches from all of its results, so building one again is safe. Each run rebuilds every bucket from the newest hourly bucket on, and from as far back as the longest monitor timeout plus a few minutes, because a result is written up to its monitor's timeout after its `checked_at`.
+* **Ranges.** The totals of a range come from the rollups: hourly for `24h` and `7d`, from the start of the hour that long ago; daily for `30d` and `90d`, from the start of that UTC day. So they trail the checks by up to 5 minutes. The series is every result of the last 24 hours for `24h`, else one point per hourly (`7d`) or daily bucket. Buckets without checks are left out.
+* **Retention.** `prune_check_results` deletes results older than `retention_raw_days`, but never one the next build still reads, so every result is rolled up before it goes. `prune_check_rollups` deletes buckets that start before the UTC day `retention_rollup_days` ago. Both run every hour and read the setting when they run.
+
+The answer of `GET /api/monitors/{id}/stats`:
+
+| Field | What it is |
+| -- | -- |
+| `range`, `from`, `to` | The range asked for, the start of its first bucket and now |
+| `resolution` | `raw` (`24h`), `hour` (`7d`) or `day` (`30d`, `90d`): what one point of the series is |
+| `checks`, `up` | Checks in the range, and how many were up |
+| `uptime` | `up` as a percentage of `checks` (for example `99.93`); `null` without checks |
+| `latency_avg_ms` | Average latency of the checks that measured one; `null` without any |
+| `series` | Oldest first: `{"at", "checks", "up", "latency_avg_ms", "latency_min_ms", "latency_max_ms", "latency_p95_ms"}`. A raw point is one result: `checks` is 1, `up` 1 or 0, and all four latencies are its own |
+
+The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` and `30d` compute `uptime`.
+
 ## Email
 
 `backend/internal/mail` sends email over SMTP with the standard library's `net/smtp`: sign-in links, password resets and, later, alerts. Email is **set up** once `smtp_host` and `smtp_from` are filled in; until then nothing is sent and `GET /api/auth/options` answers `"email_links": false`.
@@ -522,6 +548,9 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 | -- | -- | -- |
 | `prune_login_attempts` | 1 hour | Deletes login attempts older than the 15-minute throttle window |
 | `prune_auth_tokens` | 1 hour | Deletes expired sign-in and reset links |
+| `build_rollups` | 5 minutes | Sums up recent check results into hourly and daily rollups (see [Uptime stats](#uptime-stats)) |
+| `prune_check_results` | 1 hour | Deletes check results older than `retention_raw_days` once they are rolled up |
+| `prune_check_rollups` | 1 hour | Deletes rollups older than `retention_rollup_days` |
 
 A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).
 

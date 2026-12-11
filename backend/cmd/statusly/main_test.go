@@ -2,10 +2,19 @@ package main
 
 import (
 	"bytes"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/DanericNetwork/statusly/backend/internal/database"
+	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
+	"github.com/DanericNetwork/statusly/backend/internal/server"
 )
 
 func env(vars map[string]string) func(string) string {
@@ -110,4 +119,45 @@ func TestMergeRoutes(t *testing.T) {
 		}
 		t.Errorf("merged routes = %s, want 3", strings.Join(keys, ", "))
 	}
+}
+
+// TestReadyzFollowsPostgres wires /readyz to a real pool, as serve does.
+func TestReadyzFollowsPostgres(t *testing.T) {
+	readyz := func(pool *pgxpool.Pool) int {
+		srv := server.New(server.Config{
+			Version: "test",
+			Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Ready:   pool.Ping,
+		}, nil)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", http.NoBody))
+		return rec.Code
+	}
+
+	t.Run("down", func(t *testing.T) {
+		// A port that was free a moment ago: nothing answers there.
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().String()
+		_ = ln.Close()
+
+		pool, err := database.Open(t.Context(), env(map[string]string{
+			"DATABASE_URL": "postgres://statusly@" + addr + "/statusly?connect_timeout=1",
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		if code := readyz(pool); code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503", code)
+		}
+	})
+
+	t.Run("up", func(t *testing.T) {
+		if code := readyz(dbtest.EmptyDB(t)); code != http.StatusOK {
+			t.Errorf("status = %d, want 200", code)
+		}
+	})
 }

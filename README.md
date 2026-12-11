@@ -12,6 +12,11 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
 backend/               Go module github.com/DanericNetwork/statusly/backend
   cmd/statusly/        the one binary: serve, migrate, healthcheck
   internal/server/     HTTP server, health probes, request log
+  internal/database/   Postgres pool and migration runner
+  internal/store/      generated queries (sqlc); SQL in internal/store/queries/
+  internal/dbtest/     a fresh database per test
+  migrations/          goose migrations, embedded in the binary
+  sqlc.yaml            sqlc settings
 scripts/               server bootstrap, backups, restore drill
 docs/                  deploy guide
 .github/workflows/     CI checks and image releases
@@ -22,7 +27,8 @@ Makefile               backend tasks, dev stack, checks and images
 ## Requirements
 
 * Node 24 (see `.nvmrc`) and pnpm 10 (pinned in `package.json`; run `corepack enable` to use it).
-* Go 1.24 or newer.
+* Go 1.26 or newer.
+* PostgreSQL 16, for the backend and for the database tests.
 * [golangci-lint](https://golangci-lint.run) v2, for `make lint` and `make fmt`.
 * Docker with the compose plugin, for the dev stack.
 
@@ -74,7 +80,32 @@ _TODO._
 
 ## Database
 
-_TODO._
+Postgres is the only data store. The backend connects with:
+
+| Setting | What it is |
+| -- | -- |
+| `DATABASE_URL` | Postgres URL **without** the password, for example `postgres://statusly@postgres:5432/statusly?sslmode=disable`. The backend refuses a URL with a password in it. |
+| `PGPASSWORD` | The password for that user. |
+
+The pool holds at most 20 connections.
+
+### Migrations
+
+Migrations live in `backend/migrations/` and are embedded in the binary. To change the schema, add the next numbered file, `000NN_<what>.sql`, with a `-- +goose Up` and a `-- +goose Down` section. Production only goes forward, but every file still has its Down section.
+
+`statusly serve` applies pending migrations before it starts listening. It holds a Postgres advisory lock while it does, so two backends that start together never apply a migration twice: the second waits (up to 5 minutes) and then finds nothing to do. `statusly migrate` (or `make migrate`) applies them and exits.
+
+### Queries
+
+Write SQL in `backend/internal/store/queries/<area>.sql`, then run `make sqlc` and commit the generated code in `backend/internal/store/`. sqlc reads the schema from the migrations. `make sqlc` runs a pinned sqlc version through `go run`, so nothing needs installing, and `make sqlc && git diff --exit-code` stays clean. Types: `timestamptz` becomes `time.Time` (`*time.Time` when nullable), `inet` becomes `netip.Addr`, and other nullable columns become pointers.
+
+### Database tests
+
+`dbtest.EmptyDB(t)` creates a database with a random name, applies every migration, returns a pool and drops the database when the test ends. Set `TEST_DATABASE_URL` to a server where the user may create databases; without it, tests that need a database are skipped.
+
+```sh
+TEST_DATABASE_URL='postgres://postgres@localhost:5432/postgres?sslmode=disable' make test
+```
 
 ## Logs and health
 
@@ -82,8 +113,8 @@ The backend is one binary, `statusly`:
 
 | Command | What it does |
 | -- | -- |
-| `statusly serve` | Runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
-| `statusly migrate` | Applies the database migrations and exits. _TODO: comes with the database layer._ |
+| `statusly serve` | Applies pending migrations, then runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
+| `statusly migrate` | Applies pending migrations and exits. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
 
@@ -92,7 +123,7 @@ Health probes:
 | Route | Answer |
 | -- | -- |
 | `GET /healthz` | `200 {"status": "ok", "version": "..."}` while the process runs. It checks nothing else, so a Postgres hiccup never makes Docker restart the backend. |
-| `GET /readyz` | `200 {"status": "ok"}` when Postgres can be reached, else `503 {"error": "not ready"}`. Until the database layer exists it always answers 200. |
+| `GET /readyz` | `200 {"status": "ok"}` when Postgres answers a ping within 2 seconds, else `503 {"error": "not ready"}`. |
 
 The backend logs JSON to stderr, one line per request (`method`, `path`, `status`, `bytes`, `duration_ms`). The probes are logged only at debug level. Set `LOG_LEVEL` to `debug`, `info` (default), `warn` or `error`.
 

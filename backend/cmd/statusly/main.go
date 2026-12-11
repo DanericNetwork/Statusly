@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 )
 
@@ -40,8 +41,10 @@ Commands:
   version      print the version
 
 Settings (environment):
-  LISTEN_ADDR  address to listen on (default :8080)
-  LOG_LEVEL    debug, info, warn or error (default info)
+  DATABASE_URL  Postgres URL without the password (serve, migrate)
+  PGPASSWORD    Postgres password (serve, migrate)
+  LISTEN_ADDR   address to listen on (default :8080)
+  LOG_LEVEL     debug, info, warn or error (default info)
 `
 
 func main() {
@@ -67,9 +70,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 
 	switch args[0] {
 	case "serve":
-		err = serve(logger, addr)
+		err = serve(logger, addr, getenv)
 	case "migrate":
-		err = migrate(logger)
+		err = migrate(logger, getenv)
 	case "healthcheck":
 		err = healthcheck(addr)
 	case "version":
@@ -101,17 +104,27 @@ func newLogger(level string, w io.Writer) (*slog.Logger, error) {
 	return logger, nil
 }
 
-// serve runs the API until SIGTERM or SIGINT.
-func serve(logger *slog.Logger, addr string) error {
+// serve applies pending migrations, then runs the API until SIGTERM or
+// SIGINT. The migrations run under an advisory lock, so backends that start
+// together apply each one once.
+func serve(logger *slog.Logger, addr string, getenv func(string) string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+
+	pool, err := database.Open(ctx, getenv)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := database.Migrate(ctx, pool, logger); err != nil {
+		return err
+	}
 
 	srv := server.New(server.Config{
 		Addr:    addr,
 		Version: version,
 		Logger:  logger,
-		// Ready stays nil until the database layer exists; then it pings
-		// the Postgres pool.
+		Ready:   pool.Ping,
 	}, mergeRoutes())
 	return srv.Run(ctx)
 }
@@ -126,10 +139,17 @@ func mergeRoutes(areas ...map[string]http.Handler) map[string]http.Handler {
 	return all
 }
 
-// migrate applies the database migrations. The database layer fills it in.
-func migrate(logger *slog.Logger) error {
-	logger.Info("no migrations to apply yet")
-	return nil
+// migrate applies the pending database migrations and returns.
+func migrate(logger *slog.Logger, getenv func(string) string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	pool, err := database.Open(ctx, getenv)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return database.Migrate(ctx, pool, logger)
 }
 
 // healthcheckTimeout stays well below Docker's default health check timeout

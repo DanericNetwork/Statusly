@@ -6,6 +6,8 @@
 
 BACKEND := backend
 VERSION ?= dev
+# sqlc runs through `go run` at this version, so everyone generates the same code.
+SQLC_VERSION := v1.31.1
 
 help: ## List every target with its description
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -26,10 +28,10 @@ tidy: ## Tidy go.mod and go.sum
 	cd $(BACKEND) && go mod tidy
 
 sqlc: ## Generate the store code with the pinned sqlc version
-	@echo "TODO: go run github.com/sqlc-dev/sqlc/cmd/sqlc@<version> generate"
+	cd $(BACKEND) && go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
 
-migrate: ## Apply the database migrations
-	@echo "TODO: statusly migrate"
+migrate: ## Apply the database migrations (needs DATABASE_URL and PGPASSWORD)
+	cd $(BACKEND) && go run ./cmd/statusly migrate
 
 dev: ## Start the dev stack with hot reload
 	@echo "TODO: docker compose -f compose.dev.yml up --build"

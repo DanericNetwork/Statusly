@@ -1,0 +1,232 @@
+{
+    "Id": "a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8",
+    "Created": "2026-12-11T21:50:12.887314978Z",
+    "Path": "sleep",
+    "Args": [
+        "3600"
+    ],
+    "State": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 394891,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-11T21:50:12.950160918Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "Health": {
+            "Status": "unhealthy",
+            "FailingStreak": 23,
+            "Log": [
+                {
+                    "Start": "2026-12-11T22:50:32.775380461+01:00",
+                    "End": "2026-12-11T22:50:32.834138625+01:00",
+                    "ExitCode": 1,
+                    "Output": "db: connection refused\n"
+                },
+                {
+                    "Start": "2026-12-11T22:50:33.838094243+01:00",
+                    "End": "2026-12-11T22:50:33.859953257+01:00",
+                    "ExitCode": 1,
+                    "Output": "db: connection refused\n"
+                },
+                {
+                    "Start": "2026-12-11T22:50:34.863289621+01:00",
+                    "End": "2026-12-11T22:50:34.883033163+01:00",
+                    "ExitCode": 1,
+                    "Output": "db: connection refused\n"
+                },
+                {
+                    "Start": "2026-12-11T22:50:35.88401697+01:00",
+                    "End": "2026-12-11T22:50:35.913202322+01:00",
+                    "ExitCode": 1,
+                    "Output": "db: connection refused\n"
+                },
+                {
+                    "Start": "2026-12-11T22:50:36.914991676+01:00",
+                    "End": "2026-12-11T22:50:36.939857084+01:00",
+                    "ExitCode": 1,
+                    "Output": "db: connection refused\n"
+                }
+            ]
+        }
+    },
+    "Image": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+    "ResolvConfPath": "/var/lib/docker/containers/a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8/resolv.conf",
+    "HostnamePath": "/var/lib/docker/containers/a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8/hostname",
+    "HostsPath": "/var/lib/docker/containers/a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8/hosts",
+    "LogPath": "/var/lib/docker/containers/a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8/a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8-json.log",
+    "Name": "/statusly-golden-unhealthy",
+    "RestartCount": 0,
+    "Driver": "overlay2",
+    "Platform": "linux",
+    "MountLabel": "",
+    "ProcessLabel": "",
+    "AppArmorProfile": "",
+    "ExecIDs": null,
+    "HostConfig": {
+        "Binds": null,
+        "ContainerIDFile": "",
+        "LogConfig": {
+            "Type": "json-file",
+            "Config": {
+                "max-file": "5",
+                "max-size": "20m"
+            }
+        },
+        "NetworkMode": "bridge",
+        "PortBindings": {},
+        "RestartPolicy": {
+            "Name": "no",
+            "MaximumRetryCount": 0
+        },
+        "AutoRemove": false,
+        "VolumeDriver": "",
+        "VolumesFrom": null,
+        "ConsoleSize": [
+            0,
+            0
+        ],
+        "CapAdd": null,
+        "CapDrop": null,
+        "CgroupnsMode": "private",
+        "Dns": null,
+        "DnsOptions": [],
+        "DnsSearch": [],
+        "ExtraHosts": null,
+        "GroupAdd": null,
+        "IpcMode": "private",
+        "Cgroup": "",
+        "Links": null,
+        "OomScoreAdj": 0,
+        "PidMode": "",
+        "Privileged": false,
+        "PublishAllPorts": false,
+        "ReadonlyRootfs": false,
+        "SecurityOpt": null,
+        "UTSMode": "",
+        "UsernsMode": "",
+        "ShmSize": 4716494848,
+        "Runtime": "runc",
+        "Isolation": "",
+        "CpuShares": 0,
+        "Memory": 0,
+        "NanoCpus": 0,
+        "CgroupParent": "",
+        "BlkioWeight": 0,
+        "BlkioWeightDevice": [],
+        "BlkioDeviceReadBps": [],
+        "BlkioDeviceWriteBps": [],
+        "BlkioDeviceReadIOps": [],
+        "BlkioDeviceWriteIOps": [],
+        "CpuPeriod": 0,
+        "CpuQuota": 0,
+        "CpuRealtimePeriod": 0,
+        "CpuRealtimeRuntime": 0,
+        "CpusetCpus": "",
+        "CpusetMems": "",
+        "Devices": [],
+        "DeviceCgroupRules": null,
+        "DeviceRequests": null,
+        "MemoryReservation": 0,
+        "MemorySwap": 0,
+        "MemorySwappiness": null,
+        "OomKillDisable": null,
+        "PidsLimit": null,
+        "Ulimits": null,
+        "CpuCount": 0,
+        "CpuPercent": 0,
+        "IOMaximumIOps": 0,
+        "IOMaximumBandwidth": 0,
+        "MaskedPaths": [
+            "/proc/acpi",
+            "/proc/asound",
+            "/proc/interrupts",
+            "/proc/kcore",
+            "/proc/keys",
+            "/proc/latency_stats",
+            "/proc/sched_debug",
+            "/proc/scsi",
+            "/proc/timer_list",
+            "/proc/timer_stats",
+            "/sys/devices/virtual/powercap",
+            "/sys/firmware"
+        ],
+        "ReadonlyPaths": [
+            "/proc/bus",
+            "/proc/fs",
+            "/proc/irq",
+            "/proc/sys",
+            "/proc/sysrq-trigger"
+        ]
+    },
+    "GraphDriver": {
+        "Data": {
+            "ID": "a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8",
+            "LowerDir": "/var/lib/docker/overlay2/1052ed2a1cd595d137d33e7edd2bc7abd4cde94583c199b2a610d18da357e7d8-init/diff:/var/lib/docker/overlay2/682f34b81ef5b3046e41299e88bb187ae7ab40564de59a8f8889e3298a1c8104/diff",
+            "MergedDir": "/var/lib/docker/overlay2/1052ed2a1cd595d137d33e7edd2bc7abd4cde94583c199b2a610d18da357e7d8/merged",
+            "UpperDir": "/var/lib/docker/overlay2/1052ed2a1cd595d137d33e7edd2bc7abd4cde94583c199b2a610d18da357e7d8/diff",
+            "WorkDir": "/var/lib/docker/overlay2/1052ed2a1cd595d137d33e7edd2bc7abd4cde94583c199b2a610d18da357e7d8/work"
+        },
+        "Name": "overlay2"
+    },
+    "Mounts": [],
+    "Config": {
+        "Hostname": "a4595446845f",
+        "Domainname": "",
+        "User": "",
+        "AttachStdin": false,
+        "AttachStdout": false,
+        "AttachStderr": false,
+        "Tty": false,
+        "OpenStdin": false,
+        "StdinOnce": false,
+        "Env": [
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        ],
+        "Cmd": [
+            "sleep",
+            "3600"
+        ],
+        "Healthcheck": {
+            "Test": [
+                "CMD-SHELL",
+                "echo \"db: connection refused\"; exit 1"
+            ],
+            "Interval": 1000000000,
+            "Retries": 1
+        },
+        "Image": "alpine:3",
+        "Volumes": null,
+        "WorkingDir": "/",
+        "Entrypoint": null,
+        "Labels": {}
+    },
+    "NetworkSettings": {
+        "SandboxID": "64daf35f74b93ca1731b30a7bf42ab56364b51e07f9c0662c180f9d7033cfeff",
+        "SandboxKey": "/var/run/docker/netns/64daf35f74b9",
+        "Ports": {},
+        "Networks": {
+            "bridge": {
+                "IPAMConfig": null,
+                "Links": null,
+                "Aliases": null,
+                "DriverOpts": null,
+                "GwPriority": 0,
+                "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                "EndpointID": "299da66a0ad43e023a4578d885d93d4f19d1fb0dfaa659e8f7d55aecaf73b13d",
+                "Gateway": "192.168.215.1",
+                "IPAddress": "192.168.215.5",
+                "MacAddress": "e2:92:2a:9b:39:10",
+                "IPPrefixLen": 24,
+                "IPv6Gateway": "",
+                "GlobalIPv6Address": "",
+                "GlobalIPv6PrefixLen": 0,
+                "DNSNames": null
+            }
+        }
+    }
+}

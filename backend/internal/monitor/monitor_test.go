@@ -57,6 +57,12 @@ func (c *testChecker) Check(ctx context.Context, config json.RawMessage) check.R
 	return c.answer(ctx, cfg.Target)
 }
 
+// hostChecker is a testChecker that checks the server it runs on, so its
+// monitors run only from an agent (check.AgentOnly).
+type hostChecker struct{ testChecker }
+
+func (*hostChecker) AgentOnly() {}
+
 // env is the monitor routes and the auth routes on a fresh database, with a
 // signed-in browser and a fixed clock.
 type env struct {
@@ -64,6 +70,7 @@ type env struct {
 	pool    *pgxpool.Pool
 	s       *Service
 	checker *testChecker
+	host    *hostChecker
 	secrets *secretChecker
 	srv     *httptest.Server
 	client  *http.Client
@@ -74,10 +81,11 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	e := &env{t: t, pool: dbtest.EmptyDB(t), checker: &testChecker{}, secrets: &secretChecker{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	e := &env{t: t, pool: dbtest.EmptyDB(t), checker: &testChecker{}, host: &hostChecker{}, secrets: &secretChecker{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
 	checks := check.NewRegistry()
 	checks.Register("test", e.checker)
+	checks.Register("host", e.host)
 	checks.Register("secret", e.secrets)
 	checks.Register(pushcheck.Type, pushcheck.New())
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))

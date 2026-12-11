@@ -125,12 +125,27 @@ func (c *client) send(ctx context.Context, batch agentapi.Batch) (int64, error) 
 	return ack.AckedSeq, nil
 }
 
-// answer decodes a JSON answer with the status wanted into v, or turns any
-// other into an error: errUnauthorized for 401, else a statusError with
-// the master's message.
+// reportContainers tells the master the Docker containers on this host.
+func (c *client) reportContainers(ctx context.Context, report agentapi.Containers) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	res, err := c.do(ctx, http.MethodPut, agentapi.ContainersPath, report, nil)
+	if err != nil {
+		return err
+	}
+	defer drain(res)
+	return answer(res, http.StatusNoContent, nil)
+}
+
+// answer decodes a JSON answer with the status wanted into v (unless v is
+// nil), or turns any other into an error: errUnauthorized for 401, else a
+// statusError with the master's message.
 func answer(res *http.Response, want int, v any) error {
 	body := io.LimitReader(res.Body, maxAnswer)
 	if res.StatusCode == want {
+		if v == nil {
+			return nil
+		}
 		if err := json.NewDecoder(body).Decode(v); err != nil {
 			return fmt.Errorf("read the master's answer: %w", err)
 		}

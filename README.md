@@ -91,6 +91,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/check/tcpcheck/ the TCP port monitor type
   internal/check/pingcheck/ the ping (ICMP) monitor type
   internal/check/dnscheck/ the DNS record monitor type
+  internal/check/dockercheck/ the Docker container monitor type (agents only)
   internal/check/pushcheck/ the push (heartbeat) monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
@@ -467,7 +468,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 | Route | Who | What it does |
 | -- | -- | -- |
 | `GET /api/monitors` | signed in | `{"monitors"}`, by name |
-| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids", "location"}`; `name` and `type` are required; without `channel_ids` the monitor gets the default channels, without `location` it runs on the master → `201 {"monitor"}`; `422` with `fields` (`channel_ids` for an unknown channel, `location` for an unknown agent or a push monitor on an agent) |
+| `POST /api/monitors` | signed in, CSRF | `{"name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "tags", "channel_ids", "location"}`; `name` and `type` are required; without `channel_ids` the monitor gets the default channels, without `location` it runs on the master → `201 {"monitor"}`; `422` with `fields` (`channel_ids` for an unknown channel, `location` for an unknown agent, a push monitor on an agent or a docker monitor on the master) |
 | `GET /api/monitors/{id}` | signed in | `{"monitor"}`; `404` for an unknown id |
 | `PATCH /api/monitors/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is, and `channel_ids` replaces the monitor's channels. The result is checked as a whole, so a new `type` needs a `config` that fits it. A new `location` starts the monitor over there: pending, due at once → `{"monitor"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
 | `DELETE /api/monitors/{id}` | signed in, CSRF | Deletes the monitor with its results and events → `204`; `404` for an unknown id |
@@ -481,7 +482,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `GET /api/monitors/{id}/notifications` | signed in | The notifications of the monitor's events, newest first, paged like `results` → `{"notifications", "next"}`, each `{"id", "event", "channel": {"id", "name", "type"}, "status", "attempts", "created_at", "sent_at", "next_attempt_at", "last_error"}`. `status` is `pending` (not tried yet), `retrying` (failed, tried again at `next_attempt_at`), `sent` or `failed` (given up on); `last_error` is the latest failed try's, also after a retry succeeded |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
-A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "channel_ids", "location", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token). `channel_ids` are the ids of the notification channels its alerts go to (see [Notifications](#notifications)). `location` is where it runs from: `"master"` (this backend) or an [agent](#agents)'s id, such as `"7"`. Push monitors always run on the master, which receives the pushes.
+A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "channel_ids", "location", "status", "status_since", "created_at", "updated_at"}`, and for a push monitor also `"push_token"` and `"push_url"` (`PUBLIC_URL` + `/api/push/` + the token). `channel_ids` are the ids of the notification channels its alerts go to (see [Notifications](#notifications)). `location` is where it runs from: `"master"` (this backend) or an [agent](#agents)'s id, such as `"7"`. Push monitors always run on the master, which receives the pushes. Docker monitors always run from an agent, since they check the server they run on (`check.AgentOnly`).
 
 The tables:
 
@@ -504,11 +505,11 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 * **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status, a pause or resume in another tab included. A load that answers after a newer event keeps the event's check.
 * **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
 
-**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields, the check settings (interval, timeout, retries; a push monitor has no timeout), **Run from** (this server or one agent, from `GET /api/agents`, with offline and not-yet-enrolled agents marked; hidden for push monitors, which run on this server) and the notification channels. The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
+**The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields, the check settings (interval, timeout, retries; a push monitor has no timeout), **Run from** (this server or one agent, from `GET /api/agents`, with offline and not-yet-enrolled agents marked; hidden for push monitors, which run on this server) and the notification channels. An agent-only type (docker) can only be picked once there is an agent; picking it moves **Run from** to an agent (an online one first), and **Run from** leaves this server out, unless the monitor is there now because its agent was revoked. The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
 
 **Notification channels** (`components/monitors/channels-field.tsx`) are one checkbox per channel from `GET /api/notifications/channels`, with its type icon and "Default" or "Off" badges. A new monitor starts with the default channels picked; an edit starts with the monitor's own. The editor sends `channel_ids`, except for a new monitor whose channel list didn't load: the backend then gives it the defaults, as the picker would have.
 
-**Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component, a short target (such as the URL) for the dashboard, and `pushed` for a type whose results are pushed rather than checked. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
+**Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component, a short target (such as the URL) for the dashboard, `pushed` for a type whose results are pushed rather than checked, and `agentOnly` for a type that runs only from an agent. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
 
 ### The monitor page
 
@@ -527,7 +528,7 @@ Deleting a monitor deletes its locations, results, rollups, events and channel l
 
 `statusly serve` runs the check engine (`Worker` in `backend/internal/monitor`) on every backend. It checks each monitor's `master` location; an agent checks the monitors that run on it and sends the results back (see [Agents](#agents)), and they are recorded the same way.
 
-* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type"). Checkers share a few helpers, so every type reads its config and words its failures the same way: `check.Decode` reads a config, refuses unknown settings and turns a setting of the wrong kind into a field error; `check.TimeoutReason` and `check.NetReason` give the messages for a timeout and for DNS and connection failures.
+* **Checkers.** A `check.Checker` has `Validate(config)` and `Check(ctx, config) Result`. A `Result` is `up` or `down`, a latency and a short message. `check.Run` runs one check under the monitor's `timeout_seconds` and cleans up the result: a panic is logged with its stack and becomes `down` ("the check crashed: …"), a result without a valid status is `down`, the message is cut to 200 characters (only a short reason is kept, never a response body), and a checker that doesn't measure its latency gets how long `Check` took. A monitor whose type is no longer registered is `down` ("unknown monitor type"). A monitor of an agent-only type (`check.AgentOnly`, such as docker) is never checked on the master: one that lands there because its agent was revoked is `down` ("this monitor type runs from an agent; choose one in its settings") until it moves to an agent. Checkers share a few helpers, so every type reads its config and words its failures the same way: `check.Decode` reads a config, refuses unknown settings and turns a setting of the wrong kind into a field error; `check.TimeoutReason` and `check.NetReason` give the messages for a timeout and for DNS and connection failures.
 * **Claiming.** The engine claims due `monitor_locations` rows of location `master`, as many as it has free slots (`check_concurrency`, read before every claim, so a change applies at once). The claim takes the rows with `FOR UPDATE SKIP LOCKED` and moves each `next_run_at` to the claim time plus the interval in the same statement. Two backends therefore never check a monitor twice, and a backend that dies mid-check delays that monitor by at most one interval. Paused monitors are never claimed.
 * **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
 * **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check. A monitor in maintenance keeps its status: the result is written with `maintenance` set and the location's state moves on, but there is no status change, event or alert (see [Maintenance windows](#maintenance-windows)).
@@ -641,6 +642,63 @@ Type `dns` (`backend/internal/check/dnscheck`) looks up one record type of a dom
   | The server fails | `DNS: server misbehaving` (`SERVFAIL`, `REFUSED`) |
 
 * **Tests** run the checker against a stub DNS server on `127.0.0.1` (`dnscheck_test.go`) that answers from a small zone, NXDOMAIN and SERVFAIL included.
+
+### Docker monitors
+
+Type `docker` (`backend/internal/check/dockercheck`) checks that a container on an agent's server is running, and when asked, healthy. It runs only from an [agent](#agents): it checks the server it runs on, so the master refuses it at its own location (`422` with `fields.location`). Only `container` is required:
+
+| Setting | Default | What it does |
+| -- | -- | -- |
+| `container` | | The container's name or ID (or a unique ID prefix), as `docker ps` shows it; a leading `/` is allowed. Letters, digits, `_`, `.` and `-`, starting with a letter or digit; at most 255 characters |
+| `require_healthy` | `false` | Down unless Docker reports the container `healthy`: `unhealthy`, still `starting`, or without a health check at all is down then |
+
+* **One call per check.** The agent asks the Docker Engine API for `GET /containers/{container}/json` and reads the state, the health and the restart count. The client is hand-written (`net/http` over the unix socket), not the Docker SDK. The path carries no API version, so Docker answers with its own; the fields read have been there since API 1.24.
+* **Up while running.** Only the state `running` is up; `created`, `restarting`, `paused`, `exited`, `removing` and `dead` are down. Stopping a container turns its monitor down at its next check (after its `retries`), so within one interval.
+* **The message** always gives the state, the health and the restart count, such as `running, healthy, 0 restarts`. A down result says why first:
+
+  | Failure | Message |
+  | -- | -- |
+  | Not running | `not running: exited (code 137, out of memory), no health check, 3 restarts` |
+  | Not healthy (with `require_healthy`) | `not healthy: running, unhealthy, 0 restarts; last health check: db: connection refused` (the first line of the newest health check's output) |
+  | No such container | `no such container: web` |
+  | No Docker | `can't reach Docker at /var/run/docker.sock: permission denied` (or `no such file or directory`, `connection refused`) |
+  | Refused by a socket proxy | `Docker answered 403 Forbidden` |
+  | Too slow | `Docker didn't answer: timed out after 10s` |
+
+* **Which Docker.** `DOCKER_HOST` on the agent: `unix:///path/to/docker.sock` (the default is `unix:///var/run/docker.sock`) or `tcp://host[:port]` (port `2375` by default) for a socket proxy. TLS (`DOCKER_TLS_VERIFY`) is not supported; a socket proxy sits on the same server or network. A `DOCKER_HOST` the agent can't use stops `agent run` with an error.
+* **Containers in the editor.** Before each config poll the agent lists the server's containers (`GET /containers/json?all=1`) and sends their names to `PUT /api/agent/v1/containers` when they changed (see [Syncing](#syncing)). The editor reads them from `GET /api/agents/{id}/containers` for the agent under **Run from** and offers them as suggestions in the container field; it also says when the agent can't list them, and why. Any other name can still be typed.
+* **Tests** run the checker against saved Docker Engine 29.8 answers in `testdata/` (`dockercheck_test.go`): running, healthy, unhealthy, health starting, exited, paused, restarting, created and an unknown container, over the unix socket and TCP.
+
+> [!WARNING]
+> Access to the Docker socket is root on that server: whoever can use it can start a privileged container. Don't mount `/var/run/docker.sock` into the agent. Run [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) with only `CONTAINERS=1` (read-only `GET` on `/containers`), and point the agent at it:
+>
+> ```yaml
+> services:
+>   docker-proxy:
+>     image: tecnativa/docker-socket-proxy:latest
+>     restart: unless-stopped
+>     environment:
+>       CONTAINERS: 1
+>     volumes:
+>       - /var/run/docker.sock:/var/run/docker.sock:ro
+>     networks: [docker-proxy]
+>   statusly-agent:
+>     image: ghcr.io/danericnetwork/statusly-backend:latest
+>     command: agent run
+>     restart: unless-stopped
+>     environment:
+>       DOCKER_HOST: tcp://docker-proxy:2375
+>     volumes:
+>       - statusly-agent:/var/lib/statusly-agent
+>     networks: [docker-proxy, default]
+> networks:
+>   docker-proxy:
+>     internal: true
+> volumes:
+>   statusly-agent:
+> ```
+>
+> The proxy's network is `internal`, so only the agent reaches it. Enroll first with `docker compose run --rm statusly-agent agent enroll --master <url> --token <token>`.
 
 ### Push monitors
 
@@ -1089,7 +1147,7 @@ An agent is another server that runs checks for this one (the master), for examp
 * **Revoking** an agent deletes it with its credential: its next call gets `401`.
 * **Admins only.** Members get `403` (`"code": "admin_only"`) on every admin route, so they never see a token; the credential is only ever in the enrollment answer to the agent. Signed-out visitors get `401`, writes need the CSRF token, and the gate answers `503` until setup is finished, for the agent routes too.
 * **Status** is `pending` until the agent enrolls, then `online`. An agent that misses three polls goes `offline` (see [Syncing](#syncing)), and its next call brings it back `online`.
-* **Revoking moves its monitors.** The monitors that ran on a revoked agent move to the master in the same transaction and start over there as `pending`, so they go on being checked.
+* **Revoking moves its monitors.** The monitors that ran on a revoked agent move to the master in the same transaction and start over there as `pending`, so they go on being checked. A docker monitor can't be checked there: it is `down` until it is moved to another agent.
 
 The agent itself is the `statusly agent` subcommand of the same image. The commands the web app shows after adding an agent:
 
@@ -1116,11 +1174,13 @@ statusly agent run
 | `GET /api/agent/v1/me` | credential | `{"agent": {"id", "name"}}`, so an agent can check its credential; `401` once it is revoked |
 | `GET /api/agent/v1/config` | credential | The agent's config → `{"revision", "monitors", "maintenance", "local_alerts"}` with `ETag: "<revision>"`; each monitor `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries"}`, its secrets in the clear; `maintenance` and `local_alerts` as in [Local alerts](#local-alerts), plus `local_alerts_withheld` when they are withheld. `If-None-Match` with the current revision answers `304`; with `?wait=60s` (a duration, at most `60s`) it first waits for a change. `400` for a bad `wait` |
 | `POST /api/agent/v1/results` | credential | `{"seq", "results"}` → `{"acked_seq"}` (see [Syncing](#syncing)); `422` with `fields` (`seq`, `results`, `results.<i>.<field>`) |
+| `PUT /api/agent/v1/containers` | credential | `{"names", "error"}`: the Docker containers on the agent's server, by name, or why it couldn't list them (see [Syncing](#syncing)) → `204`; `422` with `fields.names` for more than 1000 names or a name that is empty or over 255 characters |
 | `GET /api/agents` | signed in | `{"agents"}`, by name: each `{"id", "name", "status", "last_seen_at"}`, so every user can name the places monitors run from |
+| `GET /api/agents/{id}/containers` | signed in | `{"names", "error"}`: the containers the agent last reported, sorted, for the [docker](#docker-monitors) monitor editor. `names` is `null` until it reports; `error` is `""` unless it couldn't list them. `404` for an unknown id |
 
 An agent is `{"id", "name", "status", "enrolled_at", "last_seen_at", "version", "hostname", "os", "arch", "last_ip", "allow_local_alerts", "local_alert_channel_ids", "enrollment_expires_at", "created_at", "updated_at"}`. `hostname`, `os` and `arch` are what the agent reported when it enrolled (`""` before); `version` too, kept up to date from the `User-Agent` of its calls. `enrollment_expires_at` is when the open enrollment token expires, or `null` when there is none. An enrollment is `{"token", "expires_at", "master_url"}`. Name: 1 to 100 characters; at most 50 local alert channels. `allow_local_alerts` and `local_alert_channel_ids` (default off and none) say whether the agent may send alerts itself while it can't reach the master, and through which channels (see [Local alerts](#local-alerts)).
 
-The table `agents` holds the fields above, with the credential's SHA-256 in `credential_hash` and the open enrollment token's in `enrollment_token_hash` (both unique), `enrollment_expires_at`, and `acked_seq`, the newest result batch stored (back to 0 when the agent enrolls again). Check constraints keep an agent `pending` exactly until it has a credential.
+The table `agents` holds the fields above, with the credential's SHA-256 in `credential_hash` and the open enrollment token's in `enrollment_token_hash` (both unique), `enrollment_expires_at`, `acked_seq`, the newest result batch stored (back to 0 when the agent enrolls again), and `containers` and `containers_error`, the agent's newest container report (`containers` is `NULL` until it reports). Check constraints keep an agent `pending` exactly until it has a credential.
 
 ### Syncing
 
@@ -1128,6 +1188,7 @@ A monitor runs from the master or from one agent (its `location`). The master's 
 
 * **Config.** `GET /api/agent/v1/config` answers the agent's running monitors (paused ones are left out), the maintenance windows that cover them, its [local alerts](#local-alerts), and a `revision`, a hash of all of it, also sent as the `ETag`. An agent long-polls with `?wait=60s` and `If-None-Match`: the answer comes as soon as its monitors or its local alert settings change, else `304` after the wait; any other change (a window, a channel, a setting) reaches it with the next poll, within a minute. Every monitor write, and every change to an agent's local alerts, sends `NOTIFY agent_config_changed` for the agents concerned; one connection per backend listens and wakes the waiting polls, so they hold no database connection while they wait. A monitor whose stored secret no longer decrypts is left out, with a warning in the log; so is such a channel.
 * **Results.** `POST /api/agent/v1/results` takes `{"seq", "results"}`: `seq` numbers the agent's batches from 1 up, and each of at most 500 results is `{"monitor_id", "checked_at", "status", "latency_ms", "message", "notified_locally"}` (`status` `up` or `down`, `latency_ms` may be `null`). The answer `{"acked_seq"}` is the highest batch stored; the agent can drop every batch up to it. A batch whose `seq` is not above `acked_seq` was stored before: nothing of it is stored again, and it gets the same answer, so a resend after a lost answer is safe. The agent row is locked while a batch is stored, so two copies sent at once can't both pass.
+* **Containers.** Before each config poll the agent lists the Docker containers on its server and, when the list or its error changed since the master last took it, sends `PUT /api/agent/v1/containers` with `{"names", "error"}`. The master keeps only the newest report, names sorted with repeats dropped and the error cut to 200 characters. A failed report is tried again before the next poll. An agent without Docker reports why once (`can't reach Docker at /var/run/docker.sock: no such file or directory`) and logs it at `info`.
 * **Recording.** A batch is stored in one transaction, its results sorted by `checked_at`, through the same state machine as the master's checks, so results the agent held back while it couldn't reach the master replay as they happened. `check_results.source` is the agent's id. A result for a monitor that doesn't run on this agent, or is paused, is skipped. A `checked_at` in the future counts as now. A status change happens at its result's time, but never before the monitor's previous change, so events stay in order. Results more than a minute old ask the next `build_rollups` run to rebuild from them (`check_rollup_backfill`), so late results count in the rollups too.
 * **Alerts the agent sent.** A result with `notified_locally` makes the alerts of the change it causes, if any, as usual, but those for the agent's local alert channels are logged as sent (`sent_by` the agent's id) instead of sent again. The monitor's other channels, which the agent doesn't alert through, get theirs from the master as usual, late.
 * **Last seen.** Every call sets `last_seen_at`. The housekeeping job `mark_agents_offline` takes an online agent `offline` once it hasn't called for 3 minutes (three missed polls); the job runs every minute. Its monitors become `pending` (with a `monitor_events` row, "The agent is offline."), not `down`, so a stopped agent sends no down alerts for them, and `agent_offline` is queued (see [Notifications](#notifications)). Its next call brings it back `online` with `agent_online`; its monitors stay `pending` until its next results.
@@ -1146,7 +1207,7 @@ A monitor runs from the master or from one agent (its `location`). The master's 
 The state directory is `STATUSLY_AGENT_STATE_DIR` (default `/var/lib/statusly-agent`, created with mode `0700`). It holds `credential.json` (the master's URL, the agent's id and name, and the credential; mode `0600`), `buffer.db` (mode `0600`; with local alerts on, it holds their channels sealed, see [Local alerts](#local-alerts)) and `heartbeat`. Only one `agent run` can use a state directory at a time.
 
 * **Config.** The agent long-polls `GET /api/agent/v1/config?wait=60s` with the revision it has. Each new config is kept in the buffer, so an agent restarted while the master is down checks from the last config it got.
-* **Checks.** Each monitor runs on its own schedule: once at start (or when its settings change), then every `interval_seconds` from the start of the previous check, under its `timeout_seconds`, with the same checkers as the master (`http`, `tcp`, `ping`, `dns`; push monitors only run on the master). A type the agent doesn't know (the master is newer) is checked as `down`, "this agent can't check … monitors; update the agent". Each result goes through the shared state machine (`backend/internal/check/state`), and a change of state is logged. A check cut off by shutdown or a config change is dropped.
+* **Checks.** Each monitor runs on its own schedule: once at start (or when its settings change), then every `interval_seconds` from the start of the previous check, under its `timeout_seconds`, with the same checkers as the master (`http`, `tcp`, `ping`, `dns`; push monitors only run on the master), and `docker`, which only agents run (see [Docker monitors](#docker-monitors)). A type the agent doesn't know (the master is newer) is checked as `down`, "this agent can't check … monitors; update the agent". Each result goes through the shared state machine (`backend/internal/check/state`), and a change of state is logged. A check cut off by shutdown or a config change is dropped.
 * **Buffer.** Every result goes into `buffer.db` (bbolt, pure Go, so the binary builds with `CGO_ENABLED=0`) before it is sent, and stays there until the master acks it. Results leave oldest first in batches of up to 500. A batch keeps its `seq` and its results until it is acked, across restarts too, so a batch whose answer got lost is sent again unchanged and stored once. When the master answers an `acked_seq` above the batch sent (the buffer is newer than the credential), the master stored nothing of it, and the same results go out again after that number.
 * **Limits.** While the master is unreachable the buffer keeps at most `STATUSLY_AGENT_BUFFER_DAYS` days (default 7) and `STATUSLY_AGENT_BUFFER_MB` MB (default 200, counting the results themselves; the file is somewhat larger) of results. Past either, the oldest results are dropped, with a warning at most once a minute. A batch the master refuses (`4xx` other than `401`, `408` and `429`) is dropped with an error, so it can't hold up the results after it.
 * **Backoff.** While the master doesn't answer, the poller and the sender each retry after 1 second, doubling up to 1 minute, half of each wait random, so the backlog starts going out at most a minute after the master is back. Each logs a warning at its first failure (`"call": "config"` or `"results"`) and that the master answers again at its first success, and the tries in between only at `debug`.
@@ -1160,6 +1221,7 @@ Settings (environment):
 | `STATUSLY_AGENT_BUFFER_DAYS` | `7` | The oldest results kept while the master is unreachable, in days |
 | `STATUSLY_AGENT_BUFFER_MB` | `200` | The most results kept while the master is unreachable, in MB |
 | `STATUSLY_AGENT_MASTER_GRACE` | `2m` | How long the master may be unreachable before the agent sends its alerts itself, with [local alerts](#local-alerts) on. A Go duration of at least `90s`: a quiet master answers a poll only after a minute |
+| `DOCKER_HOST` | `unix:///var/run/docker.sock` | The Docker that [docker monitors](#docker-monitors) check: `unix:///path/to/docker.sock`, or `tcp://host:port` for a socket proxy |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 ### Local alerts

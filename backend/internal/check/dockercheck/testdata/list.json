@@ -1,0 +1,346 @@
+[
+    {
+        "Id": "7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed",
+        "Names": [
+            "/statusly-golden-starting"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sleep 3600",
+        "Created": 1797025826,
+        "Ports": [],
+        "Labels": {},
+        "State": "running",
+        "Status": "Up 18 seconds (health: starting)",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "starting",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "5ecc91ecd06619fc7fbb5a72739d492aba09d8ebb080b54d94b7b51c7425d60b",
+                    "Gateway": "192.168.215.1",
+                    "IPAddress": "192.168.215.6",
+                    "MacAddress": "2a:6c:27:ff:26:99",
+                    "IPPrefixLen": 24,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "6dbf6eba765c9b80bb352a5561ecfa2b248c32353bbd26d1264ba53449acce21",
+        "Names": [
+            "/statusly-golden-created"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sleep 1",
+        "Created": 1797025814,
+        "Ports": [],
+        "Labels": {},
+        "State": "created",
+        "Status": "Created",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "none",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "76cb1853ececb32a3d446b1dcc842825c4f4f4ef104c9b8e8d45bddfb9ccb80f",
+        "Names": [
+            "/statusly-golden-restarting"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sh -c 'sleep 1; exit 1'",
+        "Created": 1797025813,
+        "Ports": [],
+        "Labels": {},
+        "State": "restarting",
+        "Status": "Restarting (1) 9 seconds ago",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "none",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "3ee43ec620d4cd1ea8b59cb13ccacedc9d2f510d3bc719d15ca646a92c8b24fd",
+        "Names": [
+            "/statusly-golden-paused"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sleep 3600",
+        "Created": 1797025813,
+        "Ports": [],
+        "Labels": {},
+        "State": "paused",
+        "Status": "Up 31 seconds (Paused)",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "none",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "5ac59009ef5f8a1f00eebe3dbf7d6b7666f85531470932580cd5d3d9604f5e14",
+                    "Gateway": "192.168.215.1",
+                    "IPAddress": "192.168.215.7",
+                    "MacAddress": "12:e9:67:64:b8:0a",
+                    "IPPrefixLen": 24,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "b57710e7863afa0d8a98ee09e4ec0a8756d75327ac81d59cdad4f6db1a4f7831",
+        "Names": [
+            "/statusly-golden-exited"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sh -c 'exit 3'",
+        "Created": 1797025813,
+        "Ports": [],
+        "Labels": {},
+        "State": "exited",
+        "Status": "Exited (3) 32 seconds ago",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "none",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "a4595446845fe5819157ed6bd6cbe612bbbe627bc66a22fb921ecae8f6e901a8",
+        "Names": [
+            "/statusly-golden-unhealthy"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sleep 3600",
+        "Created": 1797025812,
+        "Ports": [],
+        "Labels": {},
+        "State": "running",
+        "Status": "Up 32 seconds (unhealthy)",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "unhealthy",
+            "FailingStreak": 31
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "299da66a0ad43e023a4578d885d93d4f19d1fb0dfaa659e8f7d55aecaf73b13d",
+                    "Gateway": "192.168.215.1",
+                    "IPAddress": "192.168.215.5",
+                    "MacAddress": "e2:92:2a:9b:39:10",
+                    "IPPrefixLen": 24,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "473544f0981072459b27f06f2ba4544f2d4beb177a8c1151eb55f53c0218bd44",
+        "Names": [
+            "/statusly-golden-healthy"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sleep 3600",
+        "Created": 1797025812,
+        "Ports": [],
+        "Labels": {},
+        "State": "running",
+        "Status": "Up 32 seconds (healthy)",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "healthy",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "2bc237120e8f63b053a4ca60a4dd3f553687ba93fc606ff2b75bed4a557a753b",
+                    "Gateway": "192.168.215.1",
+                    "IPAddress": "192.168.215.4",
+                    "MacAddress": "6e:5b:ae:d6:1f:94",
+                    "IPPrefixLen": 24,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    },
+    {
+        "Id": "44c1e234218587014a73bc29c4be9eac17017d9aea92f9ce10cc6475af91d90e",
+        "Names": [
+            "/statusly-golden-running"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+        "Command": "sleep 3600",
+        "Created": 1797025812,
+        "Ports": [],
+        "Labels": {},
+        "State": "running",
+        "Status": "Up 33 seconds",
+        "HostConfig": {
+            "NetworkMode": "bridge"
+        },
+        "Health": {
+            "Status": "none",
+            "FailingStreak": 0
+        },
+        "NetworkSettings": {
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": null,
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                    "EndpointID": "3d583648cade4035b8fc83565a467143eae897ad14945f5d10006fb194f2b47b",
+                    "Gateway": "192.168.215.1",
+                    "IPAddress": "192.168.215.3",
+                    "MacAddress": "32:f2:cb:57:01:34",
+                    "IPPrefixLen": 24,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "Mounts": []
+    }
+]

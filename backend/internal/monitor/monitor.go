@@ -338,6 +338,8 @@ func (s *Service) validate(v values) map[string]string {
 		if _, pushed := s.pushed(v.typ); pushed {
 			fields["location"] = "Push monitors run on this server."
 		}
+	case s.agentOnly(v.typ):
+		fields["location"] = "Choose an agent: this monitor type checks the server it runs on."
 	}
 
 	checker, known := s.checks.Lookup(v.typ)

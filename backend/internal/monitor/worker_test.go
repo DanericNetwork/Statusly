@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
@@ -377,5 +379,44 @@ func TestShutdown(t *testing.T) {
 	}
 	if l := e.locations(stuck.ID)[0]; !l.nextRunAt.Equal(e.now.Add(time.Minute)) || l.failures != 0 {
 		t.Errorf("stuck: location %+v", l)
+	}
+}
+
+// An agent-only monitor can't be put on the master. One that lands there
+// anyway, because its agent was revoked, isn't checked there, since that
+// would check the wrong server: it is down until it moves to an agent.
+func TestAgentOnlyMonitor(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	e.host.answer = func(context.Context, string) check.Result {
+		t.Error("the master ran an agent-only check")
+		return check.Result{Status: check.Up}
+	}
+	var agentID int64
+	if err := e.pool.QueryRow(t.Context(),
+		`INSERT INTO agents (name, created_at, updated_at) VALUES ('Office', now(), now()) RETURNING id`).Scan(&agentID); err != nil {
+		t.Fatal(err)
+	}
+	body := validMonitor()
+	body["type"] = "host"
+	got := e.do(http.MethodPost, "/api/monitors", body)
+	want(t, got, http.StatusUnprocessableEntity)
+	if fields, _ := got.body["fields"].(map[string]any); fields["location"] == nil {
+		t.Errorf("on the master: fields %v, want location", got.body["fields"])
+	}
+
+	body["location"] = AgentLocation(agentID)
+	m := e.create(body)
+	got = e.do(http.MethodPatch, path(m, ""), map[string]any{"location": LocationMaster})
+	want(t, got, http.StatusUnprocessableEntity)
+
+	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return MoveAgentMonitors(t.Context(), store.New(tx), agentID, e.now, "The agent was revoked.")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.drain()
+	if r := e.results(m.ID); len(r) != 1 || r[0] != (result{"down", agentOnlyMessage}) {
+		t.Errorf("results %v, want one down with %q", r, agentOnlyMessage)
 	}
 }

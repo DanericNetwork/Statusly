@@ -193,10 +193,13 @@ func (w *Worker) check(ctx, checkCtx context.Context, row store.ClaimDueChecksRo
 	var res check.Result
 	c, known := w.s.checks.Lookup(row.Type)
 	_, pushed := c.(check.Pushed)
+	_, agentOnly := c.(check.AgentOnly)
 	config, err := w.s.open(row.Type, row.Config)
 	switch {
 	case !known:
 		res = check.Result{Status: check.Down, Message: fmt.Sprintf("unknown monitor type %q", row.Type)}
+	case agentOnly:
+		res = check.Result{Status: check.Down, Message: agentOnlyMessage}
 	case err != nil:
 		res = check.Result{Status: check.Down, Message: "the stored secret " + err.Error()}
 	default:

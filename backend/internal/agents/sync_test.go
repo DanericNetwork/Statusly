@@ -3,7 +3,9 @@ package agents
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -378,19 +380,22 @@ func TestConfigLongPoll(t *testing.T) {
 	want(t, got, http.StatusBadRequest)
 }
 
-// Monitors can only run from an agent that exists, and push monitors only
-// from the master. Revoking an agent moves its monitors to the master.
+// Monitors can only run from an agent that exists, push monitors only from
+// the master, and docker monitors only from an agent. Revoking an agent
+// moves its monitors to the master.
 func TestLocationRules(t *testing.T) {
 	e := newEnv(t)
 	admin := e.signUp("root@example.com", auth.RoleAdmin)
 	member := e.signUp("ada@example.com", auth.RoleMember)
 	a, credential := e.enrolled(admin, "Office")
 	loc := strconv.FormatInt(a.ID, 10)
+	docker := map[string]any{"name": "Web", "type": "docker", "config": map[string]any{"container": "web"}}
 
 	for _, body := range []map[string]any{
 		{"name": "Ghost", "type": "http", "config": map[string]any{"url": "https://example.com"}, "location": "999"},
 		{"name": "Ghost", "type": "http", "config": map[string]any{"url": "https://example.com"}, "location": "agent-eu"},
 		{"name": "Cron", "type": "push", "location": loc},
+		docker, // on the master by default
 	} {
 		got := member.do(http.MethodPost, "/api/monitors", body)
 		want(t, got, http.StatusUnprocessableEntity)
@@ -398,6 +403,8 @@ func TestLocationRules(t *testing.T) {
 			t.Errorf("%v: fields %s", body, got.raw)
 		}
 	}
+	docker["location"] = loc
+	want(t, member.do(http.MethodPost, "/api/monitors", docker), http.StatusCreated)
 
 	got := member.do(http.MethodGet, "/api/agents", nil)
 	want(t, got, http.StatusOK)
@@ -425,4 +432,47 @@ func TestLocationRules(t *testing.T) {
 	if moved := decode[monitor.Monitor](t, got.body["monitor"]); moved.Location != monitor.LocationMaster || moved.Status != "pending" {
 		t.Errorf("after the revoke: location %q, status %q", moved.Location, moved.Status)
 	}
+}
+
+// An agent reports its host's containers; every signed-in user can read
+// the newest report, to pick a container for a docker monitor.
+func TestContainers(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signUp("root@example.com", auth.RoleAdmin)
+	member := e.signUp("ada@example.com", auth.RoleMember)
+	a, credential := e.enrolled(admin, "Office")
+	path := "/api/agents/" + strconv.FormatInt(a.ID, 10) + "/containers"
+	read := func() Containers {
+		t.Helper()
+		got := member.do(http.MethodGet, path, nil)
+		want(t, got, http.StatusOK)
+		return decode[Containers](t, got.body)
+	}
+	report := func(body any) answer {
+		return e.agent(http.MethodPut, agentapi.ContainersPath, credential, "203.0.113.7", body)
+	}
+
+	if c := read(); c.Names != nil || c.Error != "" {
+		t.Errorf("before a report: %+v, want no names", c)
+	}
+	want(t, report(agentapi.Containers{Names: []string{"web", "db", "web"}}), http.StatusNoContent)
+	if c := read(); !slices.Equal(c.Names, []string{"db", "web"}) || c.Error != "" {
+		t.Errorf("after a report: %+v", c)
+	}
+	want(t, report(agentapi.Containers{Error: "can't reach Docker at /var/run/docker.sock: permission denied"}), http.StatusNoContent)
+	if c := read(); c.Names == nil || len(c.Names) != 0 || !strings.Contains(c.Error, "permission denied") {
+		t.Errorf("after a failed listing: %+v", c)
+	}
+
+	tooMany := make([]string, agentapi.MaxContainers+1)
+	for i := range tooMany {
+		tooMany[i] = "c" + strconv.Itoa(i)
+	}
+	for _, names := range [][]string{tooMany, {""}, {strings.Repeat("a", agentapi.MaxContainerName+1)}} {
+		want(t, report(agentapi.Containers{Names: names}), http.StatusUnprocessableEntity)
+	}
+	want(t, report(agentapi.Containers{}), http.StatusNoContent)
+	want(t, e.agent(http.MethodPut, agentapi.ContainersPath, "", "203.0.113.7", agentapi.Containers{}), http.StatusUnauthorized)
+	want(t, member.do(http.MethodGet, "/api/agents/"+strconv.FormatInt(a.ID+1, 10)+"/containers", nil), http.StatusNotFound)
+	want(t, e.send(http.DefaultClient, http.MethodGet, path, nil, nil), http.StatusUnauthorized)
 }

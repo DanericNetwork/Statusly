@@ -76,21 +76,42 @@ function Controlled({
   );
 }
 
+// suggestions, when given, are offered as the browser's autocomplete list;
+// any other value can still be typed.
 export function TextInputField({
   type = "text",
   placeholder,
   autoComplete = "off",
+  suggestions,
   ...common
 }: Common & {
   type?: "text" | "url" | "password" | "date" | "time" | "datetime-local";
   placeholder?: string;
   autoComplete?: string;
+  suggestions?: readonly string[];
 }) {
   return (
     <Controlled
       {...common}
       input={(field, aria) => (
-        <Input {...field} {...aria} type={type} placeholder={placeholder} autoComplete={autoComplete} spellCheck={false} />
+        <>
+          <Input
+            {...field}
+            {...aria}
+            type={type}
+            placeholder={placeholder}
+            autoComplete={autoComplete}
+            spellCheck={false}
+            list={suggestions ? `${aria.id}-suggestions` : undefined}
+          />
+          {suggestions && (
+            <datalist id={`${aria.id}-suggestions`}>
+              {suggestions.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          )}
+        </>
       )}
     />
   );

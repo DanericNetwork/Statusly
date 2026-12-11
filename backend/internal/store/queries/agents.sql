@@ -86,6 +86,18 @@ RETURNING a.id, a.name, prev.status AS previous_status;
 -- from.
 SELECT id, name, status, last_seen_at FROM agents ORDER BY lower(name), id;
 
+-- name: SetAgentContainers :exec
+-- Stores the Docker containers an agent reported.
+UPDATE agents SET
+    containers = sqlc.arg(containers)::text[],
+    containers_error = sqlc.arg(containers_error)
+WHERE id = sqlc.arg(id);
+
+-- name: GetAgentContainers :one
+-- The Docker containers an agent last reported; containers is NULL until
+-- it reports.
+SELECT containers, containers_error FROM agents WHERE id = $1;
+
 -- name: LockAgentResults :one
 -- Locks an agent while a batch of its results is stored, so two copies of
 -- one batch can't both pass the acked_seq check. FOR NO KEY UPDATE doesn't

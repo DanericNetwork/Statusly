@@ -20,6 +20,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
@@ -55,6 +56,11 @@ func newEnv(t *testing.T) *env {
 	checks := check.NewRegistry()
 	checks.Register(httpcheck.Type, httpcheck.New("test"))
 	checks.Register(pushcheck.Type, pushcheck.New())
+	docker, err := dockercheck.New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks.Register(dockercheck.Type, docker)
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
 	if err != nil {
 		t.Fatal(err)

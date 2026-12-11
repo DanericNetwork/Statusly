@@ -14,7 +14,7 @@ import (
 const createAgent = `-- name: CreateAgent :one
 INSERT INTO agents (name, enrollment_token_hash, enrollment_expires_at, created_at, updated_at)
 VALUES ($1, $2, $3::timestamptz, $4, $4)
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error
 `
 
 type CreateAgentParams struct {
@@ -52,6 +52,8 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
 	)
 	return i, err
 }
@@ -131,7 +133,7 @@ func (q *Queries) EnrollAgent(ctx context.Context, arg EnrollAgentParams) (Enrol
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq FROM agents WHERE id = $1
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error FROM agents WHERE id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, id int64) (Agent, error) {
@@ -156,12 +158,32 @@ func (q *Queries) GetAgent(ctx context.Context, id int64) (Agent, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
 	)
 	return i, err
 }
 
+const getAgentContainers = `-- name: GetAgentContainers :one
+SELECT containers, containers_error FROM agents WHERE id = $1
+`
+
+type GetAgentContainersRow struct {
+	Containers      []string
+	ContainersError string
+}
+
+// The Docker containers an agent last reported; containers is NULL until
+// it reports.
+func (q *Queries) GetAgentContainers(ctx context.Context, id int64) (GetAgentContainersRow, error) {
+	row := q.db.QueryRow(ctx, getAgentContainers, id)
+	var i GetAgentContainersRow
+	err := row.Scan(&i.Containers, &i.ContainersError)
+	return i, err
+}
+
 const getAgentForUpdate = `-- name: GetAgentForUpdate :one
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq FROM agents WHERE id = $1 FOR UPDATE
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error FROM agents WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one agent
@@ -188,6 +210,8 @@ func (q *Queries) GetAgentForUpdate(ctx context.Context, id int64) (Agent, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
 	)
 	return i, err
 }
@@ -231,7 +255,7 @@ func (q *Queries) ListAgentSummaries(ctx context.Context) ([]ListAgentSummariesR
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq FROM agents ORDER BY lower(name), id
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error FROM agents ORDER BY lower(name), id
 `
 
 func (q *Queries) ListAgents(ctx context.Context) ([]Agent, error) {
@@ -262,6 +286,8 @@ func (q *Queries) ListAgents(ctx context.Context) ([]Agent, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.AckedSeq,
+			&i.Containers,
+			&i.ContainersError,
 		); err != nil {
 			return nil, err
 		}
@@ -380,13 +406,32 @@ func (q *Queries) SetAgentAckedSeq(ctx context.Context, arg SetAgentAckedSeqPara
 	return err
 }
 
+const setAgentContainers = `-- name: SetAgentContainers :exec
+UPDATE agents SET
+    containers = $1::text[],
+    containers_error = $2
+WHERE id = $3
+`
+
+type SetAgentContainersParams struct {
+	Containers      []string
+	ContainersError string
+	ID              int64
+}
+
+// Stores the Docker containers an agent reported.
+func (q *Queries) SetAgentContainers(ctx context.Context, arg SetAgentContainersParams) error {
+	_, err := q.db.Exec(ctx, setAgentContainers, arg.Containers, arg.ContainersError, arg.ID)
+	return err
+}
+
 const setAgentEnrollmentToken = `-- name: SetAgentEnrollmentToken :one
 UPDATE agents SET
     enrollment_token_hash = $1,
     enrollment_expires_at = $2::timestamptz,
     updated_at = $3
 WHERE id = $4
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error
 `
 
 type SetAgentEnrollmentTokenParams struct {
@@ -424,6 +469,8 @@ func (q *Queries) SetAgentEnrollmentToken(ctx context.Context, arg SetAgentEnrol
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
 	)
 	return i, err
 }
@@ -478,7 +525,7 @@ UPDATE agents SET
     local_alert_channel_ids = $3::bigint[],
     updated_at = $4
 WHERE id = $5
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error
 `
 
 type UpdateAgentParams struct {
@@ -517,6 +564,8 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
 	)
 	return i, err
 }

@@ -49,6 +49,10 @@ type Options struct {
 	// PollWait is how long a config poll waits for a change; zero means
 	// agentapi.PollInterval. Tests shorten it.
 	PollWait time.Duration
+	// Containers lists the Docker containers on this host, which the
+	// agent reports to the master with its polls, for the monitor editor
+	// to offer. Nil reports nothing.
+	Containers func(ctx context.Context) ([]string, error)
 }
 
 // Run runs the agent until ctx ends: it checks the monitors the master
@@ -83,21 +87,22 @@ func Run(ctx context.Context, opts Options) error {
 		notifiers = notify.NewRegistry()
 	}
 	r := &runner{
-		dir:       opts.StateDir,
-		cred:      cred,
-		key:       localAlertsKey(cred),
-		buf:       buf,
-		checks:    opts.Checks,
-		notifiers: notifiers,
-		version:   opts.Version,
-		log:       log.With("agent_id", cred.AgentID),
-		client:    &client{http: httpClient, master: cred.Master, bearer: cred.Credential, userAgent: agentapi.UserAgent(opts.Version)},
-		pollWait:  opts.PollWait,
-		grace:     opts.MasterGrace,
-		states:    map[int64]state.Location{},
-		downSince: map[int64]time.Time{},
-		monitors:  map[int64]agentapi.Monitor{},
-		wake:      make(chan struct{}, 1),
+		dir:        opts.StateDir,
+		cred:       cred,
+		key:        localAlertsKey(cred),
+		buf:        buf,
+		checks:     opts.Checks,
+		containers: opts.Containers,
+		notifiers:  notifiers,
+		version:    opts.Version,
+		log:        log.With("agent_id", cred.AgentID),
+		client:     &client{http: httpClient, master: cred.Master, bearer: cred.Credential, userAgent: agentapi.UserAgent(opts.Version)},
+		pollWait:   opts.PollWait,
+		grace:      opts.MasterGrace,
+		states:     map[int64]state.Location{},
+		downSince:  map[int64]time.Time{},
+		monitors:   map[int64]agentapi.Monitor{},
+		wake:       make(chan struct{}, 1),
 	}
 	if r.pollWait <= 0 {
 		r.pollWait = agentapi.PollInterval
@@ -116,16 +121,17 @@ func Run(ctx context.Context, opts Options) error {
 type runner struct {
 	dir string
 	// key seals the local alerts kept in the buffer.
-	key       []byte
-	cred      credential
-	buf       *buffer.Buffer
-	checks    *check.Registry
-	notifiers *notify.Registry
-	version   string
-	log       *slog.Logger
-	client    *client
-	pollWait  time.Duration
-	grace     time.Duration
+	key        []byte
+	cred       credential
+	buf        *buffer.Buffer
+	checks     *check.Registry
+	containers func(ctx context.Context) ([]string, error)
+	notifiers  *notify.Registry
+	version    string
+	log        *slog.Logger
+	client     *client
+	pollWait   time.Duration
+	grace      time.Duration
 
 	// contact is when a call to the master last succeeded, in Unix
 	// nanoseconds. The poller and the sender set it.
@@ -411,11 +417,14 @@ func (r *runner) heartbeat() {
 }
 
 // poll long-polls the master for the agent's monitors and hands every new
-// config to the run loop, after keeping it in the buffer.
+// config to the run loop, after keeping it in the buffer. Before each
+// poll it reports the host's containers when they changed.
 func (r *runner) poll(ctx context.Context, revision string, configs chan<- agentapi.Config, fatal chan<- error) {
 	var bo backoff
 	reach := reachability{log: r.log.With("call", "config")}
+	var reported *agentapi.Containers
 	for ctx.Err() == nil {
+		reported = r.reportContainers(ctx, reported)
 		cfg, changed, err := r.client.config(ctx, revision, r.pollWait)
 		if errors.Is(err, errUnauthorized) {
 			fatal <- err
@@ -446,6 +455,38 @@ func (r *runner) poll(ctx context.Context, revision string, configs chan<- agent
 			return
 		}
 	}
+}
+
+// reportContainers lists the host's Docker containers and reports them
+// unless the master already has the same list (last). It returns the list
+// the master has now. A failed report waits for the next poll; the config
+// call right after it deals with an unreachable master or a revoked
+// credential.
+func (r *runner) reportContainers(ctx context.Context, last *agentapi.Containers) *agentapi.Containers {
+	if r.containers == nil {
+		return last
+	}
+	report := agentapi.Containers{Names: []string{}}
+	names, err := r.containers(ctx)
+	if err != nil {
+		report.Error = err.Error()
+	}
+	for _, n := range names {
+		if len(report.Names) < agentapi.MaxContainers && len(n) <= agentapi.MaxContainerName {
+			report.Names = append(report.Names, n)
+		}
+	}
+	if last != nil && last.Error == report.Error && slices.Equal(last.Names, report.Names) {
+		return last
+	}
+	if err := r.client.reportContainers(ctx, report); err != nil {
+		r.log.Debug("reporting the containers failed", "error", err)
+		return last
+	}
+	if report.Error != "" && (last == nil || last.Error != report.Error) {
+		r.log.Info("can't list the Docker containers; docker monitors on this agent will be down", "error", report.Error)
+	}
+	return &report
 }
 
 // send sends the buffered results in batches, oldest first, each until

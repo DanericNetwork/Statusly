@@ -1,0 +1,201 @@
+{
+    "Id": "7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed",
+    "Created": "2026-12-11T21:50:26.971085228Z",
+    "Path": "sleep",
+    "Args": [
+        "3600"
+    ],
+    "State": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 396155,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-12-11T21:50:27.145298208Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "Health": {
+            "Status": "starting",
+            "FailingStreak": 0,
+            "Log": []
+        }
+    },
+    "Image": "sha256:1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+    "ResolvConfPath": "/var/lib/docker/containers/7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed/resolv.conf",
+    "HostnamePath": "/var/lib/docker/containers/7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed/hostname",
+    "HostsPath": "/var/lib/docker/containers/7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed/hosts",
+    "LogPath": "/var/lib/docker/containers/7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed/7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed-json.log",
+    "Name": "/statusly-golden-starting",
+    "RestartCount": 0,
+    "Driver": "overlay2",
+    "Platform": "linux",
+    "MountLabel": "",
+    "ProcessLabel": "",
+    "AppArmorProfile": "",
+    "ExecIDs": null,
+    "HostConfig": {
+        "Binds": null,
+        "ContainerIDFile": "",
+        "LogConfig": {
+            "Type": "json-file",
+            "Config": {
+                "max-file": "5",
+                "max-size": "20m"
+            }
+        },
+        "NetworkMode": "bridge",
+        "PortBindings": {},
+        "RestartPolicy": {
+            "Name": "no",
+            "MaximumRetryCount": 0
+        },
+        "AutoRemove": false,
+        "VolumeDriver": "",
+        "VolumesFrom": null,
+        "ConsoleSize": [
+            0,
+            0
+        ],
+        "CapAdd": null,
+        "CapDrop": null,
+        "CgroupnsMode": "private",
+        "Dns": null,
+        "DnsOptions": [],
+        "DnsSearch": [],
+        "ExtraHosts": null,
+        "GroupAdd": null,
+        "IpcMode": "private",
+        "Cgroup": "",
+        "Links": null,
+        "OomScoreAdj": 0,
+        "PidMode": "",
+        "Privileged": false,
+        "PublishAllPorts": false,
+        "ReadonlyRootfs": false,
+        "SecurityOpt": null,
+        "UTSMode": "",
+        "UsernsMode": "",
+        "ShmSize": 4716494848,
+        "Runtime": "runc",
+        "Isolation": "",
+        "CpuShares": 0,
+        "Memory": 0,
+        "NanoCpus": 0,
+        "CgroupParent": "",
+        "BlkioWeight": 0,
+        "BlkioWeightDevice": [],
+        "BlkioDeviceReadBps": [],
+        "BlkioDeviceWriteBps": [],
+        "BlkioDeviceReadIOps": [],
+        "BlkioDeviceWriteIOps": [],
+        "CpuPeriod": 0,
+        "CpuQuota": 0,
+        "CpuRealtimePeriod": 0,
+        "CpuRealtimeRuntime": 0,
+        "CpusetCpus": "",
+        "CpusetMems": "",
+        "Devices": [],
+        "DeviceCgroupRules": null,
+        "DeviceRequests": null,
+        "MemoryReservation": 0,
+        "MemorySwap": 0,
+        "MemorySwappiness": null,
+        "OomKillDisable": null,
+        "PidsLimit": null,
+        "Ulimits": null,
+        "CpuCount": 0,
+        "CpuPercent": 0,
+        "IOMaximumIOps": 0,
+        "IOMaximumBandwidth": 0,
+        "MaskedPaths": [
+            "/proc/acpi",
+            "/proc/asound",
+            "/proc/interrupts",
+            "/proc/kcore",
+            "/proc/keys",
+            "/proc/latency_stats",
+            "/proc/sched_debug",
+            "/proc/scsi",
+            "/proc/timer_list",
+            "/proc/timer_stats",
+            "/sys/devices/virtual/powercap",
+            "/sys/firmware"
+        ],
+        "ReadonlyPaths": [
+            "/proc/bus",
+            "/proc/fs",
+            "/proc/irq",
+            "/proc/sys",
+            "/proc/sysrq-trigger"
+        ]
+    },
+    "GraphDriver": {
+        "Data": {
+            "ID": "7ac16057c35f9e65d4d682d8390ae5659e36dc819f8e6169a37b0a28e59edbed",
+            "LowerDir": "/var/lib/docker/overlay2/220f894d2b6be19571c6645a76a58bc1a4239f3946d85b110cdd5e5d7a77fc36-init/diff:/var/lib/docker/overlay2/682f34b81ef5b3046e41299e88bb187ae7ab40564de59a8f8889e3298a1c8104/diff",
+            "MergedDir": "/var/lib/docker/overlay2/220f894d2b6be19571c6645a76a58bc1a4239f3946d85b110cdd5e5d7a77fc36/merged",
+            "UpperDir": "/var/lib/docker/overlay2/220f894d2b6be19571c6645a76a58bc1a4239f3946d85b110cdd5e5d7a77fc36/diff",
+            "WorkDir": "/var/lib/docker/overlay2/220f894d2b6be19571c6645a76a58bc1a4239f3946d85b110cdd5e5d7a77fc36/work"
+        },
+        "Name": "overlay2"
+    },
+    "Mounts": [],
+    "Config": {
+        "Hostname": "7ac16057c35f",
+        "Domainname": "",
+        "User": "",
+        "AttachStdin": false,
+        "AttachStdout": false,
+        "AttachStderr": false,
+        "Tty": false,
+        "OpenStdin": false,
+        "StdinOnce": false,
+        "Env": [
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        ],
+        "Cmd": [
+            "sleep",
+            "3600"
+        ],
+        "Healthcheck": {
+            "Test": [
+                "CMD-SHELL",
+                "sleep 3600"
+            ],
+            "Interval": 3600000000000,
+            "Timeout": 3600000000000
+        },
+        "Image": "alpine:3",
+        "Volumes": null,
+        "WorkingDir": "/",
+        "Entrypoint": null,
+        "Labels": {}
+    },
+    "NetworkSettings": {
+        "SandboxID": "20b68fd2980fa2b00c647408ada758628cbdbbf3bde17cc4f32fcdba8f1d0924",
+        "SandboxKey": "/var/run/docker/netns/20b68fd2980f",
+        "Ports": {},
+        "Networks": {
+            "bridge": {
+                "IPAMConfig": null,
+                "Links": null,
+                "Aliases": null,
+                "DriverOpts": null,
+                "GwPriority": 0,
+                "NetworkID": "ec91058f647099cee56009bd889cb43d2eeccbde71f1170c0a551633c3d8a61e",
+                "EndpointID": "5ecc91ecd06619fc7fbb5a72739d492aba09d8ebb080b54d94b7b51c7425d60b",
+                "Gateway": "192.168.215.1",
+                "IPAddress": "192.168.215.6",
+                "MacAddress": "2a:6c:27:ff:26:99",
+                "IPPrefixLen": 24,
+                "IPv6Gateway": "",
+                "GlobalIPv6Address": "",
+                "GlobalIPv6PrefixLen": 0,
+                "DNSNames": null
+            }
+        }
+    }
+}

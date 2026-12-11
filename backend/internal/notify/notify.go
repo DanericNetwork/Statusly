@@ -1,5 +1,5 @@
 // Package notify tells people that something happened, such as a monitor
-// going down: each channel type (a generic webhook, email, and later Slack
+// going down: each channel type (a generic webhook, email, Discord, Slack
 // and so on) is a Notifier in Go code, registered by name in a Registry. A
 // channel stores its type's name and a JSON config that only that type's
 // Notifier understands.
@@ -71,6 +71,12 @@ type Message struct {
 	// URL links to the monitor's page, or to the site. It is "" when the
 	// site's public URL is not set.
 	URL string
+	// DowntimeText says how long a monitor that came back up was down,
+	// such as "Downtime: 2 hours 5 minutes"; "" for other events.
+	DowntimeText string
+	// LinkText labels a link to the monitor's page, such as "Open the
+	// monitor"; "" when the message has no monitor or no URL.
+	LinkText string
 }
 
 // Site is what Render needs to know about the site.
@@ -108,10 +114,14 @@ func Render(ev Event, site Site) Message {
 	case MonitorUp:
 		msg.Status = "up"
 		msg.Text = fmt.Sprintf(t.up, name, t.duration(msg.Downtime))
+		msg.DowntimeText = fmt.Sprintf(t.downtime, t.duration(msg.Downtime))
 	case Test:
 		msg.Text = fmt.Sprintf(t.test, site.Name)
 	default:
 		msg.Text = string(ev.Kind)
+	}
+	if ev.Monitor != nil && msg.URL != "" {
+		msg.LinkText = t.openMonitor
 	}
 	return msg
 }

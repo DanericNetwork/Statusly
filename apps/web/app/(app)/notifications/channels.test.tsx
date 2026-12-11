@@ -233,6 +233,134 @@ describe("Channels", () => {
     });
   });
 
+  it("adds a Slack channel", async () => {
+    const calls = mockBackend([]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Slack channel/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "Ops room");
+
+    // A new channel needs a URL, and only a Slack incoming webhook's.
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Enter the webhook URL.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Webhook URL"), "https://hooks.slack.com/workflows/T1/A2/3/x");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText(/Enter a Slack webhook URL/)).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(dialog).getByLabelText("Webhook URL"));
+    await user.type(within(dialog).getByLabelText("Webhook URL"), "https://hooks.slack.com/services/T01/B02/abc123");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: {
+        name: "Ops room",
+        type: "slack",
+        config: { url: "https://hooks.slack.com/services/T01/B02/abc123" },
+        is_default: false,
+        enabled: true,
+      },
+    });
+  });
+
+  it("edits a Slack channel with its saved URL kept", async () => {
+    const room: Channel = { ...OPS, id: 4, name: "Room", type: "slack", config: { url: "…c123" } };
+    const calls = mockBackend([room]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("Room")).closest("tr")).toHaveTextContent("…c123");
+    await user.click(screen.getByRole("button", { name: "Actions for Room" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Room" });
+    expect(within(dialog).getByLabelText("Webhook URL")).toHaveValue("");
+    expect(within(dialog).getByText("A webhook URL is saved (…c123). Leave this empty to keep it.")).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText("Name"));
+    await user.type(within(dialog).getByLabelText("Name"), "War room");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4", body: { name: "War room", config: {} } });
+  });
+
+  it("adds a Telegram channel, and shows Telegram's error when its test fails", async () => {
+    const calls = mockBackend([], { ok: false, error: "status 401: Unauthorized" });
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Telegram chat/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "On call");
+
+    // A new channel needs a token and a chat, in Telegram's formats.
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(await within(dialog).findByText("Enter the bot token.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the chat ID.")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Bot token"), "not-a-token");
+    await user.type(within(dialog).getByLabelText("Chat ID"), "https://t.me/ops");
+    await user.type(within(dialog).getByLabelText("Topic ID"), "0");
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(await within(dialog).findByText(/Enter the token @BotFather gave the bot/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Enter a chat ID, such as/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter the topic's ID: digits only.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    const token = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
+    await user.clear(within(dialog).getByLabelText("Bot token"));
+    await user.type(within(dialog).getByLabelText("Bot token"), token);
+    await user.clear(within(dialog).getByLabelText("Chat ID"));
+    await user.type(within(dialog).getByLabelText("Chat ID"), "-1001234567890");
+    await user.clear(within(dialog).getByLabelText("Topic ID"));
+    await user.type(within(dialog).getByLabelText("Topic ID"), "42");
+    await user.click(within(dialog).getByRole("switch", { name: /Send silently/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Send test" }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError).toHaveBeenCalledWith("The test message wasn't delivered.", { description: "status 401: Unauthorized" });
+    const config = { bot_token: token, chat_id: "-1001234567890", message_thread_id: 42, silent: true };
+    expect(writes(calls)[0]).toEqual({ method: "POST", url: "/api/notifications/test", body: { type: "telegram", config } });
+
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[1]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: { name: "On call", type: "telegram", config, is_default: false, enabled: true },
+    });
+  });
+
+  it("edits a Telegram channel with its saved token kept", async () => {
+    const chat: Channel = {
+      ...OPS,
+      id: 4,
+      name: "On call",
+      type: "telegram",
+      config: { bot_token: "123…Dsaw", chat_id: "@statusly_ops", message_thread_id: 42, silent: true },
+    };
+    const calls = mockBackend([chat]);
+    const { user } = renderWithProviders(<Channels />);
+
+    expect((await screen.findByText("On call")).closest("tr")).toHaveTextContent("@statusly_ops");
+    await user.click(screen.getByRole("button", { name: "Actions for On call" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit On call" });
+    expect(within(dialog).getByLabelText("Bot token")).toHaveValue("");
+    expect(within(dialog).getByText("A bot token is saved (123…Dsaw). Leave this empty to keep it.")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Topic ID")).toHaveValue("42");
+
+    await user.clear(within(dialog).getByLabelText("Topic ID"));
+    await user.click(within(dialog).getByRole("switch", { name: /Send silently/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    // The token is left out, so the saved one stays; the topic and silent
+    // flag are gone.
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4" });
+    expect(writes(calls)[0].body).toHaveProperty("config", { chat_id: "@statusly_ops" });
+  });
+
   it("adds an ntfy channel with a token, a priority and tags", async () => {
     const calls = mockBackend([]);
     const { user } = renderWithProviders(<Channels />);
@@ -296,19 +424,15 @@ describe("Channels", () => {
     // The saved token is removed, as the channel logs in another way now.
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/notifications/channels/4" });
-    expect(writes(calls)[0].body).toEqual(
-      expect.objectContaining({
-        config: {
-          server: "https://ntfy.example.com",
-          topic: "alerts",
-          token: "",
-          username: "ops",
-          password: "s3cret",
-          down_priority: 4,
-          up_priority: 3,
-        },
-      }),
-    );
+    expect(writes(calls)[0].body).toHaveProperty("config", {
+      server: "https://ntfy.example.com",
+      topic: "alerts",
+      token: "",
+      username: "ops",
+      password: "s3cret",
+      down_priority: 4,
+      up_priority: 3,
+    });
   });
 
   it("adds a Gotify channel", async () => {
@@ -329,7 +453,7 @@ describe("Channels", () => {
 
     await user.clear(within(dialog).getByLabelText("Server URL"));
     await user.type(within(dialog).getByLabelText("Server URL"), "https://gotify.example.com");
-    await user.type(within(dialog).getByLabelText("App token"), "AbCdEf.gh-ij_kl");
+    await user.type(within(dialog).getByLabelText("App token"), "gtfya.Qm9ndXNUb2tlbg");
     await user.clear(within(dialog).getByLabelText("Priority when a monitor goes down"));
     await user.type(within(dialog).getByLabelText("Priority when a monitor goes down"), "11");
     await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
@@ -342,7 +466,7 @@ describe("Channels", () => {
     expect(writes(calls)[0].body).toEqual({
       name: "Home server",
       type: "gotify",
-      config: { server: "https://gotify.example.com", token: "AbCdEf.gh-ij_kl", down_priority: 10, up_priority: 5 },
+      config: { server: "https://gotify.example.com", token: "gtfya.Qm9ndXNUb2tlbg", down_priority: 10, up_priority: 5 },
       is_default: false,
       enabled: true,
     });

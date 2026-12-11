@@ -1,0 +1,8 @@
+{
+  "chat_id": "@statusly_ops",
+  "text": "<b><a href=\"https://status.example.com/monitors/7\">API</a></b>\nAPI is up again. It was down for 2 minutes 5 seconds.",
+  "parse_mode": "HTML",
+  "link_preview_options": {
+    "is_disabled": true
+  }
+}

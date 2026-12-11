@@ -117,6 +117,13 @@
     "discordUsernameTooLong": "Verwende höchstens 80 Zeichen.",
     "discordUsernameReserved": "Discord erlaubt „discord“ und „clyde“ nicht im Namen.",
     "discordRoleInvalid": "Gib die ID der Rolle ein: nur Ziffern.",
+    "slackUrlRequired": "Gib die Webhook-URL ein.",
+    "slackUrlInvalid": "Gib eine Slack-Webhook-URL ein, etwa https://hooks.slack.com/services/…",
+    "telegramTokenRequired": "Gib das Bot-Token ein.",
+    "telegramTokenInvalid": "Gib das Token ein, das @BotFather dem Bot gegeben hat, etwa 123456789:AAH…",
+    "telegramChatRequired": "Gib die Chat-ID ein.",
+    "telegramChatInvalid": "Gib eine Chat-ID ein, etwa -1001234567890, oder den @Benutzernamen eines Kanals.",
+    "telegramThreadInvalid": "Gib die ID des Themas ein: nur Ziffern.",
     "serverUrlInvalid": "Gib die URL des Servers ein, beginnend mit http:// oder https://, ohne Benutzername, Passwort, ? oder #.",
     "tokenRequired": "Gib das Token ein.",
     "tokenWithSpaces": "Gib das Token ohne Leerzeichen ein.",
@@ -664,6 +671,14 @@
       "name": "Discord-Kanal",
       "description": "Postet jede Benachrichtigung als Embed über einen Discord-Webhook."
     },
+    "slack": {
+      "name": "Slack-Kanal",
+      "description": "Postet jede Benachrichtigung als Nachricht über einen eingehenden Slack-Webhook."
+    },
+    "telegram": {
+      "name": "Telegram-Chat",
+      "description": "Sendet jede Benachrichtigung als Nachricht deines Telegram-Bots."
+    },
     "ntfy": {
       "name": "ntfy-Topic",
       "description": "Veröffentlicht jede Benachrichtigung in einem Topic auf ntfy.sh oder deinem eigenen ntfy-Server."
@@ -700,6 +715,22 @@
     "mentionRole": "Eine Rolle",
     "roleId": "Rollen-ID",
     "roleIdDescription": "Aktiviere in Discord den Entwicklermodus, klicke dann mit rechts auf die Rolle und kopiere ihre ID."
+  },
+  "SlackChannel": {
+    "url": "Webhook-URL",
+    "urlDescription": "Füge in Slack die App Incoming Webhooks zum Kanal hinzu und kopiere die Webhook-URL. Sie wird verschlüsselt gespeichert.",
+    "urlKept": "Eine Webhook-URL ist gespeichert ({mask}). Lass das Feld leer, um sie zu behalten."
+  },
+  "TelegramChannel": {
+    "botToken": "Bot-Token",
+    "botTokenDescription": "Schick in Telegram /newbot an @BotFather und folge den Schritten. Als Antwort kommt das Token des Bots. Es wird verschlüsselt gespeichert.",
+    "botTokenKept": "Ein Bot-Token ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
+    "chatId": "Chat-ID",
+    "chatIdDescription": "Füge den Bot der Gruppe hinzu oder mach ihn zum Admin des Kanals, und schick dort eine Nachricht. Öffne dann https://api.telegram.org/botTOKEN/getUpdates mit dem Token des Bots statt TOKEN und kopiere die id des Chats aus der Antwort. Die ID einer Gruppe beginnt mit einem Minuszeichen. Ein öffentlicher Kanal geht auch mit seinem @Benutzernamen. Für Benachrichtigungen an dich selbst: starte einen Chat mit dem Bot.",
+    "threadId": "Themen-ID",
+    "threadIdDescription": "Optional. Für eine Gruppe mit Themen: die ID des Themas, die letzte Zahl in einem Link zum Thema.",
+    "silent": "Lautlos senden",
+    "silentDescription": "Mitglieder bekommen die Benachrichtigungen ohne Ton."
   },
   "NtfyChannel": {
     "server": "Server-URL",

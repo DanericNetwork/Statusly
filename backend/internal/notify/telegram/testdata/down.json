@@ -1,0 +1,10 @@
+{
+  "chat_id": "-1001234567890",
+  "message_thread_id": 42,
+  "text": "<b><a href=\"https://status.example.com/monitors/7\">API</a></b>\nAPI is down: status 500",
+  "parse_mode": "HTML",
+  "disable_notification": true,
+  "link_preview_options": {
+    "is_disabled": true
+  }
+}

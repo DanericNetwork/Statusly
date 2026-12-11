@@ -1,0 +1,32 @@
+{
+  "text": "🔴 API is down: status 500",
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "🔴 API"
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "API is down: status 500"
+      }
+    },
+    {
+      "type": "actions",
+      "elements": [
+        {
+          "type": "button",
+          "text": {
+            "type": "plain_text",
+            "text": "Open the monitor"
+          },
+          "url": "https://status.example.com/monitors/7"
+        }
+      ]
+    }
+  ]
+}

@@ -248,9 +248,9 @@ func TestRetryAfter(t *testing.T) {
 	}{
 		{name: "body", body: `{"retry_after": 1.5}`, header: "9", want: 1500 * time.Millisecond},
 		{name: "header", body: `<html>too many</html>`, header: "3", want: 3 * time.Second},
-		{name: "neither", want: unknownWait},
-		{name: "zero", body: `{"retry_after": 0}`, want: unknownWait},
-		{name: "not a number", header: "NaN", want: unknownWait},
+		{name: "neither", want: time.Second},
+		{name: "zero", body: `{"retry_after": 0}`, want: time.Second},
+		{name: "not a number", header: "NaN", want: time.Second},
 		{name: "tiny", body: `{"retry_after": 0.0001}`, want: time.Millisecond},
 		{name: "huge", body: `{"retry_after": 1e12}`, want: 24 * time.Hour},
 	}

@@ -85,6 +85,9 @@ func TestRenderDowntime(t *testing.T) {
 		if !strings.HasSuffix(msg.Text, " "+tt.want+".") {
 			t.Errorf("%s, %d s: %q, want it to end in %q", tt.language, tt.seconds, msg.Text, tt.want+".")
 		}
+		if !strings.HasSuffix(msg.DowntimeText, ": "+tt.want) {
+			t.Errorf("%s, %d s: downtime %q, want it to end in %q", tt.language, tt.seconds, msg.DowntimeText, ": "+tt.want)
+		}
 	}
 }
 
@@ -95,13 +98,15 @@ func TestRenderURL(t *testing.T) {
 		publicURL string
 		monitor   *Monitor
 		want      string
+		// linkText labels the link; only a monitor's page gets one.
+		linkText string
 	}{
-		{"monitor", "https://status.example.com", api, "https://status.example.com/monitors/7"},
-		{"monitor, trailing slash", "https://status.example.com/", api, "https://status.example.com/monitors/7"},
-		{"monitor, sub path", "https://example.com/status/", api, "https://example.com/status/monitors/7"},
-		{"monitor, no public URL", "", api, ""},
-		{"test event", "https://status.example.com/", nil, "https://status.example.com/"},
-		{"test event, no public URL", "", nil, ""},
+		{"monitor", "https://status.example.com", api, "https://status.example.com/monitors/7", "Open the monitor"},
+		{"monitor, trailing slash", "https://status.example.com/", api, "https://status.example.com/monitors/7", "Open the monitor"},
+		{"monitor, sub path", "https://example.com/status/", api, "https://example.com/status/monitors/7", "Open the monitor"},
+		{"monitor, no public URL", "", api, "", ""},
+		{"test event", "https://status.example.com/", nil, "https://status.example.com/", ""},
+		{"test event, no public URL", "", nil, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -112,6 +117,12 @@ func TestRenderURL(t *testing.T) {
 			msg := Render(Event{Kind: kind, At: at, Monitor: tt.monitor}, Site{Name: "Acme", Language: "en", PublicURL: tt.publicURL})
 			if msg.URL != tt.want {
 				t.Errorf("URL %q, want %q", msg.URL, tt.want)
+			}
+			if msg.LinkText != tt.linkText {
+				t.Errorf("LinkText %q, want %q", msg.LinkText, tt.linkText)
+			}
+			if msg.DowntimeText != "" {
+				t.Errorf("DowntimeText %q on a %s event", msg.DowntimeText, kind)
 			}
 		})
 	}

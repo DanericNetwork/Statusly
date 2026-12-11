@@ -16,6 +16,7 @@ function days(): PublicDay[] {
     at: new Date(Date.UTC(2026, 10, 12 + i)).toISOString(),
     checks: i === 28 ? 2 : i === 29 ? 4 : 0,
     up: i === 28 ? 2 : i === 29 ? 3 : 0,
+    latency_ms: null,
   }));
 }
 

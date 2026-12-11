@@ -11,8 +11,10 @@ import type { StatusPageTheme } from "./status-pages";
 // of them has an up or down status.
 export type OverallStatus = "operational" | "partial_outage" | "major_outage" | "unknown";
 
-// One UTC day of a monitor's history: its checks and how many were up.
-export type PublicDay = { at: string; checks: number; up: number };
+// One UTC day of a monitor's history: its checks, how many were up, and
+// their average response time (null when none was measured, or while the
+// page hides response times).
+export type PublicDay = { at: string; checks: number; up: number; latency_ms: number | null };
 
 export type PublicMonitor = {
   // The page's display name, or the monitor's name when none is set.

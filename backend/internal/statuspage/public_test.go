@@ -156,7 +156,7 @@ func TestPublicPage(t *testing.T) {
 		for _, m := range g.(map[string]any)["monitors"].([]any) {
 			wantKeys(t, "a monitor", m, "name", "status", "uptime", "latency_ms", "days")
 			for _, d := range m.(map[string]any)["days"].([]any) {
-				wantKeys(t, "a day", d, "at", "checks", "up")
+				wantKeys(t, "a day", d, "at", "checks", "up", "latency_ms")
 			}
 		}
 	}
@@ -216,6 +216,11 @@ func TestPublicPage(t *testing.T) {
 	if apiPub.LatencyMs != nil {
 		t.Errorf("latency %v, want null while hidden", *apiPub.LatencyMs)
 	}
+	for _, d := range apiPub.Days {
+		if d.LatencyMs != nil {
+			t.Errorf("day %v: latency %v, want null while hidden", d.At, *d.LatencyMs)
+		}
+	}
 	dbPub := pub.Groups[0].Monitors[1]
 	if dbPub.Uptime == nil || *dbPub.Uptime != 0 {
 		t.Errorf("db uptime %v, want 0: the old day is outside the history", dbPub.Uptime)
@@ -231,6 +236,16 @@ func TestPublicPage(t *testing.T) {
 	apiPub = pub.Groups[0].Monitors[0]
 	if apiPub.LatencyMs == nil || *apiPub.LatencyMs < 133.3 || *apiPub.LatencyMs > 133.4 {
 		t.Errorf("latency %v, want the average of 100, 300 and 0", apiPub.LatencyMs)
+	}
+	byDay = map[time.Time]PublicDay{}
+	for _, d := range apiPub.Days {
+		byDay[d.At] = d
+	}
+	if d := byDay[twoDaysAgo.Truncate(day)]; d.LatencyMs == nil || *d.LatencyMs != 200 {
+		t.Errorf("two days ago: latency %v, want the average of 100 and 300", d.LatencyMs)
+	}
+	if d := byDay[now.Truncate(day).Add(-5*day)]; d.LatencyMs != nil {
+		t.Errorf("a day without checks: latency %v, want null", *d.LatencyMs)
 	}
 	if apiPub.Uptime != nil {
 		t.Errorf("uptime %v, want null while hidden", *apiPub.Uptime)

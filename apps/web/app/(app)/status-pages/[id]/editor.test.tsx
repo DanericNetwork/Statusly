@@ -195,6 +195,7 @@ describe("StatusPageEditor", () => {
     await user.clear(screen.getByLabelText("Address"));
     await user.type(screen.getByLabelText("Address"), "admin");
     await user.click(screen.getByRole("tab", { name: "Appearance" }));
+    await user.click(screen.getByRole("radio", { name: /^Cards/ }));
     await user.click(screen.getByRole("radio", { name: "Dark" }));
     await user.type(screen.getByLabelText("Accent colour"), "#6D28D9");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -210,7 +211,7 @@ describe("StatusPageEditor", () => {
     expect(writes(calls)[1]).toMatchObject({
       method: "PATCH",
       url: "/api/status-pages/1",
-      body: { slug: "acme-cloud", published: true, theme: "dark", accent_color: "#6d28d9" },
+      body: { slug: "acme-cloud", published: true, style: "cards", theme: "dark", accent_color: "#6d28d9" },
     });
     // The header follows the stored page.
     expect(screen.getByText("Published", { selector: "[data-slot=badge]" })).toBeInTheDocument();

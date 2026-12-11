@@ -5,21 +5,22 @@
 .PHONY: help test lint fmt build tidy sqlc migrate dev dev-down dev-logs dev-reset images check
 
 BACKEND := backend
+VERSION ?= dev
 
 help: ## List every target with its description
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 test: ## Run the Go tests with the race detector
-	@echo "TODO: go test -race ./... (needs Go packages, see AAL-289)"
+	cd $(BACKEND) && go test -race ./...
 
 lint: ## Lint the Go code with golangci-lint
-	@echo "TODO: golangci-lint run"
+	cd $(BACKEND) && golangci-lint run
 
-fmt: ## Format the Go code
-	cd $(BACKEND) && gofmt -w .
+fmt: ## Format the Go code (gofmt and goimports)
+	cd $(BACKEND) && golangci-lint fmt
 
-build: ## Build the statusly binary into backend/bin/
-	@echo "TODO: go build -o bin/statusly ./cmd/statusly (see AAL-289)"
+build: ## Build the statusly binary into backend/bin/ (set VERSION to stamp it)
+	cd $(BACKEND) && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/statusly ./cmd/statusly
 
 tidy: ## Tidy go.mod and go.sum
 	cd $(BACKEND) && go mod tidy

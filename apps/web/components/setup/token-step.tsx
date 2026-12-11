@@ -37,7 +37,7 @@ export function TokenForm({ tokenFromEnv, onSubmit, error: startError }: TokenFo
     setBusy(false);
   }
 
-  const command = (chunks: React.ReactNode) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{chunks}</code>;
+  const command = (chunks: React.ReactNode) => <code className="border bg-field px-1 py-0.5 font-mono text-xs text-foreground">{chunks}</code>;
 
   return (
     <form onSubmit={submit} noValidate>
@@ -74,8 +74,8 @@ export function TokenChecks({ checks, onContinue }: { checks: Checks; onContinue
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-2 text-sm">
-        <li className="flex items-center justify-between gap-4">
+      <ul className="flex flex-col divide-y border bg-field/40 text-sm">
+        <li className="flex items-center justify-between gap-4 px-3 py-2.5">
           <span>{t("version")}</span>
           <span className="font-mono text-muted-foreground">{checks.version || "?"}</span>
         </li>
@@ -93,11 +93,11 @@ export function TokenChecks({ checks, onContinue }: { checks: Checks; onContinue
 function CheckRow({ label, ok }: { label: string; ok: boolean }) {
   const t = useTranslations("Setup.token");
   return (
-    <li className="flex items-center justify-between gap-4">
+    <li className="flex items-center justify-between gap-4 px-3 py-2.5">
       <span>{label}</span>
       <span className="flex items-center gap-1.5">
         {ok ? (
-          <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          <CheckCircle2Icon className="size-4 text-success" aria-hidden />
         ) : (
           <XCircleIcon className="size-4 text-destructive" aria-hidden />
         )}

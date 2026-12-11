@@ -36,12 +36,12 @@ export function ReviewStep({ steps, onEdit, onFinish }: ReviewStepProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y border bg-field/40">
         {shown.map((step) => (
           <li key={step.name} className="flex items-center gap-3 px-3 py-2.5 text-sm">
             <StatusDot status={step.status} />
-            <span className="flex-1 font-medium">{label(step.name)}</span>
-            <span className="text-muted-foreground" data-status={step.status}>
+            <span className="flex-1">{label(step.name)}</span>
+            <span className="font-mono text-xs text-muted-foreground uppercase" data-status={step.status}>
               {statusText(step)}
             </span>
             <Button variant="ghost" size="sm" onClick={() => onEdit(step.name)} aria-label={t("edit", { step: label(step.name) })}>

@@ -302,7 +302,7 @@ function TestButton({ name, result, busy, disabled, onClick }: TestButtonProps) 
         <p role="status" className="flex items-center gap-1.5 text-sm">
           {result.ok ? (
             <>
-              <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+              <CheckCircle2Icon className="size-4 text-success" aria-hidden />
               {t("testOk")}
             </>
           ) : (

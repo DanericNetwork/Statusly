@@ -18,6 +18,7 @@
     "adminOnly": "Nur Admins können diese Seite öffnen."
   },
   "Sidebar": {
+    "monitoring": "Überwachung",
     "monitors": "Monitore",
     "admin": "Verwaltung",
     "settings": "Einstellungen",

@@ -18,6 +18,7 @@
     "adminOnly": "Only admins can open this page."
   },
   "Sidebar": {
+    "monitoring": "Monitoring",
     "monitors": "Monitors",
     "admin": "Admin",
     "settings": "Settings",

@@ -1,0 +1,17 @@
+{
+  "Metadata": {
+    "description": "Uptime-monitoring en statuspagina’s die je zelf host."
+  },
+  "Home": {
+    "tagline": "Uptime-monitoring en statuspagina’s die je zelf host."
+  },
+  "ThemeToggle": {
+    "label": "Thema",
+    "light": "Licht",
+    "dark": "Donker",
+    "system": "Systeem"
+  },
+  "LanguageSwitcher": {
+    "label": "Taal"
+  }
+}

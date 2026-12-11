@@ -1,0 +1,17 @@
+{
+  "Metadata": {
+    "description": "Uptime-Monitoring und Statusseiten, die du selbst hostest."
+  },
+  "Home": {
+    "tagline": "Uptime-Monitoring und Statusseiten, die du selbst hostest."
+  },
+  "ThemeToggle": {
+    "label": "Design",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "LanguageSwitcher": {
+    "label": "Sprache"
+  }
+}

@@ -10,9 +10,14 @@ Statusly runs on one server with docker compose: a Go backend, a Next.js web app
 ```text
 apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn/ui)
   app/                 routes, root layout and the PWA manifest
+    (app)/             signed-in pages, inside the app shell
+    signup/            the sign-up page
   components/          app components; components/ui/ comes from the shadcn CLI
+    app-shell/         sidebar, top bar, user menu and the session context
+    auth/              the sign-in form and the frame around signed-out pages
+  hooks/               React hooks; use-mobile.ts comes from the shadcn CLI
   i18n/                languages (config.ts) and the per-request language (request.ts)
-  lib/                 api.ts (fetch helper) and utils
+  lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client) and utils
   messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup and render helper
   public/icons/        app icons
@@ -94,8 +99,13 @@ Run `make help` to list every target.
 
 * **Components.** Add UI components with the shadcn CLI and commit what it writes to `components/ui/`. Don't hand-write what shadcn has.
 * **Root layout.** It mounts the theme provider (light, dark or system), the tooltip provider, the next-intl provider and the sonner `Toaster`. Show toasts with `toast()` from `sonner`. The app renders inside `Suspense`, because every page reads the language cookie.
-* **Cookies.** Only strictly necessary ones: the language cookie `NEXT_LOCALE`. The theme lives in `localStorage`, so no cookie banner is needed.
-* **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status and the body.
+* **Cookies.** Only strictly necessary ones: the language cookie `NEXT_LOCALE`, and the backend's session and CSRF cookies. The theme and the sidebar state live in `localStorage`, so no cookie banner is needed. (`components/ui/sidebar.tsx` is changed for this; keep it when updating the component.)
+* **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status, the body and the headers. `errorCode(err)` and `fieldErrors(err)` read its `code` and `fields`.
+* **Writes.** Send every write with `change<T>(method, url, body?)` from `lib/session.ts`. It fetches the CSRF token once, sends it in `X-CSRF-Token`, fetches a new one and retries once after a CSRF `403`, and takes the new token from sign-in, sign-up and logout answers. A `401` fires `SIGNED_OUT_EVENT`, which shows the sign-in form.
+* **API clients.** One typed client per area in `lib/<area>.ts`, with its types and zod schemas. `lib/auth.ts` is the one for accounts and sessions.
+* **App shell.** Signed-in pages go in `app/(app)/`. Its layout renders `AppShell`, which reads the session in the browser with `GET /api/auth/me` (the server never renders signed-in data) and shows the sign-in form in place of the page while signed out. It checks again when the tab becomes visible, so a session ended elsewhere (for example by a password change) shows the sign-in form. Read the user with `useSession()`; wrap admin pages in `AdminOnly`. Sidebar entries live in `components/app-shell/app-sidebar.tsx`; admin entries show to admins only.
+* **Instant navigation.** Every page in `app/(app)/` exports `instant = false`: the shell renders it only once the browser knows the session, so Next.js can't validate it.
+* **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `AuthErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
 * **Tests.** They sit next to the code as `*.test.ts(x)`. `renderWithProviders()` from `@/test/render` renders inside the same providers as the root layout and returns a `user` from `user-event`.
 * **Build.** `output: "standalone"` with `outputFileTracingRoot` at the repo root, because pnpm keeps `node_modules` there. The server is `.next/standalone/apps/web/server.js`; copy `.next/static` and `public` next to it.
 * **PWA.** `app/manifest.ts` and the icons in `public/icons/` make the app installable. The icon source is `app/icon.svg`, also the favicon.

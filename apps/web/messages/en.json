@@ -2,9 +2,6 @@
   "Metadata": {
     "description": "Uptime monitoring and status pages you host yourself."
   },
-  "Home": {
-    "tagline": "Uptime monitoring and status pages you host yourself."
-  },
   "ThemeToggle": {
     "label": "Theme",
     "light": "Light",
@@ -13,5 +10,91 @@
   },
   "LanguageSwitcher": {
     "label": "Language"
+  },
+  "AppShell": {
+    "unreachable": "Statusly can't reach its server right now.",
+    "retry": "Try again",
+    "signOutFailed": "Signing out didn't work. Try again.",
+    "adminOnly": "Only admins can open this page."
+  },
+  "Sidebar": {
+    "monitors": "Monitors",
+    "admin": "Admin",
+    "settings": "Settings",
+    "users": "Users"
+  },
+  "UserMenu": {
+    "label": "Your account",
+    "account": "Account",
+    "signOut": "Sign out",
+    "role": {
+      "admin": "Admin",
+      "member": "Member"
+    }
+  },
+  "SignIn": {
+    "title": "Sign in",
+    "description": "Sign in to Statusly with your email address.",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "invalidCredentials": "Wrong email or password.",
+    "tooManyAttempts": "Too many sign-in attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    "failed": "Signing in didn't work. Try again.",
+    "noAccount": "No account yet? <link>Sign up</link>"
+  },
+  "SignUp": {
+    "title": "Create an account",
+    "description": "Make an account on this Statusly.",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least {min} characters.",
+    "submit": "Create account",
+    "failed": "Creating the account didn't work. Try again.",
+    "closedTitle": "Sign-up is closed",
+    "closed": "Ask an admin of this Statusly for an account.",
+    "haveAccount": "Already have an account? <link>Sign in</link>"
+  },
+  "AuthErrors": {
+    "emailRequired": "Enter your email address.",
+    "emailInvalid": "Enter a valid email address.",
+    "emailTooLong": "This email address is too long.",
+    "passwordRequired": "Enter your password.",
+    "passwordTooShort": "Use at least {min} characters.",
+    "passwordTooLong": "Use at most {max} characters.",
+    "passwordsDiffer": "The passwords don't match.",
+    "wrongPassword": "This is not your current password.",
+    "emailTaken": "An account with this email address already exists."
+  },
+  "Monitors": {
+    "title": "Monitors",
+    "empty": "No monitors yet."
+  },
+  "Settings": {
+    "title": "Settings",
+    "empty": "Nothing to show yet."
+  },
+  "Users": {
+    "title": "Users",
+    "empty": "Nothing to show yet."
+  },
+  "Account": {
+    "title": "Account",
+    "profile": "Profile",
+    "email": "Email",
+    "role": "Role",
+    "roles": {
+      "admin": "Admin",
+      "member": "Member"
+    },
+    "passwordTitle": "Password",
+    "passwordDescription": "Changing your password signs you out in every other browser.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "New password again",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed. Other browsers are signed out.",
+    "passwordFailed": "Changing the password didn't work. Try again."
   }
 }

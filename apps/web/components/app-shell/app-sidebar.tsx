@@ -25,7 +25,7 @@ import { UserMenu } from "./user-menu";
 
 type Entry = { href: string; label: "monitors" | "settings" | "users"; icon: LucideIcon };
 
-const MEMBER_ENTRIES: Entry[] = [{ href: "/", label: "monitors", icon: ActivityIcon }];
+const MEMBER_ENTRIES: Entry[] = [{ href: "/monitors", label: "monitors", icon: ActivityIcon }];
 
 // Shown to admins only. The backend checks the role again on every call.
 const ADMIN_ENTRIES: Entry[] = [
@@ -34,7 +34,7 @@ const ADMIN_ENTRIES: Entry[] = [
 ];
 
 function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function EntryList({ entries }: { entries: Entry[] }) {
@@ -66,7 +66,7 @@ export function AppSidebar({ role, siteName }: { role: Role; siteName: string })
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="hover:bg-transparent active:bg-transparent">
-              <Link href="/">
+              <Link href="/monitors">
                 <Logo className="size-4! text-foreground" />
                 <span className="truncate font-heading text-[0.9375rem] font-medium text-foreground">{siteName}</span>
               </Link>

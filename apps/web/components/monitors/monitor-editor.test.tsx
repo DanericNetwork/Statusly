@@ -1,0 +1,207 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Monitor } from "@/lib/monitors";
+import { resetCsrfToken } from "@/lib/session";
+import { renderWithProviders } from "@/test/render";
+
+import { MonitorEditor } from "./monitor-editor";
+
+const toastError = vi.fn();
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) } }));
+
+const STORED: Monitor = {
+  id: 7,
+  name: "API",
+  type: "http",
+  config: {
+    url: "https://api.example.com/health",
+    method: "POST",
+    headers: { Authorization: "Bearer abc", "X-Probe": "1" },
+    body: '{"ping":true}',
+    follow_redirects: false,
+    accepted_statuses: ["200-299", "301"],
+    ignore_tls_errors: false,
+    basic_auth: { username: "ada", password: "…a1b2" },
+    json: { path: "status", op: "equals", value: "ok" },
+  },
+  interval_seconds: 120,
+  timeout_seconds: 15,
+  retries: 2,
+  paused: false,
+  tags: ["prod"],
+  status: "up",
+  status_since: "2026-12-10T10:00:00Z",
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+};
+
+type Call = { method: string; url: string; body: unknown };
+
+// The backend answers a write with `answer`, or echoes the body back as the
+// saved monitor.
+function mockBackend(answer?: { status: number; body: unknown }) {
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ method, url, body });
+      const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+      if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+      if (answer) return json(answer.status, answer.body);
+      return json(method === "POST" ? 201 : 200, { monitor: { ...STORED, ...(body as object), id: 7 } });
+    }),
+  );
+  return calls;
+}
+
+function renderEditor(monitor: Monitor | null) {
+  const onSaved = vi.fn();
+  const view = renderWithProviders(
+    <MonitorEditor open onOpenChange={vi.fn()} monitor={monitor} knownTags={["prod", "eu"]} onSaved={onSaved} />,
+  );
+  return { ...view, onSaved, sheet: screen.getByRole("dialog") };
+}
+
+const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
+
+beforeEach(() => resetCsrfToken());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  toastError.mockClear();
+});
+
+describe("MonitorEditor", () => {
+  it("adds an HTTP monitor with the settings that were set", async () => {
+    const calls = mockBackend();
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    expect(within(sheet).getByRole("radio", { name: /HTTP\(S\) request/ })).toBeChecked();
+    await user.type(within(sheet).getByLabelText("Name"), "Website");
+    await user.type(within(sheet).getByLabelText("Tags"), "prod,eu{Enter}");
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "More settings" }));
+    await user.type(within(sheet).getByLabelText("Headers"), "X-Probe: statusly");
+    await user.type(within(sheet).getByLabelText("Keyword"), "Welcome");
+    await user.clear(within(sheet).getByLabelText("Interval (seconds)"));
+    await user.type(within(sheet).getByLabelText("Interval (seconds)"), "30");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true));
+    const post = writes(calls)[0];
+    expect(post.url).toBe("/api/monitors");
+    expect(post.body).toEqual({
+      name: "Website",
+      type: "http",
+      config: {
+        url: "https://example.com",
+        method: "GET",
+        headers: { "X-Probe": "statusly" },
+        accepted_statuses: ["200-299"],
+        follow_redirects: true,
+        ignore_tls_errors: false,
+        keyword: { value: "Welcome", absent: false },
+      },
+      interval_seconds: 30,
+      timeout_seconds: 10,
+      retries: 0,
+      tags: ["prod", "eu"],
+    });
+  });
+
+  it("checks the form before sending it", async () => {
+    const calls = mockBackend();
+    const { user, sheet } = renderEditor(null);
+
+    await user.type(within(sheet).getByLabelText("URL to check"), "ftp://example.com");
+    await user.clear(within(sheet).getByLabelText("Timeout (seconds)"));
+    await user.type(within(sheet).getByLabelText("Timeout (seconds)"), "60");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    expect(await within(sheet).findByText("Enter a name.")).toBeInTheDocument();
+    expect(within(sheet).getByText("Enter a URL that starts with http:// or https://.")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("URL to check")).toHaveAttribute("aria-invalid", "true");
+    expect(writes(calls)).toEqual([]);
+
+    // The timeout is checked against the interval once the rest is valid.
+    await user.type(within(sheet).getByLabelText("Name"), "Website");
+    await user.clear(within(sheet).getByLabelText("URL to check"));
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Use a timeout shorter than the interval.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("shows the backend's field errors on the matching fields", async () => {
+    mockBackend({
+      status: 422,
+      body: {
+        error: "Check the highlighted fields.",
+        fields: {
+          name: "Use at most 100 characters.",
+          "config.url": "Use a host name, not localhost.",
+          "config.json.path": 'Use keys separated by dots, such as "data.status".',
+          config: 'unknown setting "timeout"',
+        },
+      },
+    });
+    const { user, sheet } = renderEditor(null);
+
+    await user.type(within(sheet).getByLabelText("Name"), "Website");
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://localhost");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    expect(await within(sheet).findByText("Use at most 100 characters.")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+    expect(within(sheet).getByLabelText("URL to check")).toHaveAttribute("aria-invalid", "true");
+    // The error opens "More settings" to show the field it is about.
+    expect(within(sheet).getByLabelText("Path")).toHaveAttribute("aria-invalid", "true");
+    expect(within(sheet).getByText('Use keys separated by dots, such as "data.status".')).toBeInTheDocument();
+    // A problem without a field of its own goes to a toast.
+    expect(toastError).toHaveBeenCalledWith('unknown setting "timeout"');
+  });
+
+  it("edits a monitor and keeps its saved password", async () => {
+    const calls = mockBackend();
+    const { user, sheet, onSaved } = renderEditor(STORED);
+
+    expect(within(sheet).queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Name")).toHaveValue("API");
+    expect(within(sheet).getByLabelText("Method")).toHaveValue("POST");
+    // Settings beyond the URL are set, so "More settings" starts open.
+    expect(within(sheet).getByLabelText("Headers")).toHaveValue("Authorization: Bearer abc\nX-Probe: 1");
+    expect(within(sheet).getByLabelText("Accepted status codes")).toHaveValue("200-299, 301");
+    expect(within(sheet).getByLabelText("Password (basic auth)")).toHaveValue("");
+    expect(within(sheet).getByText("A password is saved. Leave this empty to keep it.")).toBeInTheDocument();
+
+    await user.clear(within(sheet).getByLabelText("Name"));
+    await user.type(within(sheet).getByLabelText("Name"), "Public API");
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ name: "Public API" }), false));
+    const patch = writes(calls)[0];
+    expect(patch.method).toBe("PATCH");
+    expect(patch.url).toBe("/api/monitors/7");
+    expect(patch.body).toEqual({
+      name: "Public API",
+      type: "http",
+      config: {
+        url: "https://api.example.com/health",
+        method: "POST",
+        headers: { Authorization: "Bearer abc", "X-Probe": "1" },
+        body: '{"ping":true}',
+        accepted_statuses: ["200-299", "301"],
+        follow_redirects: false,
+        ignore_tls_errors: false,
+        basic_auth: { username: "ada" },
+        json: { path: "status", op: "equals", value: "ok" },
+      },
+      interval_seconds: 120,
+      timeout_seconds: 15,
+      retries: 2,
+      tags: ["prod"],
+    });
+  });
+});

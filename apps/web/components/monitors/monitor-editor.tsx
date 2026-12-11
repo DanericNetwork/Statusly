@@ -1,0 +1,199 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslations } from "next-intl";
+import { FormProvider, useForm, useWatch, type Resolver } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+
+import { applyFieldErrors } from "@/components/form-field";
+import { Button } from "@/components/ui/button";
+import { FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle, Field, FieldContent } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { fieldErrors } from "@/lib/api";
+import {
+  createMonitor,
+  DEFAULT_INTERVAL,
+  DEFAULT_TIMEOUT,
+  MAX_INTERVAL,
+  MAX_RETRIES,
+  MIN_INTERVAL,
+  monitorBaseSchema,
+  timeoutBelowInterval,
+  updateMonitor,
+  type Monitor,
+  type MonitorInput,
+} from "@/lib/monitors";
+
+import { NumberField, TextInputField } from "./fields";
+import { TagsField } from "./tags-field";
+import { MONITOR_TYPES, monitorType, useTypeText } from "./types";
+
+type Values = z.infer<typeof monitorBaseSchema> & { config: Record<string, unknown> };
+
+const BASE_FIELDS = ["name", "type", "interval_seconds", "timeout_seconds", "retries", "tags"] as const;
+
+function initialValues(monitor: Monitor | null): Values {
+  if (monitor) {
+    return {
+      name: monitor.name,
+      type: monitor.type,
+      interval_seconds: monitor.interval_seconds,
+      timeout_seconds: monitor.timeout_seconds,
+      retries: monitor.retries,
+      tags: monitor.tags,
+      config: monitorType(monitor.type)?.fromConfig(monitor.config) ?? monitor.config,
+    };
+  }
+  const def = MONITOR_TYPES[0];
+  return {
+    name: "",
+    type: def.type,
+    interval_seconds: DEFAULT_INTERVAL,
+    timeout_seconds: DEFAULT_TIMEOUT,
+    retries: 0,
+    tags: [],
+    config: def.newConfig(),
+  };
+}
+
+// The schema follows the chosen type, so its config is checked with the
+// type's own schema.
+const resolver: Resolver<Values> = (values, context, options) => {
+  const config = monitorType(values.type)?.configSchema ?? z.record(z.string(), z.unknown());
+  const schema = monitorBaseSchema.extend({ config }).superRefine(timeoutBelowInterval);
+  return (zodResolver(schema) as unknown as Resolver<Values>)(values, context, options);
+};
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  // The monitor to edit, or null to add one.
+  monitor: Monitor | null;
+  // Tags already in use, offered as suggestions.
+  knownTags: readonly string[];
+  onSaved: (monitor: Monitor, created: boolean) => void;
+};
+
+// Adds or edits a monitor in a sheet. The fields under the type picker come
+// from the chosen type (see components/monitors/types).
+export function MonitorEditor({ open, onOpenChange, monitor, knownTags, onSaved }: Props) {
+  const t = useTranslations("MonitorEditor");
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent showCloseButton={false} className="w-full gap-0 data-[side=right]:sm:max-w-xl">
+        <SheetHeader className="border-b p-5">
+          <SheetTitle>{monitor ? t("editTitle", { name: monitor.name }) : t("createTitle")}</SheetTitle>
+          <SheetDescription>{monitor ? t("editDescription") : t("createDescription")}</SheetDescription>
+        </SheetHeader>
+        {/* The sheet unmounts its content when closed, so every opening starts from the monitor as stored. */}
+        <EditorForm key={monitor?.id ?? "new"} monitor={monitor} knownTags={knownTags} onSaved={onSaved} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function EditorForm({ monitor, knownTags, onSaved }: Omit<Props, "open" | "onOpenChange">) {
+  const t = useTranslations("MonitorEditor");
+  const typeText = useTypeText();
+  const form = useForm<Values>({ resolver, defaultValues: initialValues(monitor) });
+  const type = useWatch({ control: form.control, name: "type" });
+  const def = monitorType(type);
+
+  function pickType(next: string) {
+    const nextDef = monitorType(next);
+    if (!nextDef) return;
+    form.setValue("type", next);
+    form.setValue("config", nextDef.newConfig());
+    form.clearErrors("config");
+  }
+
+  async function submit(values: Values) {
+    if (!def) return;
+    const input: MonitorInput = {
+      name: values.name.trim(),
+      type: values.type,
+      config: def.toConfig(values.config),
+      interval_seconds: values.interval_seconds,
+      timeout_seconds: values.timeout_seconds,
+      retries: values.retries,
+      tags: values.tags,
+    };
+    try {
+      const saved = monitor ? await updateMonitor(monitor.id, input) : await createMonitor(input);
+      toast.success(t(monitor ? "saved" : "created", { name: saved.name }));
+      onSaved(saved, monitor === null);
+    } catch (err) {
+      const names: string[] = [...BASE_FIELDS, ...def.configFields.map((f) => `config.${f}`)];
+      const applied = applyFieldErrors(err, form.setError, names as (keyof Values)[]);
+      // Problems with no field of their own, such as the config as a whole.
+      const rest = Object.entries(fieldErrors(err))
+        .filter(([name]) => !names.includes(name))
+        .map(([, message]) => message);
+      if (rest.length > 0) toast.error(rest.join(" "));
+      else if (!applied) toast.error(t("saveFailed"));
+    }
+  }
+
+  return (
+    <FormProvider {...form}>
+      <form onSubmit={form.handleSubmit(submit)} noValidate className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto p-5">
+          {monitor === null && (
+            <FieldSet>
+              <FieldLegend variant="label">{t("type")}</FieldLegend>
+              <RadioGroup value={type} onValueChange={pickType} className="grid-cols-1 sm:grid-cols-2">
+                {MONITOR_TYPES.map((d) => (
+                  <FieldLabel key={d.type} htmlFor={`type-${d.type}`}>
+                    <Field orientation="horizontal">
+                      <d.icon className="size-4 shrink-0 text-muted-foreground" />
+                      <FieldContent>
+                        <FieldTitle>{typeText.name(d.type)}</FieldTitle>
+                        <FieldDescription>{typeText.description(d.type)}</FieldDescription>
+                      </FieldContent>
+                      <RadioGroupItem value={d.type} id={`type-${d.type}`} />
+                    </Field>
+                  </FieldLabel>
+                ))}
+              </RadioGroup>
+            </FieldSet>
+          )}
+
+          <FieldGroup>
+            <TextInputField name="name" label={t("name")} placeholder={t("namePlaceholder")} />
+            <TagsField name="tags" label={t("tags")} description={t("tagsDescription")} known={knownTags} />
+          </FieldGroup>
+
+          {def ? <def.Fields monitor={monitor} /> : <p className="text-sm text-muted-foreground">{t("unknownType", { type })}</p>}
+
+          <FieldSet>
+            <FieldLegend>{t("checking")}</FieldLegend>
+            <FieldGroup className="grid gap-4 sm:grid-cols-3">
+              <NumberField
+                name="interval_seconds"
+                label={t("interval")}
+                description={t("intervalDescription")}
+                min={MIN_INTERVAL}
+                max={MAX_INTERVAL}
+              />
+              <NumberField name="timeout_seconds" label={t("timeout")} description={t("timeoutDescription")} min={1} />
+              <NumberField name="retries" label={t("retries")} description={t("retriesDescription")} min={0} max={MAX_RETRIES} />
+            </FieldGroup>
+          </FieldSet>
+        </div>
+        <SheetFooter className="flex-row justify-end border-t p-5">
+          <SheetClose asChild>
+            <Button type="button" variant="outline">
+              {t("cancel")}
+            </Button>
+          </SheetClose>
+          <Button type="submit" disabled={!def || form.formState.isSubmitting}>
+            {monitor ? t("save") : t("create")}
+          </Button>
+        </SheetFooter>
+      </form>
+    </FormProvider>
+  );
+}

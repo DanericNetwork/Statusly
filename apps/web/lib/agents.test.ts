@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agentForLocation, binaryCommand, dockerCommand, MASTER, shellWord, type Enrollment } from "./agents";
+import { agentForLocation, dockerCommand, installCommand, MASTER, shellWord, type Enrollment } from "./agents";
 
 const ENROLLMENT: Enrollment = {
   token: "tok_AbC-123.x",
@@ -20,25 +20,23 @@ describe("shellWord", () => {
 });
 
 describe("agent commands", () => {
-  it("enrolls into the volume, then runs from it with Docker", () => {
-    const [enroll, run] = dockerCommand(ENROLLMENT).split("\n");
-    expect(enroll).toBe(
-      "docker run --rm -v statusly-agent:/var/lib/statusly-agent ghcr.io/danericnetwork/statusly-backend:latest agent enroll --master https://status.example.com --token tok_AbC-123.x",
-    );
-    expect(run).toBe(
-      "docker run -d --name statusly-agent --restart unless-stopped -v statusly-agent:/var/lib/statusly-agent ghcr.io/danericnetwork/statusly-backend:latest agent run",
+  it("installs, enrolls and starts the service with the install script", () => {
+    expect(installCommand(ENROLLMENT)).toBe(
+      "curl -fsSL https://github.com/DanericNetwork/Statusly/releases/latest/download/install-agent.sh | sh -s -- --master https://status.example.com --token tok_AbC-123.x",
     );
   });
 
-  it("enrolls, then runs with the binary", () => {
-    expect(binaryCommand(ENROLLMENT).split("\n")).toEqual([
-      "statusly agent enroll --master https://status.example.com --token tok_AbC-123.x",
-      "statusly agent run",
+  it("fetches the compose file, enrolls into its volume, then starts it with Docker", () => {
+    expect(dockerCommand(ENROLLMENT).split("\n")).toEqual([
+      "mkdir -p statusly-agent && cd statusly-agent",
+      "curl -fsSLo compose.yml https://github.com/DanericNetwork/Statusly/releases/latest/download/agent-compose.yml",
+      "docker compose run --rm statusly-agent agent enroll --master https://status.example.com --token tok_AbC-123.x",
+      "docker compose up -d",
     ]);
   });
 
   it("quotes a master URL with unusual characters", () => {
-    expect(binaryCommand({ ...ENROLLMENT, master_url: "https://example.com/status page" })).toContain(
+    expect(installCommand({ ...ENROLLMENT, master_url: "https://example.com/status page" })).toContain(
       "--master 'https://example.com/status page' --token",
     );
   });

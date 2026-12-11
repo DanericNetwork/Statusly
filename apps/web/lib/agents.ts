@@ -111,8 +111,9 @@ export function newEnrollmentToken(id: Agent["id"]): Promise<WithEnrollment> {
   return change<WithEnrollment>("POST", `${agentUrl(id)}/enrollment-token`);
 }
 
-const IMAGE = "ghcr.io/danericnetwork/statusly-backend:latest";
-const VOLUME = "statusly-agent:/var/lib/statusly-agent";
+// The newest release's files: `make agent-binaries` writes them, the release
+// workflow attaches them.
+const RELEASE = "https://github.com/DanericNetwork/Statusly/releases/latest/download";
 
 // A word for a POSIX shell: as it is when it is plain, else in single quotes.
 export function shellWord(value: string): string {
@@ -120,18 +121,23 @@ export function shellWord(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function enrollArgs(enrollment: Enrollment) {
-  return `agent enroll --master ${shellWord(enrollment.master_url)} --token ${shellWord(enrollment.token)}`;
+function enrollFlags(enrollment: Enrollment) {
+  return `--master ${shellWord(enrollment.master_url)} --token ${shellWord(enrollment.token)}`;
 }
 
-// Enrolls once into a named volume, then runs the agent from it.
+// Installs the binary as a systemd service, enrolls and starts it
+// (scripts/install-agent.sh). The script calls sudo when it isn't root.
+export function installCommand(enrollment: Enrollment): string {
+  return `curl -fsSL ${RELEASE}/install-agent.sh | sh -s -- ${enrollFlags(enrollment)}`;
+}
+
+// Fetches the compose file (deploy/agent/compose.yml) into a directory of
+// its own, enrolls into its volume, then starts the agent.
 export function dockerCommand(enrollment: Enrollment): string {
   return [
-    `docker run --rm -v ${VOLUME} ${IMAGE} ${enrollArgs(enrollment)}`,
-    `docker run -d --name statusly-agent --restart unless-stopped -v ${VOLUME} ${IMAGE} agent run`,
+    "mkdir -p statusly-agent && cd statusly-agent",
+    `curl -fsSLo compose.yml ${RELEASE}/agent-compose.yml`,
+    `docker compose run --rm statusly-agent agent enroll ${enrollFlags(enrollment)}`,
+    "docker compose up -d",
   ].join("\n");
-}
-
-export function binaryCommand(enrollment: Enrollment): string {
-  return [`statusly ${enrollArgs(enrollment)}`, "statusly agent run"].join("\n");
 }

@@ -159,8 +159,8 @@ describe("Agents", () => {
 
     const shown = await screen.findByRole("dialog", { name: "Enroll Dublin" });
     expect(within(shown).getByLabelText("Enrollment token")).toHaveValue("tok_secret-123");
-    const docker = within(shown).getByLabelText<HTMLTextAreaElement>("Docker commands");
-    expect(docker.value).toContain("agent enroll --master https://status.example.com --token tok_secret-123");
+    const install = within(shown).getByLabelText<HTMLTextAreaElement>("Install command");
+    expect(install.value).toContain("--master https://status.example.com --token tok_secret-123");
     const post = calls.find((c) => c.method === "POST" && c.url === "/api/admin/agents");
     expect(post?.body).toEqual({ name: "Dublin" });
     expect(post?.headers["X-CSRF-Token"]).toBe("csrf");

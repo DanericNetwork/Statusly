@@ -16,6 +16,8 @@ next-env.d.ts
 /bin/
 backend/bin/
 backend/tmp/
+# `make agent-binaries`
+/dist/
 *.test
 *.out
 

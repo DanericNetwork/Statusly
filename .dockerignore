@@ -8,3 +8,4 @@
 .pnpm-store
 backend/bin
 backend/tmp
+dist

@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"runtime"
@@ -30,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/clientip"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -210,7 +210,7 @@ func (a *Auth) createSession(ctx context.Context, q *store.Queries, r *http.Requ
 		ua = strings.ToValidUTF8(ua[:maxUserAgent], "")
 	}
 	var ip *netip.Addr
-	if addr, ok := ClientIP(r); ok {
+	if addr, ok := clientip.From(r); ok {
 		ip = &addr
 	}
 	if err := q.CreateSession(ctx, store.CreateSessionParams{
@@ -261,28 +261,4 @@ func (a *Auth) currentSession(r *http.Request) (session, error) {
 		return session{}, fmt.Errorf("read session: %w", err)
 	}
 	return session{hash: h, user: userFrom(row.User), expiresAt: row.ExpiresAt}, nil
-}
-
-// ClientIP returns the visitor's address. Caddy sends exactly one
-// X-Forwarded-For entry, so the last entry is the one it wrote; without the
-// header the connection's address is used.
-func ClientIP(r *http.Request) (netip.Addr, bool) {
-	if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
-		last := xff[len(xff)-1]
-		if i := strings.LastIndexByte(last, ','); i >= 0 {
-			last = last[i+1:]
-		}
-		if addr, err := netip.ParseAddr(strings.TrimSpace(last)); err == nil {
-			return addr.Unmap(), true
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return netip.Addr{}, false
-	}
-	return addr.Unmap(), true
 }

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"fmt"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -93,33 +92,5 @@ func TestNormalizeEmail(t *testing.T) {
 		if (problem == "") != tt.ok || (tt.ok && got != tt.want) {
 			t.Errorf("normalizeEmail(%q) = %q, %q", tt.in, got, problem)
 		}
-	}
-}
-
-func TestClientIP(t *testing.T) {
-	tests := []struct {
-		name, remote string
-		xff          []string
-		want         string
-	}{
-		{"remote address", "192.0.2.1:1234", nil, "192.0.2.1"},
-		{"one entry from Caddy", "10.0.0.2:1234", []string{"203.0.113.7"}, "203.0.113.7"},
-		{"last entry wins", "10.0.0.2:1234", []string{"198.51.100.1, 203.0.113.7"}, "203.0.113.7"},
-		{"last header wins", "10.0.0.2:1234", []string{"198.51.100.1", "203.0.113.7"}, "203.0.113.7"},
-		{"mapped IPv4", "[::ffff:192.0.2.1]:1234", nil, "192.0.2.1"},
-		{"bad header falls back", "192.0.2.1:1234", []string{"junk"}, "192.0.2.1"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := httptest.NewRequest("GET", "/", nil)
-			r.RemoteAddr = tt.remote
-			for _, v := range tt.xff {
-				r.Header.Add("X-Forwarded-For", v)
-			}
-			got, ok := ClientIP(r)
-			if !ok || got.String() != tt.want {
-				t.Errorf("ClientIP = %v, %v; want %s", got, ok, tt.want)
-			}
-		})
 	}
 }

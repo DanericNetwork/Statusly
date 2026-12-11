@@ -24,7 +24,9 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/database/   Postgres pool and migration runner
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
-  internal/auth/       accounts, sessions, CSRF and roles
+  internal/auth/       accounts, sessions, CSRF, roles and login throttling
+  internal/clientip/   the visitor's address behind Caddy, for rate limits
+  internal/housekeeping/ scheduled jobs, once across all backends
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -255,6 +257,7 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 * **CSRF** is double-submit. `GET /api/auth/csrf` sets the `statusly_csrf` cookie and returns the same token; every write sends it in `X-CSRF-Token`. A missing or wrong token gets `403` with `"code": "csrf_invalid"`: fetch a new one and retry once. Sign-in, sign-up and logout answer with a new token.
 * **Sign-up** is only open while `signup_open` is on; otherwise it answers `403` with `"code": "signup_closed"`. New accounts are members.
 * **Changing the password** ends every session of the account and answers with a new one for this browser.
+* **Login throttling.** Sign-ins are counted in the `login_attempts` table, so the limits hold across restarts and backends. In a sliding 15-minute window, one email may fail 10 times (from any IP, known account or not) and one client IP 50 times (over all emails); the next sign-in gets `429` with `"code": "too_many_attempts"` and `Retry-After` in seconds, until the oldest failure leaves the window. A refused sign-in isn't counted, so retrying doesn't extend the wait. A successful sign-in clears that email's failures only. The `prune_login_attempts` [housekeeping](#housekeeping) job deletes rows older than the window every hour.
 
 Other areas wrap their routes with the middleware:
 
@@ -267,7 +270,7 @@ member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handl
 }
 ```
 
-`RequireUser` answers `401` (`"code": "unauthenticated"`) when signed out, `RequireAdmin` also answers `403` (`"code": "admin_only"`) for members, and `RequireCSRF` lets `GET` and `HEAD` through and checks every other method. `auth.ClientIP(r)` gives the visitor's address: the last `X-Forwarded-For` entry, which Caddy writes.
+`RequireUser` answers `401` (`"code": "unauthenticated"`) when signed out, `RequireAdmin` also answers `403` (`"code": "admin_only"`) for members, and `RequireCSRF` lets `GET` and `HEAD` through and checks every other method. `clientip.From(r)` gives the visitor's address: the last `X-Forwarded-For` entry, which Caddy writes (it sends exactly one), else the connection's address. Sessions, login throttling and other rate limits use it.
 
 | Route | CSRF | What it does |
 | -- | -- | -- |
@@ -275,11 +278,21 @@ member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handl
 | `GET /api/auth/options` | | `{"email_links", "signup_open"}`; `email_links` stays `false` until email exists |
 | `GET /api/auth/me` | | `{"user"}`, or `401` when signed out; renews the session past halfway |
 | `POST /api/auth/signup` | yes | `{"email", "password"}` → `201 {"user", "csrf_token"}`; `409` with `"code": "email_taken"`, `422` with `fields` |
-| `POST /api/auth/login` | yes | `{"email", "password"}` → `{"user", "csrf_token"}`; `401` with `"code": "invalid_credentials"` |
+| `POST /api/auth/login` | yes | `{"email", "password"}` → `{"user", "csrf_token"}`; `401` with `"code": "invalid_credentials"`, `429` with `"code": "too_many_attempts"` and `Retry-After` |
 | `POST /api/auth/logout` | yes | Ends the session, if any → `{"csrf_token"}` |
 | `POST /api/auth/password` | yes | Signed in. `{"current_password", "password"}` → `{"user"}` and a new session cookie; `422` with `"code": "wrong_password"` |
 
 A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `member`.
+
+## Housekeeping
+
+`statusly serve` runs scheduled jobs from a ticker (`backend/internal/housekeeping`) that looks for due jobs at start and every minute. Every backend runs the ticker, but a job runs once per interval across all of them: the backend takes `pg_try_advisory_lock` for the job (the others skip it rather than wait), checks the job's last start in `housekeeping_runs`, then runs it and records when it finished and any error. A panic in a job is recovered, logged and recorded like an error. On shutdown a running job sees the cancellation, and `serve` waits for it.
+
+| Job | Every | What it does |
+| -- | -- | -- |
+| `prune_login_attempts` | 1 hour | Deletes login attempts older than the 15-minute throttle window |
+
+A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).
 
 ## Logs and health
 

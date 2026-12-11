@@ -144,6 +144,14 @@ func (a *Auth) serveLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email, _ := normalizeEmail(in.Email)
+	if err := a.beginLogin(r.Context(), r, email); err != nil {
+		if t, ok := errors.AsType[errThrottled](err); ok {
+			writeThrottled(w, t)
+			return
+		}
+		a.internalError(w, r, err)
+		return
+	}
 	user, err := a.q.GetUserByEmail(r.Context(), email)
 	found := err == nil && user.DisabledAt == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -167,6 +175,7 @@ func (a *Auth) serveLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, apiError{Error: "Wrong email or password.", Code: "invalid_credentials"})
 		return
 	}
+	a.loginSucceeded(r.Context(), email)
 	if stale {
 		a.rehash(r.Context(), user.ID, in.Password)
 	}

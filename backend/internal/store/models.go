@@ -16,6 +16,13 @@ type HousekeepingRun struct {
 	Error      *string
 }
 
+type LoginAttempt struct {
+	ID          int64
+	Email       string
+	Ip          *netip.Addr
+	AttemptedAt time.Time
+}
+
 type SecretKeyCheck struct {
 	ID         bool
 	Ciphertext string

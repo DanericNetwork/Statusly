@@ -60,3 +60,26 @@ func (q *Queries) StartHousekeepingRun(ctx context.Context, arg StartHousekeepin
 	_, err := q.db.Exec(ctx, startHousekeepingRun, arg.Job, arg.StartedAt)
 	return err
 }
+
+const tryHousekeepingLock = `-- name: TryHousekeepingLock :one
+SELECT pg_try_advisory_lock(hashtextextended('statusly.housekeeping.' || $1::text, 0))::boolean AS locked
+`
+
+// Session-level: hold the connection until UnlockHousekeeping.
+func (q *Queries) TryHousekeepingLock(ctx context.Context, job string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryHousekeepingLock, job)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
+}
+
+const unlockHousekeeping = `-- name: UnlockHousekeeping :one
+SELECT pg_advisory_unlock(hashtextextended('statusly.housekeeping.' || $1::text, 0))::boolean AS unlocked
+`
+
+func (q *Queries) UnlockHousekeeping(ctx context.Context, job string) (bool, error) {
+	row := q.db.QueryRow(ctx, unlockHousekeeping, job)
+	var unlocked bool
+	err := row.Scan(&unlocked)
+	return unlocked, err
+}

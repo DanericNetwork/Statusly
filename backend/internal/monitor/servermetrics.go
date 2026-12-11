@@ -109,13 +109,16 @@ type ServerDisk struct {
 // CPUPercentMax, the highest CPU, and DiskUsedPercent, the fullest disk at
 // its fullest; the byte values are averages too, so they need not be
 // whole. DiskUsedPercent is null when no sample had disks. A sample is a
-// bucket of one, so its CPUPercentMax is its CPUPercent.
+// bucket of one, so its CPUPercentMax is its CPUPercent. Load5 and Load15
+// are null in a bucket rolled up before they were kept.
 type ServerPoint struct {
 	At                  time.Time `json:"at"`
 	Samples             int32     `json:"samples"`
 	CPUPercent          float64   `json:"cpu_percent"`
 	CPUPercentMax       float64   `json:"cpu_percent_max"`
 	Load1               float64   `json:"load1"`
+	Load5               *float64  `json:"load5"`
+	Load15              *float64  `json:"load15"`
 	MemoryUsedBytes     float64   `json:"memory_used_bytes"`
 	MemoryTotalBytes    float64   `json:"memory_total_bytes"`
 	SwapUsedBytes       float64   `json:"swap_used_bytes"`
@@ -127,7 +130,8 @@ type ServerPoint struct {
 
 func serverPointFromRollup(r store.ListServerMetricRollupsRow) ServerPoint {
 	return ServerPoint{
-		At: r.BucketStart.UTC(), Samples: r.Samples, CPUPercent: r.CpuAvg, CPUPercentMax: r.CpuMax, Load1: r.Load1Avg,
+		At: r.BucketStart.UTC(), Samples: r.Samples, CPUPercent: r.CpuAvg, CPUPercentMax: r.CpuMax,
+		Load1: r.Load1Avg, Load5: r.Load5Avg, Load15: r.Load15Avg,
 		MemoryUsedBytes: r.MemoryUsedAvg, MemoryTotalBytes: float64(r.MemoryTotalBytes),
 		SwapUsedBytes: r.SwapUsedAvg, SwapTotalBytes: float64(r.SwapTotalBytes),
 		DiskUsedPercent: r.DiskUsedPercentMax, NetRxBytesPerSecond: r.NetRxAvg, NetTxBytesPerSecond: r.NetTxAvg,
@@ -136,74 +140,124 @@ func serverPointFromRollup(r store.ListServerMetricRollupsRow) ServerPoint {
 
 func serverPointFromSample(r store.ListServerMetricsSinceRow) ServerPoint {
 	return ServerPoint{
-		At: r.CheckedAt.UTC(), Samples: 1, CPUPercent: r.CpuPercent, CPUPercentMax: r.CpuPercent, Load1: r.Load1,
+		At: r.CheckedAt.UTC(), Samples: 1, CPUPercent: r.CpuPercent, CPUPercentMax: r.CpuPercent,
+		Load1: r.Load1, Load5: &r.Load5, Load15: &r.Load15,
 		MemoryUsedBytes: float64(r.MemoryUsedBytes), MemoryTotalBytes: float64(r.MemoryTotalBytes),
 		SwapUsedBytes: float64(r.SwapUsedBytes), SwapTotalBytes: float64(r.SwapTotalBytes),
 		DiskUsedPercent: r.DiskUsedPercent, NetRxBytesPerSecond: r.NetRxBytesPerSecond, NetTxBytesPerSecond: r.NetTxBytesPerSecond,
 	}
 }
 
-// serverSampleFrom reads a stored sample back.
-func serverSampleFrom(row store.ServerMetric) (ServerSample, error) {
-	var disks []servercheck.Disk
-	if err := json.Unmarshal(row.Disks, &disks); err != nil {
-		return ServerSample{}, fmt.Errorf("stored disks: %w", err)
-	}
-	interfaces := []servercheck.Interface{}
-	if err := json.Unmarshal(row.Interfaces, &interfaces); err != nil {
-		return ServerSample{}, fmt.Errorf("stored interfaces: %w", err)
-	}
-	out := ServerSample{
-		CheckedAt: row.CheckedAt.UTC(), CPUPercent: row.CpuPercent, Load1: row.Load1, Load5: row.Load5, Load15: row.Load15,
+// metricsFrom reads a stored sample back as the agent sent it.
+func metricsFrom(row store.ServerMetric) (servercheck.Metrics, error) {
+	m := servercheck.Metrics{
+		CPUPercent: row.CpuPercent, Load1: row.Load1, Load5: row.Load5, Load15: row.Load15,
 		MemoryUsedBytes: row.MemoryUsedBytes, MemoryTotalBytes: row.MemoryTotalBytes,
 		SwapUsedBytes: row.SwapUsedBytes, SwapTotalBytes: row.SwapTotalBytes,
 		UptimeSeconds: row.UptimeSeconds, OS: row.Os, Kernel: row.Kernel,
-		Disks: make([]ServerDisk, len(disks)), Interfaces: interfaces,
 	}
-	for i, d := range disks {
+	if err := json.Unmarshal(row.Disks, &m.Disks); err != nil {
+		return m, fmt.Errorf("stored disks: %w", err)
+	}
+	if err := json.Unmarshal(row.Interfaces, &m.Interfaces); err != nil {
+		return m, fmt.Errorf("stored interfaces: %w", err)
+	}
+	return m, nil
+}
+
+// serverSampleFrom is the sample as the API shows it.
+func serverSampleFrom(at time.Time, m servercheck.Metrics) ServerSample {
+	out := ServerSample{
+		CheckedAt: at.UTC(), CPUPercent: m.CPUPercent, Load1: m.Load1, Load5: m.Load5, Load15: m.Load15,
+		MemoryUsedBytes: m.MemoryUsedBytes, MemoryTotalBytes: m.MemoryTotalBytes,
+		SwapUsedBytes: m.SwapUsedBytes, SwapTotalBytes: m.SwapTotalBytes,
+		UptimeSeconds: m.UptimeSeconds, OS: m.OS, Kernel: m.Kernel,
+		Disks: make([]ServerDisk, len(m.Disks)), Interfaces: m.Interfaces,
+	}
+	if out.Interfaces == nil {
+		out.Interfaces = []servercheck.Interface{}
+	}
+	for i, d := range m.Disks {
 		out.Disks[i] = ServerDisk{Disk: d, UsedPercent: d.UsedPercent()}
 	}
-	return out, nil
+	return out
+}
+
+// latestServerSample reads one monitor's newest sample, or false before
+// the first.
+func (s *Service) latestServerSample(ctx context.Context, id int64) (time.Time, servercheck.Metrics, bool, error) {
+	row, err := s.q.LatestServerMetrics(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, servercheck.Metrics{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, servercheck.Metrics{}, false, fmt.Errorf("latest server metrics: %w", err)
+	}
+	m, err := metricsFrom(row)
+	if err != nil {
+		return time.Time{}, servercheck.Metrics{}, false, err
+	}
+	return row.CheckedAt, m, true, nil
+}
+
+// rangeStart is where a series over rng that ends at now starts: exactly
+// rng.length ago for raw samples, else the start of that bucket.
+func rangeStart(now time.Time, rng statsRange) time.Time {
+	if rng.raw {
+		return now.Add(-rng.length).UTC()
+	}
+	return bucketStart(now.Add(-rng.length), rng.period)
+}
+
+// serverSeries reads one monitor's series over rng from from on: every
+// sample when rng is raw, else the rollups of its period.
+func (s *Service) serverSeries(ctx context.Context, id int64, rng statsRange, from time.Time) ([]ServerPoint, error) {
+	if rng.raw {
+		rows, err := s.q.ListServerMetricsSince(ctx, store.ListServerMetricsSinceParams{MonitorID: id, Since: from})
+		if err != nil {
+			return nil, fmt.Errorf("list server metrics: %w", err)
+		}
+		series := make([]ServerPoint, len(rows))
+		for i, row := range rows {
+			series[i] = serverPointFromSample(row)
+		}
+		return series, nil
+	}
+	rows, err := s.q.ListServerMetricRollups(ctx, store.ListServerMetricRollupsParams{MonitorID: id, Period: rng.period, Since: from})
+	if err != nil {
+		return nil, fmt.Errorf("list server metric rollups: %w", err)
+	}
+	series := make([]ServerPoint, len(rows))
+	for i, row := range rows {
+		series[i] = serverPointFromRollup(row)
+	}
+	return series, nil
+}
+
+// resolution names what one point of a series over rng is.
+func resolution(rng statsRange) string {
+	if rng.raw {
+		return "raw"
+	}
+	return rng.period
 }
 
 // serverMetrics reads one monitor's server metrics over rng, ending now.
 func (s *Service) serverMetrics(ctx context.Context, id int64, name string, rng statsRange) (ServerMetrics, error) {
 	now := s.now()
-	from := bucketStart(now.Add(-rng.length), rng.period)
-	out := ServerMetrics{Range: name, From: from, To: now.UTC(), Resolution: rng.period}
+	from := rangeStart(now, rng)
+	out := ServerMetrics{Range: name, From: from, To: now.UTC(), Resolution: resolution(rng)}
 
-	latest, err := s.q.LatestServerMetrics(ctx, id)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-	case err != nil:
-		return ServerMetrics{}, fmt.Errorf("latest server metrics: %w", err)
-	default:
-		sample, err := serverSampleFrom(latest)
-		if err != nil {
-			return ServerMetrics{}, err
-		}
+	at, m, ok, err := s.latestServerSample(ctx, id)
+	if err != nil {
+		return ServerMetrics{}, err
+	}
+	if ok {
+		sample := serverSampleFrom(at, m)
 		out.Latest = &sample
 	}
-
-	if rng.raw {
-		rows, err := s.q.ListServerMetricsSince(ctx, store.ListServerMetricsSinceParams{MonitorID: id, Since: now.Add(-rng.length)})
-		if err != nil {
-			return ServerMetrics{}, fmt.Errorf("list server metrics: %w", err)
-		}
-		out.Resolution = "raw"
-		out.Series = make([]ServerPoint, len(rows))
-		for i, row := range rows {
-			out.Series[i] = serverPointFromSample(row)
-		}
-		return out, nil
-	}
-	rows, err := s.q.ListServerMetricRollups(ctx, store.ListServerMetricRollupsParams{MonitorID: id, Period: rng.period, Since: from})
-	if err != nil {
-		return ServerMetrics{}, fmt.Errorf("list server metric rollups: %w", err)
-	}
-	out.Series = make([]ServerPoint, len(rows))
-	for i, row := range rows {
-		out.Series[i] = serverPointFromRollup(row)
+	if out.Series, err = s.serverSeries(ctx, id, rng, from); err != nil {
+		return ServerMetrics{}, err
 	}
 	return out, nil
 }

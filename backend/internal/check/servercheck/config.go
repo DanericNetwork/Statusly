@@ -38,9 +38,9 @@ type DiskThreshold struct {
 	Percent *float64 `json:"percent"`
 }
 
-// parse decodes and checks a config and fills in the defaults. A problem
-// with one setting is a check.FieldErrors.
-func parse(raw json.RawMessage) (Config, error) {
+// ParseConfig decodes and checks a config and fills in the defaults. A
+// problem with one setting is a check.FieldErrors.
+func ParseConfig(raw json.RawMessage) (Config, error) {
 	var c Config
 	if err := check.Decode(raw, &c); err != nil {
 		return c, err
@@ -103,9 +103,9 @@ func parse(raw json.RawMessage) (Config, error) {
 
 const percentMessage = "Use 0 to 100 percent."
 
-// diskThreshold is the threshold for a mount: its own entry, else
+// MountPercent is the threshold for a mount: its own entry, else
 // DiskPercent. 0 means the mount isn't checked.
-func (c Config) diskThreshold(mount string) float64 {
+func (c Config) MountPercent(mount string) float64 {
 	for _, d := range c.Disks {
 		if d.Mount == mount {
 			return *d.Percent

@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityIcon, BellIcon, PanelsTopLeftIcon, ServerIcon, SettingsIcon, SirenIcon, UsersIcon, WrenchIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, BellIcon, CpuIcon, PanelsTopLeftIcon, ServerIcon, SettingsIcon, SirenIcon, UsersIcon, WrenchIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -25,12 +25,13 @@ import { UserMenu } from "./user-menu";
 
 type Entry = {
   href: string;
-  label: "monitors" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents";
+  label: "monitors" | "servers" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents";
   icon: LucideIcon;
 };
 
 const MEMBER_ENTRIES: Entry[] = [
   { href: "/monitors", label: "monitors", icon: ActivityIcon },
+  { href: "/servers", label: "servers", icon: CpuIcon },
   { href: "/status-pages", label: "statusPages", icon: PanelsTopLeftIcon },
   { href: "/incidents", label: "incidents", icon: SirenIcon },
   { href: "/notifications", label: "notifications", icon: BellIcon },

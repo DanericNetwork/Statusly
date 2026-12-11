@@ -10,9 +10,77 @@ import (
 	"time"
 )
 
+const buildServerDiskRollups = `-- name: BuildServerDiskRollups :execrows
+INSERT INTO server_disk_rollups (monitor_id, bucket_start, mount, samples, used_percent_avg, used_percent_max)
+SELECT
+    s.monitor_id,
+    date_trunc('hour', s.checked_at, 'UTC'),
+    d.mount,
+    count(*),
+    avg(d.used_percent),
+    max(d.used_percent)
+FROM server_metrics s
+CROSS JOIN LATERAL (
+    SELECT (e ->> 'mount')::text AS mount,
+        (CASE WHEN (e ->> 'used_bytes')::double precision + (e ->> 'available_bytes')::double precision > 0
+            THEN 100 * (e ->> 'used_bytes')::double precision
+                / ((e ->> 'used_bytes')::double precision + (e ->> 'available_bytes')::double precision)
+            ELSE 0
+        END)::double precision AS used_percent
+    FROM jsonb_array_elements(s.disks) AS e
+) d
+WHERE s.checked_at >= $1
+GROUP BY s.monitor_id, date_trunc('hour', s.checked_at, 'UTC'), d.mount
+ON CONFLICT (monitor_id, bucket_start, mount) DO UPDATE SET
+    samples = EXCLUDED.samples,
+    used_percent_avg = EXCLUDED.used_percent_avg,
+    used_percent_max = EXCLUDED.used_percent_max
+`
+
+// (Re)builds every hourly bucket per mount from the samples checked at or
+// after since, which is the start of an hour, like
+// BuildServerMetricRollups. How full a disk is counts like
+// servercheck.Disk.UsedPercent.
+func (q *Queries) BuildServerDiskRollups(ctx context.Context, since time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, buildServerDiskRollups, since)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const buildServerInterfaceRollups = `-- name: BuildServerInterfaceRollups :execrows
+INSERT INTO server_interface_rollups (monitor_id, bucket_start, name, samples, rx_avg, tx_avg)
+SELECT
+    s.monitor_id,
+    date_trunc('hour', s.checked_at, 'UTC'),
+    (e ->> 'name')::text,
+    count(*),
+    avg((e ->> 'rx_bytes_per_second')::double precision),
+    avg((e ->> 'tx_bytes_per_second')::double precision)
+FROM server_metrics s
+CROSS JOIN LATERAL jsonb_array_elements(s.interfaces) AS e
+WHERE s.checked_at >= $1
+GROUP BY s.monitor_id, date_trunc('hour', s.checked_at, 'UTC'), (e ->> 'name')::text
+ON CONFLICT (monitor_id, bucket_start, name) DO UPDATE SET
+    samples = EXCLUDED.samples,
+    rx_avg = EXCLUDED.rx_avg,
+    tx_avg = EXCLUDED.tx_avg
+`
+
+// (Re)builds every hourly bucket per network interface from the samples
+// checked at or after since, like BuildServerDiskRollups.
+func (q *Queries) BuildServerInterfaceRollups(ctx context.Context, since time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, buildServerInterfaceRollups, since)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const buildServerMetricRollups = `-- name: BuildServerMetricRollups :execrows
 INSERT INTO server_metric_rollups (
-    monitor_id, period, bucket_start, samples, cpu_avg, cpu_max, load1_avg,
+    monitor_id, period, bucket_start, samples, cpu_avg, cpu_max, load1_avg, load5_avg, load15_avg,
     memory_used_avg, memory_total_bytes, swap_used_avg, swap_total_bytes,
     disk_used_percent_max, net_rx_avg, net_tx_avg
 )
@@ -24,6 +92,8 @@ SELECT
     avg(cpu_percent),
     max(cpu_percent),
     avg(load1),
+    avg(load5),
+    avg(load15),
     avg(memory_used_bytes)::double precision,
     max(memory_total_bytes),
     avg(swap_used_bytes)::double precision,
@@ -39,6 +109,8 @@ ON CONFLICT (monitor_id, period, bucket_start) DO UPDATE SET
     cpu_avg = EXCLUDED.cpu_avg,
     cpu_max = EXCLUDED.cpu_max,
     load1_avg = EXCLUDED.load1_avg,
+    load5_avg = EXCLUDED.load5_avg,
+    load15_avg = EXCLUDED.load15_avg,
     memory_used_avg = EXCLUDED.memory_used_avg,
     memory_total_bytes = EXCLUDED.memory_total_bytes,
     swap_used_avg = EXCLUDED.swap_used_avg,
@@ -159,8 +231,138 @@ func (q *Queries) LatestServerMetrics(ctx context.Context, monitorID int64) (Ser
 	return i, err
 }
 
+const listServerDiskRollups = `-- name: ListServerDiskRollups :many
+SELECT bucket_start, mount, used_percent_avg, used_percent_max
+FROM server_disk_rollups
+WHERE monitor_id = $1 AND bucket_start >= $2
+ORDER BY mount, bucket_start
+`
+
+type ListServerDiskRollupsParams struct {
+	MonitorID int64
+	Since     time.Time
+}
+
+type ListServerDiskRollupsRow struct {
+	BucketStart    time.Time
+	Mount          string
+	UsedPercentAvg float64
+	UsedPercentMax float64
+}
+
+// One monitor's hourly buckets per mount from since on, by mount.
+func (q *Queries) ListServerDiskRollups(ctx context.Context, arg ListServerDiskRollupsParams) ([]ListServerDiskRollupsRow, error) {
+	rows, err := q.db.Query(ctx, listServerDiskRollups, arg.MonitorID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListServerDiskRollupsRow
+	for rows.Next() {
+		var i ListServerDiskRollupsRow
+		if err := rows.Scan(
+			&i.BucketStart,
+			&i.Mount,
+			&i.UsedPercentAvg,
+			&i.UsedPercentMax,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listServerInterfaceRollups = `-- name: ListServerInterfaceRollups :many
+SELECT bucket_start, name, rx_avg, tx_avg
+FROM server_interface_rollups
+WHERE monitor_id = $1 AND bucket_start >= $2
+ORDER BY name, bucket_start
+`
+
+type ListServerInterfaceRollupsParams struct {
+	MonitorID int64
+	Since     time.Time
+}
+
+type ListServerInterfaceRollupsRow struct {
+	BucketStart time.Time
+	Name        string
+	RxAvg       float64
+	TxAvg       float64
+}
+
+// One monitor's hourly buckets per interface from since on, by name.
+func (q *Queries) ListServerInterfaceRollups(ctx context.Context, arg ListServerInterfaceRollupsParams) ([]ListServerInterfaceRollupsRow, error) {
+	rows, err := q.db.Query(ctx, listServerInterfaceRollups, arg.MonitorID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListServerInterfaceRollupsRow
+	for rows.Next() {
+		var i ListServerInterfaceRollupsRow
+		if err := rows.Scan(
+			&i.BucketStart,
+			&i.Name,
+			&i.RxAvg,
+			&i.TxAvg,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listServerMetricDetailsSince = `-- name: ListServerMetricDetailsSince :many
+SELECT checked_at, disks, interfaces
+FROM server_metrics
+WHERE monitor_id = $1 AND checked_at > $2
+ORDER BY checked_at
+`
+
+type ListServerMetricDetailsSinceParams struct {
+	MonitorID int64
+	Since     time.Time
+}
+
+type ListServerMetricDetailsSinceRow struct {
+	CheckedAt  time.Time
+	Disks      []byte
+	Interfaces []byte
+}
+
+// Every mount and interface of one monitor's samples after since, for the
+// charts per mount and per interface.
+func (q *Queries) ListServerMetricDetailsSince(ctx context.Context, arg ListServerMetricDetailsSinceParams) ([]ListServerMetricDetailsSinceRow, error) {
+	rows, err := q.db.Query(ctx, listServerMetricDetailsSince, arg.MonitorID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListServerMetricDetailsSinceRow
+	for rows.Next() {
+		var i ListServerMetricDetailsSinceRow
+		if err := rows.Scan(&i.CheckedAt, &i.Disks, &i.Interfaces); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listServerMetricRollups = `-- name: ListServerMetricRollups :many
-SELECT bucket_start, samples, cpu_avg, cpu_max, load1_avg, memory_used_avg, memory_total_bytes,
+SELECT bucket_start, samples, cpu_avg, cpu_max, load1_avg, load5_avg, load15_avg, memory_used_avg, memory_total_bytes,
     swap_used_avg, swap_total_bytes, disk_used_percent_max, net_rx_avg, net_tx_avg
 FROM server_metric_rollups
 WHERE monitor_id = $1 AND period = $2 AND bucket_start >= $3
@@ -179,6 +381,8 @@ type ListServerMetricRollupsRow struct {
 	CpuAvg             float64
 	CpuMax             float64
 	Load1Avg           float64
+	Load5Avg           *float64
+	Load15Avg          *float64
 	MemoryUsedAvg      float64
 	MemoryTotalBytes   int64
 	SwapUsedAvg        float64
@@ -205,6 +409,8 @@ func (q *Queries) ListServerMetricRollups(ctx context.Context, arg ListServerMet
 			&i.CpuAvg,
 			&i.CpuMax,
 			&i.Load1Avg,
+			&i.Load5Avg,
+			&i.Load15Avg,
 			&i.MemoryUsedAvg,
 			&i.MemoryTotalBytes,
 			&i.SwapUsedAvg,
@@ -224,7 +430,7 @@ func (q *Queries) ListServerMetricRollups(ctx context.Context, arg ListServerMet
 }
 
 const listServerMetricsSince = `-- name: ListServerMetricsSince :many
-SELECT checked_at, cpu_percent, load1, memory_used_bytes, memory_total_bytes, swap_used_bytes, swap_total_bytes,
+SELECT checked_at, cpu_percent, load1, load5, load15, memory_used_bytes, memory_total_bytes, swap_used_bytes, swap_total_bytes,
     disk_used_percent, net_rx_bytes_per_second, net_tx_bytes_per_second
 FROM server_metrics
 WHERE monitor_id = $1 AND checked_at > $2
@@ -240,6 +446,8 @@ type ListServerMetricsSinceRow struct {
 	CheckedAt           time.Time
 	CpuPercent          float64
 	Load1               float64
+	Load5               float64
+	Load15              float64
 	MemoryUsedBytes     int64
 	MemoryTotalBytes    int64
 	SwapUsedBytes       int64
@@ -262,6 +470,8 @@ func (q *Queries) ListServerMetricsSince(ctx context.Context, arg ListServerMetr
 			&i.CheckedAt,
 			&i.CpuPercent,
 			&i.Load1,
+			&i.Load5,
+			&i.Load15,
 			&i.MemoryUsedBytes,
 			&i.MemoryTotalBytes,
 			&i.SwapUsedBytes,
@@ -278,6 +488,30 @@ func (q *Queries) ListServerMetricsSince(ctx context.Context, arg ListServerMetr
 		return nil, err
 	}
 	return items, nil
+}
+
+const pruneServerDiskRollups = `-- name: PruneServerDiskRollups :execrows
+DELETE FROM server_disk_rollups WHERE bucket_start < $1
+`
+
+func (q *Queries) PruneServerDiskRollups(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneServerDiskRollups, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const pruneServerInterfaceRollups = `-- name: PruneServerInterfaceRollups :execrows
+DELETE FROM server_interface_rollups WHERE bucket_start < $1
+`
+
+func (q *Queries) PruneServerInterfaceRollups(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneServerInterfaceRollups, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const pruneServerMetricRollups = `-- name: PruneServerMetricRollups :execrows

@@ -353,7 +353,7 @@ export type ChartPoint = { at: number; latency: number | null };
 // measured, so paused time shows as a gap rather than a line drawn across
 // it. A raw series breaks wherever two points are more than two intervals
 // apart; a bucketed one has every bucket from `from` to `to`.
-function timeline<P extends { at: string }, V extends object>(
+export function timeline<P extends { at: string }, V extends object>(
   range: { resolution: Stats["resolution"]; from: string; to: string; series: readonly P[] },
   intervalSeconds: number,
   value: (point: P) => V,

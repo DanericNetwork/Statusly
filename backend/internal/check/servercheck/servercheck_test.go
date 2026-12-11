@@ -67,7 +67,7 @@ func TestParse(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parse(json.RawMessage(tt.config))
+			got, err := ParseConfig(json.RawMessage(tt.config))
 			var fields check.FieldErrors
 			switch {
 			case tt.fields != nil:
@@ -95,7 +95,7 @@ func show(c Config) string {
 func TestEvaluate(t *testing.T) {
 	cfg := func(raw string) Config {
 		t.Helper()
-		c, err := parse(json.RawMessage(raw))
+		c, err := ParseConfig(json.RawMessage(raw))
 		if err != nil {
 			t.Fatal(err)
 		}

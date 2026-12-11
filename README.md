@@ -27,9 +27,12 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     public-status/     a status page as the public sees it, with one component per style in styles/
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
+    servers/           the server charts with their threshold lines (metric-chart.tsx) and the newest sample
+                       (snapshot.tsx), shared by the server pages and the monitor page
     setup/             the setup wizard's steps
   hooks/               React hooks: use-live-events.ts (live updates), use-agent-summaries.ts (agent names for
-                       locations); use-mobile.ts comes from the shadcn CLI
+                       locations), use-coalesced.ts (one read at a time, for pages that read again on events),
+                       use-duration.ts (durations such as "2 h 5 min"); use-mobile.ts comes from the shadcn CLI
   i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
@@ -38,7 +41,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        status-pages.ts (status pages client), public-status.ts (a status page's public data),
                        incidents.ts (incidents client),
                        maintenance.ts (maintenance windows client), agents.ts (agents client, location names and
-                       the install commands),
+                       the install commands), servers.ts (servers client and its chart points),
                        http.ts (URL and header helpers for forms), backend.ts (BACKEND_URL for server code)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup;
                        404s a status page that isn't published
@@ -73,8 +76,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
                        worker
   internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
-  internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine and
-                       uptime stats
+  internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine,
+                       uptime stats and the /api/servers routes of the server pages
   internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos and favicons
   internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
@@ -495,7 +498,9 @@ The tables:
 | `check_results` | One row per check: `checked_at`, `status` (`up` or `down`), `latency_ms`, a short `message`, the `source` location and `maintenance` (checked while the monitor was in maintenance). Indexed by monitor and time (the latest results, one monitor over a range) and by time alone (every monitor over a range). |
 | `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). `check_rollup_backfill` holds the oldest `checked_at` of agent results that arrived too late for the regular builds; the next build starts there and clears it. |
 | `server_metrics` | One row per sample of a [server monitor](#server-monitors), keyed by monitor and `checked_at`: CPU, load, memory, swap, the fullest disk's `disk_used_percent`, the network rates summed over the interfaces, uptime, OS and kernel in columns, and every mount and interface in `disks` and `interfaces` (`jsonb`). Indexed by time for pruning. |
-| `server_metric_rollups` | The samples per monitor per hour and per UTC day, like `check_rollups`: `samples`, average and highest CPU, average load, memory, swap and network, and the fullest disk's highest percentage. |
+| `server_metric_rollups` | The samples per monitor per hour and per UTC day, like `check_rollups`: `samples`, average and highest CPU, average load (1, 5 and 15 minutes), memory, swap and network, and the fullest disk's highest percentage. |
+| `server_disk_rollups` | Each mount of a server monitor's samples per UTC hour, for the [server pages](#servers): `samples` that had it, and how full it was on average and at its fullest. Keyed by monitor, start and mount; indexed by start for pruning. |
+| `server_interface_rollups` | Each network interface of a server monitor's samples per UTC hour: `samples` that had it and its average receive and send rates. Keyed by monitor, start and name; indexed by start for pruning. |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
 Deleting a monitor deletes its locations, results, rollups, server metrics, events and channel links with it, and removes it from every [status page](#status-pages) and [incident](#incidents).
@@ -767,16 +772,39 @@ Type `server` (`backend/internal/check/servercheck`) runs only on an [agent](#ag
     ghcr.io/danericnetwork/statusly-backend:latest agent run
   ```
 
-* **Storing.** The master stores each sample with its result, in the same transaction, in `server_metrics`. A sample that isn't sane (a negative or infinite number, CPU above 100%, more than 32 disks or interfaces) is logged and skipped; the result still counts. `build_rollups` sums the samples up into `server_metric_rollups` with the check rollups, and `prune_check_results` and `prune_check_rollups` prune them with the results and rollups (`retention_raw_days`, `retention_rollup_days`).
+* **Storing.** The master stores each sample with its result, in the same transaction, in `server_metrics`. A sample that isn't sane (a negative or infinite number, CPU above 100%, more than 32 disks or interfaces) is logged and skipped; the result still counts. `build_rollups` sums the samples up into `server_metric_rollups` with the check rollups, and each mount and interface per hour into `server_disk_rollups` and `server_interface_rollups` for the [server pages](#servers); `prune_check_results` and `prune_check_rollups` prune them with the results and rollups (`retention_raw_days`, `retention_rollup_days`).
 * **Revoking the agent** moves its server monitor to the master like its other monitors; there it is `down` ("this monitor type runs from an agent; choose one in its settings") until it is moved to another agent. Its metrics stay.
 
 The answer of `GET /api/monitors/{id}/server-metrics`:
 
 | Field | What it is |
 | -- | -- |
-| `range`, `from`, `to`, `resolution` | As in the [stats](#uptime-stats): `raw` for `24h`, `hour` for `7d`, `day` for `30d` and `90d` |
+| `range`, `from`, `to`, `resolution` | As in the [stats](#uptime-stats): `raw` for `24h`, `hour` for `7d`, `day` for `30d` and `90d`. For `24h`, `from` is exactly 24 hours ago |
 | `latest` | The newest sample, whatever the range, or `null` before the first: `{"checked_at", "cpu_percent", "load1", "load5", "load15", "memory_used_bytes", "memory_total_bytes", "swap_used_bytes", "swap_total_bytes", "uptime_seconds", "os", "kernel", "disks", "interfaces"}`; each disk `{"mount", "fs_type", "used_bytes", "available_bytes", "total_bytes", "used_percent"}`, each interface `{"name", "rx_bytes_per_second", "tx_bytes_per_second"}` |
-| `series` | Oldest first: `{"at", "samples", "cpu_percent", "cpu_percent_max", "load1", "memory_used_bytes", "memory_total_bytes", "swap_used_bytes", "swap_total_bytes", "disk_used_percent", "net_rx_bytes_per_second", "net_tx_bytes_per_second"}`. A raw point is one sample; a bucket has the averages, the highest CPU and the fullest disk's highest percentage. `disk_used_percent` is `null` without disks |
+| `series` | Oldest first: `{"at", "samples", "cpu_percent", "cpu_percent_max", "load1", "load5", "load15", "memory_used_bytes", "memory_total_bytes", "swap_used_bytes", "swap_total_bytes", "disk_used_percent", "net_rx_bytes_per_second", "net_tx_bytes_per_second"}`. A raw point is one sample; a bucket has the averages, the highest CPU and the fullest disk's highest percentage. `disk_used_percent` is `null` without disks; `load5` and `load15` are `null` in a bucket rolled up before they were kept (before migration 21) whose samples were pruned |
+
+### Servers
+
+Every [agent](#agents) runs on a server, and its [server monitor](#server-monitors) reports that server's health, so the server pages show each agent as a server. An agent without a server monitor is a server without metrics. A server monitor whose agent was revoked runs on the master and belongs to no server; its [monitor page](#the-monitor-page) still shows its metrics. The routes live in `backend/internal/monitor/servers.go`; they need a session, like the monitor routes.
+
+* **Thresholds and breaches.** A server carries its monitor's thresholds with the defaults filled in, an off one (`0`) as `null`, and `breaches`: the thresholds its newest sample is past, worked out by `servercheck.Breaches`, the same code the check uses. A value is past its threshold when it is above it.
+* **Ranges.** `1h` and `24h` are every sample; `7d` and `30d` are the hourly rollups, so 30 days of a sample a minute is 720 points rather than 43,200, read from the rollups' primary keys. The rollups trail the samples by up to 5 minutes, like the [stats](#uptime-stats); buckets without samples are left out.
+* **Mounts and interfaces.** Each gets a series of its own: in a raw range read from the samples' `disks` and `interfaces`, else from `server_disk_rollups` (how full on average and at its fullest per hour) and `server_interface_rollups` (the average rates per hour). A mount or interface shows from its first point in the range on, so one added later starts there.
+* **Live.** There is no event of its own: each sample arrives with its monitor's `check_result`, a change of status with `monitor_state`, and an agent going offline or online with `agent_state`.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/servers` | signed in | `{"servers"}`, by agent name |
+| `GET /api/servers/{id}` | signed in | `{"server"}` for the agent `id`; `404` for an unknown id |
+| `GET /api/servers/{id}/metrics` | signed in | `?range=1h`, `24h`, `7d` or `30d` (default `24h`) → the history; `400` with `fields.range` for another range, `404` for an unknown id and with `"code": "no_monitor"` for an agent without a server monitor |
+
+A server is `{"id", "name", "status", "last_seen_at", "hostname", "os", "arch", "version", "monitor", "thresholds", "latest", "breaches"}`: the agent's id, name, status (`pending`, `online`, `offline`), last call and what it reported about its host; `monitor` its server monitor `{"id", "name", "status", "status_since", "interval_seconds"}` or `null`; `thresholds` `{"cpu_percent", "memory_percent", "disk_percent", "load", "disks"}` (each mount of its own `{"mount", "percent"}`, `null` when the mount is ignored; `disk_percent` is for every other mount) or `null` without a monitor; `latest` the newest sample as in `server-metrics`, or `null`; and `breaches`, each `{"metric", "mount", "value", "threshold"}` (`metric` `cpu`, `memory`, `load` or `disk`; `mount` only for a disk). The history is `{"range", "from", "to", "resolution", "series", "disks", "interfaces"}`: `resolution` `raw` or `hour`, `from` exactly the range ago for raw and the start of the first hour else, `series` as in `server-metrics`, `disks` each `{"mount", "points"}` with points `{"at", "used_percent", "used_percent_max"}`, and `interfaces` each `{"name", "points"}` with points `{"at", "rx_bytes_per_second", "tx_bytes_per_second"}`, by name, oldest first.
+
+**The server pages** in the web app (`app/(app)/servers/`, **Servers** in the sidebar):
+
+* **`/servers`** lists every agent by name with its status (the agent's while it is pending or offline, else its server monitor's), CPU (with the 1-minute load), memory, the fullest disk, uptime and when it was last seen. A breached value is red with a warning sign and the row counts the breaches. An agent without a server monitor shows dashes and says so. Each `check_result` of a listed server monitor (or from an agent without one, which may be a new one), each `monitor_state` of one, each `agent_state` and every reconnect reads the list again, one read at a time (`useCoalesced`).
+* **`/servers/[id]`** shows the agent's status and server monitor (a link to its monitor page), the host (hostname, OS, kernel, architecture, agent version, uptime, interval), the newest sample with its breaches in red, and charts over `1h`, `24h`, `7d` or `30d`: CPU, load (1, 5 and 15 minutes), memory and swap, one per mount and one per interface. Each chart with a threshold draws it as a dashed red line; when the chart goes above it, the band above the line is shaded, each point above it gets a red dot and the title an "Above threshold" badge. In hourly ranges the busiest sample and the fullest the disk got are held against the threshold, since the check counts any sample above it. Lines break where no sample was taken, as on the monitor page. Each sample of its monitor reads the server and the chosen range again.
+* **The monitor page** of a server monitor that runs on an agent links to its server page ("Open server page"). Both use the charts and the sample view in `components/servers/`.
 
 ### Uptime stats
 

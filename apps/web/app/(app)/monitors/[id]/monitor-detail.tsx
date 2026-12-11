@@ -327,7 +327,12 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
       </section>
 
       {isServer ? (
-        <ServerMetricsSection monitorId={monitor.id} intervalSeconds={monitor.interval_seconds} reload={serverReload} />
+        <ServerMetricsSection
+          monitorId={monitor.id}
+          intervalSeconds={monitor.interval_seconds}
+          agentId={monitor.location !== MASTER ? Number(monitor.location) : null}
+          reload={serverReload}
+        />
       ) : (
         <Card>
           <CardHeader>

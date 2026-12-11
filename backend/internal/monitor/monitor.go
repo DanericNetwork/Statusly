@@ -1,5 +1,7 @@
 // Package monitor owns monitors: what to check, how often and from where.
-// It serves the /api/monitors routes and the push route, /api/push/{token}.
+// It serves the /api/monitors routes, the push route, /api/push/{token},
+// and the /api/servers routes, which show each agent's server monitor as
+// its server (servers.go).
 // Every write sends NOTIFY monitors_changed in its transaction, so the
 // check engine picks the change up on commit.
 //

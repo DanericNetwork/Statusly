@@ -146,7 +146,7 @@ func TestPublicPage(t *testing.T) {
 	wantKeys(t, "the answer", got.body, "status_page")
 	wantKeys(t, "the page", page,
 		"title", "description", "footer_text", "style", "theme", "accent_color", "show_uptime", "show_response_times",
-		"history_days", "noindex", "logo_url", "favicon_url", "status", "groups")
+		"history_days", "noindex", "logo_url", "favicon_url", "status", "incidents", "maintenance", "groups")
 	groups, _ := page.(map[string]any)["groups"].([]any)
 	if len(groups) == 0 {
 		t.Fatalf("no groups: %s", got.raw)
@@ -154,9 +154,9 @@ func TestPublicPage(t *testing.T) {
 	for _, g := range groups {
 		wantKeys(t, "a group", g, "name", "monitors")
 		for _, m := range g.(map[string]any)["monitors"].([]any) {
-			wantKeys(t, "a monitor", m, "name", "status", "uptime", "latency_ms", "days")
+			wantKeys(t, "a monitor", m, "name", "status", "incident_impact", "uptime", "latency_ms", "days")
 			for _, d := range m.(map[string]any)["days"].([]any) {
-				wantKeys(t, "a day", d, "at", "checks", "up", "latency_ms")
+				wantKeys(t, "a day", d, "at", "checks", "up", "latency_ms", "incidents")
 			}
 		}
 	}
@@ -297,13 +297,36 @@ func TestOverall(t *testing.T) {
 		want     Overall
 	}{
 		{nil, OverallUnknown},
-		{[]string{"pending", "paused"}, OverallUnknown},
-		{[]string{"up", "paused", "pending"}, OverallOperational},
+		{[]string{"pending", "paused", "maintenance"}, OverallUnknown},
+		{[]string{"up", "paused", "pending", "maintenance"}, OverallOperational},
 		{[]string{"up", "down"}, OverallPartialOutage},
 		{[]string{"down", "down", "paused"}, OverallMajorOutage},
 	} {
 		if got := overall(tc.statuses); got != tc.want {
 			t.Errorf("overall(%v) = %q, want %q", tc.statuses, got, tc.want)
+		}
+	}
+}
+
+// An open incident makes the page as a whole at least as bad as its
+// impact, whatever the monitors say; it never makes it look better.
+func TestOverallWithIncident(t *testing.T) {
+	for _, tc := range []struct {
+		monitors Overall
+		impact   string
+		want     Overall
+	}{
+		{OverallOperational, "none", OverallOperational},
+		{OverallUnknown, "none", OverallUnknown},
+		{OverallOperational, "minor", OverallDegraded},
+		{OverallUnknown, "minor", OverallDegraded},
+		{OverallOperational, "major", OverallPartialOutage},
+		{OverallOperational, "critical", OverallMajorOutage},
+		{OverallPartialOutage, "minor", OverallPartialOutage},
+		{OverallMajorOutage, "major", OverallMajorOutage},
+	} {
+		if got := worse(tc.monitors, impactOverall(tc.impact)); got != tc.want {
+			t.Errorf("%s with a %s incident = %q, want %q", tc.monitors, tc.impact, got, tc.want)
 		}
 	}
 }

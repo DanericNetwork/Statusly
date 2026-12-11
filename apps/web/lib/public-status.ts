@@ -4,22 +4,31 @@
 // (components/public-status).
 
 import { request } from "./api";
+import type { Impact, IncidentStatus } from "./incidents";
 import type { MonitorStatus } from "./monitors";
 import type { StatusPageTheme } from "./status-pages";
 
-// The state of the page as a whole, from its monitors: unknown while none
-// of them has an up or down status.
-export type OverallStatus = "operational" | "partial_outage" | "major_outage" | "unknown";
+// The state of the page as a whole, from its monitors and its open
+// incidents: unknown while no monitor has an up or down status and no open
+// incident says more. degraded is a minor incident.
+export type OverallStatus = "operational" | "degraded" | "partial_outage" | "major_outage" | "unknown";
 
-// One UTC day of a monitor's history: its checks, how many were up, and
-// their average response time (null when none was measured, or while the
-// page hides response times).
-export type PublicDay = { at: string; checks: number; up: number; latency_ms: number | null };
+// An incident as a day of the history names it.
+export type PublicDayIncident = { title: string; impact: Impact };
+
+// One UTC day of a monitor's history: its checks, how many were up, their
+// average response time (null when none was measured, or while the page
+// hides response times), and the page's incidents that affected the
+// monitor that day.
+export type PublicDay = { at: string; checks: number; up: number; latency_ms: number | null; incidents: PublicDayIncident[] };
 
 export type PublicMonitor = {
   // The page's display name, or the monitor's name when none is set.
   name: string;
   status: MonitorStatus;
+  // The worst impact of the page's open incidents that affect the monitor,
+  // or null.
+  incident_impact: Impact | null;
   // Uptime over the days shown, as a percentage; null without checks.
   uptime: number | null;
   // The average response time over the days shown; null when none was
@@ -30,6 +39,33 @@ export type PublicMonitor = {
 };
 
 export type PublicGroup = { name: string; monitors: PublicMonitor[] };
+
+// One post on an incident's timeline. The message is Markdown.
+export type PublicIncidentUpdate = { status: IncidentStatus; message: string; created_at: string };
+
+// An incident as a status page shows it. monitors are the display names
+// of the affected monitors on the page; updates are newest first.
+export type PublicIncident = {
+  title: string;
+  impact: Impact;
+  status: IncidentStatus;
+  started_at: string;
+  resolved_at: string | null;
+  monitors: string[];
+  updates: PublicIncidentUpdate[];
+};
+
+// One occurrence of a maintenance window: in effect (active), still to
+// come, or (in the history) over. monitors are the display names of the
+// covered monitors on the page.
+export type PublicMaintenance = {
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string;
+  active: boolean;
+  monitors: string[];
+};
 
 export type PublicStatusPage = {
   title: string;
@@ -43,6 +79,10 @@ export type PublicStatusPage = {
   history_days: number;
   logo_url: string | null;
   status: OverallStatus;
+  // The open incidents, the latest to start first.
+  incidents: PublicIncident[];
+  // Maintenance in effect, then maintenance starting within 7 days.
+  maintenance: PublicMaintenance[];
   groups: PublicGroup[];
 };
 
@@ -64,9 +104,23 @@ export async function fetchPublishedStatusPage(slug: string): Promise<PublishedS
   return (await request<{ status_page: PublishedStatusPage }>("GET", publicStatusUrl(slug))).status_page;
 }
 
-// Operational while every monitor that is up or down is up, a major outage
-// when all of them are down, a partial outage in between. Pending, paused
-// and maintenance monitors don't count.
+// One entry of a page's history: a resolved incident or a finished
+// maintenance occurrence.
+export type PublicHistoryItem = { incident: PublicIncident } | { maintenance: PublicMaintenance };
+
+// One page of what ended in the last 90 days, the latest to end first.
+// pages is how many pages there are, at least 1.
+export type PublicHistory = { items: PublicHistoryItem[]; page: number; pages: number };
+
+// The history of a page, one page (from 1) at a time.
+export function publicHistoryUrl(slug: string, page: number): string {
+  return `${publicStatusUrl(slug)}/history?page=${page}`;
+}
+
+// The state of the page from its monitors alone (the preview has no
+// incidents): operational while every monitor that is up or down is up, a
+// major outage when all of them are down, a partial outage in between.
+// Pending, paused and maintenance monitors don't count.
 export function overallStatus(statuses: readonly MonitorStatus[]): OverallStatus {
   const known = statuses.filter((s) => s === "up" || s === "down");
   if (known.length === 0) return "unknown";

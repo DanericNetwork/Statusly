@@ -26,7 +26,9 @@ function averageLatency(series: StatsPoint[], from: number): number | null {
 
 // The public data of a page as it would be with the editor's values and
 // layout: what the public page will show once saved, from the monitors'
-// current status and their daily history (as far as it has loaded).
+// current status and their daily history (as far as it has loaded). The
+// preview shows no incidents or maintenance: they come and go on their
+// own, apart from the page's settings.
 export function previewPage(
   values: StatusPageValues,
   layout: Layout,
@@ -42,10 +44,11 @@ export function previewPage(
       const latency = new Map(series.map((p) => [Date.parse(p.at), p.latency_avg_ms]));
       const days = dayBar(series, now)
         .slice(-values.history_days)
-        .map((d) => ({ ...d, latency_ms: latency.get(Date.parse(d.at)) ?? null }));
+        .map((d) => ({ ...d, latency_ms: latency.get(Date.parse(d.at)) ?? null, incidents: [] }));
       return {
         name: m.display_name.trim() || monitors.get(m.monitor_id)?.name || m.monitor_name,
         status: monitors.get(m.monitor_id)?.status ?? "pending",
+        incident_impact: null,
         uptime: barUptime(days),
         latency_ms: days.length > 0 ? averageLatency(series, Date.parse(days[0].at)) : null,
         days,
@@ -64,6 +67,8 @@ export function previewPage(
     history_days: values.history_days,
     logo_url: logoUrl,
     status: overallStatus(groups.flatMap((g) => g.monitors.map((m) => m.status))),
+    incidents: [],
+    maintenance: [],
     groups,
   };
 }

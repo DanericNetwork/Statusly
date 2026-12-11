@@ -296,6 +296,47 @@ func (q *Queries) GetStatusPageImage(ctx context.Context, arg GetStatusPageImage
 	return i, err
 }
 
+const listPublicIncidentUpdates = `-- name: ListPublicIncidentUpdates :many
+SELECT incident_id, status, message, created_at
+FROM incident_updates
+WHERE incident_id = ANY($1::bigint[])
+ORDER BY incident_id, created_at DESC, id DESC
+`
+
+type ListPublicIncidentUpdatesRow struct {
+	IncidentID int64
+	Status     string
+	Message    string
+	CreatedAt  time.Time
+}
+
+// The timelines of the incidents in incident_ids, newest first, without
+// their authors: a status page doesn't say who wrote an update.
+func (q *Queries) ListPublicIncidentUpdates(ctx context.Context, incidentIds []int64) ([]ListPublicIncidentUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, listPublicIncidentUpdates, incidentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPublicIncidentUpdatesRow
+	for rows.Next() {
+		var i ListPublicIncidentUpdatesRow
+		if err := rows.Scan(
+			&i.IncidentID,
+			&i.Status,
+			&i.Message,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicStatusPageMonitors = `-- name: ListPublicStatusPageMonitors :many
 SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
     coalesce(spm.display_name, m.name) AS name, m.status
@@ -425,6 +466,88 @@ func (q *Queries) ListStatusPageImageInfo(ctx context.Context, statusPageID *int
 			&i.Kind,
 			&i.ContentType,
 			&i.Size,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStatusPageIncidentMonitors = `-- name: ListStatusPageIncidentMonitors :many
+SELECT im.incident_id, im.monitor_id
+FROM incident_monitors im
+JOIN status_page_monitors spm ON spm.monitor_id = im.monitor_id AND spm.status_page_id = $1
+JOIN status_page_groups g ON g.id = spm.group_id
+WHERE im.incident_id = ANY($2::bigint[])
+ORDER BY im.incident_id, g.position, spm.position
+`
+
+type ListStatusPageIncidentMonitorsParams struct {
+	StatusPageID int64
+	IncidentIds  []int64
+}
+
+// Which of a page's monitors each incident in incident_ids affects, in
+// the page's order. Affected monitors that aren't on the page don't show.
+func (q *Queries) ListStatusPageIncidentMonitors(ctx context.Context, arg ListStatusPageIncidentMonitorsParams) ([]IncidentMonitor, error) {
+	rows, err := q.db.Query(ctx, listStatusPageIncidentMonitors, arg.StatusPageID, arg.IncidentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IncidentMonitor
+	for rows.Next() {
+		var i IncidentMonitor
+		if err := rows.Scan(&i.IncidentID, &i.MonitorID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStatusPageIncidents = `-- name: ListStatusPageIncidents :many
+SELECT i.id, i.title, i.impact, i.status, i.started_at, i.resolved_at, i.created_at, i.updated_at
+FROM incidents i
+JOIN incident_status_pages isp ON isp.incident_id = i.id
+WHERE isp.status_page_id = $1
+    AND (i.resolved_at IS NULL OR i.resolved_at >= $2::timestamptz)
+ORDER BY i.resolved_at IS NOT NULL, coalesce(i.resolved_at, i.started_at) DESC, i.id DESC
+`
+
+type ListStatusPageIncidentsParams struct {
+	StatusPageID int64
+	Since        time.Time
+}
+
+// The incidents a page shows that are open, or were resolved at or after
+// since: open ones first, the latest to start on top, then resolved ones,
+// the latest to be resolved on top.
+func (q *Queries) ListStatusPageIncidents(ctx context.Context, arg ListStatusPageIncidentsParams) ([]Incident, error) {
+	rows, err := q.db.Query(ctx, listStatusPageIncidents, arg.StatusPageID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Incident
+	for rows.Next() {
+		var i Incident
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Impact,
+			&i.Status,
+			&i.StartedAt,
+			&i.ResolvedAt,
+			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err

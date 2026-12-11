@@ -1,16 +1,19 @@
 "use client";
 
 import { cn } from "cn";
-import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, type LucideIcon } from "lucide-react";
+import { ArrowRightIcon, CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 
 import type { OverallStatus, PublicStatusPage } from "@/lib/public-status";
 
+import { Notices } from "./notices";
 import { pageStyle } from "./styles";
 
 const BANNERS: Record<OverallStatus, { icon: LucideIcon; className: string }> = {
   operational: { icon: CircleCheckIcon, className: "border-success/40 bg-success/10 [&_svg]:text-success" },
+  degraded: { icon: CircleAlertIcon, className: "border-warning/40 bg-warning/10 [&_svg]:text-warning" },
   partial_outage: { icon: CircleAlertIcon, className: "border-warning/40 bg-warning/10 [&_svg]:text-warning" },
   major_outage: { icon: CircleXIcon, className: "border-destructive/40 bg-destructive/10 [&_svg]:text-destructive" },
   unknown: { icon: CircleDashedIcon, className: "bg-card [&_svg]:text-muted-foreground" },
@@ -46,24 +49,23 @@ function useThemeClass(theme: PublicStatusPage["theme"]): string | undefined {
   return theme === "auto" ? system : theme;
 }
 
-// A status page as visitors see it: logo, title and description, the
-// state of the page as a whole, the monitors in the page's style, and the
-// footer. It brings its own theme and accent colour, so it looks the same
-// on the public page and in the editor's preview, whatever the app's theme.
-// The public page puts its language switcher in the toolbar above it.
-export function StatusPageView({
+// What every public view of a page shares: its theme and accent colour,
+// logo, title and description, and footer. It brings its own theme and
+// accent colour, so it looks the same on the public page and in the
+// editor's preview, whatever the app's theme. The public pages put their
+// language switcher in the toolbar above it.
+export function StatusPageFrame({
   page,
   className,
   toolbar,
+  children,
 }: {
-  page: PublicStatusPage;
+  page: Pick<PublicStatusPage, "title" | "description" | "footer_text" | "theme" | "accent_color" | "logo_url">;
   className?: string;
   toolbar?: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const t = useTranslations("PublicStatus");
   const themeClass = useThemeClass(page.theme);
-  const style = pageStyle(page.style);
-  const banner = BANNERS[page.status];
   const accent = page.accent_color
     ? ({
         "--primary": page.accent_color,
@@ -88,21 +90,58 @@ export function StatusPageView({
           {page.description && <p className="max-w-prose whitespace-pre-line text-muted-foreground">{page.description}</p>}
         </header>
 
-        <div role="status" className={cn("flex items-center gap-3 border p-4 shadow-node", banner.className)}>
-          <banner.icon className="size-5 shrink-0" aria-hidden />
-          <p className="font-medium">{t(`overall.${page.status}`)}</p>
-        </div>
-
-        {page.groups.some((g) => g.monitors.length > 0) ? (
-          <style.View page={page} />
-        ) : (
-          <p className="text-center text-sm text-muted-foreground">{t("empty")}</p>
-        )}
+        {children}
 
         {page.footer_text && (
           <footer className="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground">{page.footer_text}</footer>
         )}
       </div>
     </div>
+  );
+}
+
+// A status page as visitors see it: the state of the page as a whole, the
+// open incidents and the maintenance, and the monitors in the page's
+// style. The public page links to the history under the monitors.
+export function StatusPageView({
+  page,
+  className,
+  toolbar,
+  historyHref,
+}: {
+  page: PublicStatusPage;
+  className?: string;
+  toolbar?: React.ReactNode;
+  historyHref?: string;
+}) {
+  const t = useTranslations("PublicStatus");
+  const style = pageStyle(page.style);
+  const banner = BANNERS[page.status];
+
+  return (
+    <StatusPageFrame page={page} className={className} toolbar={toolbar}>
+      <div role="status" className={cn("flex items-center gap-3 border p-4 shadow-node", banner.className)}>
+        <banner.icon className="size-5 shrink-0" aria-hidden />
+        <p className="font-medium">{t(`overall.${page.status}`)}</p>
+      </div>
+
+      <Notices page={page} />
+
+      {page.groups.some((g) => g.monitors.length > 0) ? (
+        <style.View page={page} />
+      ) : (
+        <p className="text-center text-sm text-muted-foreground">{t("empty")}</p>
+      )}
+
+      {historyHref && (
+        <Link
+          href={historyHref}
+          className="inline-flex items-center gap-1.5 self-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          {t("historyLink")}
+          <ArrowRightIcon className="size-3.5" aria-hidden />
+        </Link>
+      )}
+    </StatusPageFrame>
   );
 }

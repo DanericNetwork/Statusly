@@ -1184,6 +1184,7 @@
   "PublicStatus": {
     "overall": {
       "operational": "All systems operational",
+      "degraded": "Some systems have problems",
       "partial_outage": "Some systems are down",
       "major_outage": "All systems are down",
       "unknown": "No status yet"
@@ -1206,7 +1207,33 @@
     "today": "Today",
     "empty": "No monitors on this page yet.",
     "updated": "Updated {time}",
-    "metaDescription": "The current status and uptime of {title}."
+    "metaDescription": "The current status and uptime of {title}.",
+    "notices": "Incidents and maintenance",
+    "impact": {
+      "none": "No impact",
+      "minor": "Minor impact",
+      "major": "Major impact",
+      "critical": "Critical impact"
+    },
+    "affects": "Affects {monitors}",
+    "timeRange": "{from} – {to}",
+    "earlierUpdates": "{count, plural, one {# earlier update} other {# earlier updates}}",
+    "maintenance": {
+      "active": "Maintenance in progress",
+      "scheduled": "Scheduled maintenance",
+      "done": "Maintenance completed"
+    },
+    "incidentMark": "Ongoing incident",
+    "historyLink": "Past incidents and maintenance",
+    "historyTitle": "History",
+    "historyMetaTitle": "History · {title}",
+    "historyDescription": "Incidents and maintenance of the last 90 days.",
+    "historyEmpty": "No incidents or maintenance in the last 90 days.",
+    "historyBack": "Current status",
+    "historyPages": "History pages",
+    "historyNewer": "Newer",
+    "historyOlder": "Older",
+    "historyPage": "Page {page} of {pages}"
   },
   "Maintenance": {
     "title": "Maintenance",

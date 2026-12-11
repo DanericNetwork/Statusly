@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -33,22 +34,35 @@ const publicImageCacheControl = "public, max-age=86400"
 
 const day = 24 * time.Hour
 
-// Overall is the state of a page as a whole, from its monitors.
+// Overall is the state of a page as a whole, from its monitors and its
+// open incidents.
 type Overall string
 
-// The overall states. Unknown is a page none of whose monitors is up or
-// down yet.
+// The overall states, the mildest first. Unknown is a page none of whose
+// monitors is up or down yet, and without an open incident that says more.
 const (
+	OverallUnknown       Overall = "unknown"
 	OverallOperational   Overall = "operational"
+	OverallDegraded      Overall = "degraded"
 	OverallPartialOutage Overall = "partial_outage"
 	OverallMajorOutage   Overall = "major_outage"
-	OverallUnknown       Overall = "unknown"
 )
+
+// overallOrder ranks the overall states, the mildest first.
+var overallOrder = []Overall{OverallUnknown, OverallOperational, OverallDegraded, OverallPartialOutage, OverallMajorOutage}
+
+// worse returns the worse of two overall states.
+func worse(a, b Overall) Overall {
+	if slices.Index(overallOrder, b) > slices.Index(overallOrder, a) {
+		return b
+	}
+	return a
+}
 
 // overall is operational while every monitor that is up or down is up, a
 // major outage when all of them are down, and a partial outage in between.
-// Pending and paused monitors don't count. The web app's preview computes
-// the same (overallStatus in lib/public-status.ts).
+// Pending, paused and maintenance monitors don't count. The web app's
+// preview computes the same (overallStatus in lib/public-status.ts).
 func overall(statuses []string) Overall {
 	var known, down int
 	for _, s := range statuses {
@@ -72,25 +86,43 @@ func overall(statuses []string) Overall {
 	}
 }
 
+// impactOverall is the overall state an open incident with impact calls
+// for, whatever its monitors say: an incident is what people know before
+// the checks do. An incident without impact changes nothing.
+func impactOverall(impact string) Overall {
+	switch impact {
+	case "minor":
+		return OverallDegraded
+	case "major":
+		return OverallPartialOutage
+	case "critical":
+		return OverallMajorOutage
+	default:
+		return OverallUnknown
+	}
+}
+
 // PublicPage is a published page as anyone may see it. It holds only what
 // the page shows: never a monitor's own settings, URL, host or check
 // messages, nor anything about drafts. Uptime and response times are null
 // when the page hides them.
 type PublicPage struct {
-	Title             string        `json:"title"`
-	Description       string        `json:"description"`
-	FooterText        string        `json:"footer_text"`
-	Style             Style         `json:"style"`
-	Theme             string        `json:"theme"`
-	AccentColor       *string       `json:"accent_color"`
-	ShowUptime        bool          `json:"show_uptime"`
-	ShowResponseTimes bool          `json:"show_response_times"`
-	HistoryDays       int           `json:"history_days"`
-	Noindex           bool          `json:"noindex"`
-	LogoURL           *string       `json:"logo_url"`
-	FaviconURL        *string       `json:"favicon_url"`
-	Status            Overall       `json:"status"`
-	Groups            []PublicGroup `json:"groups"`
+	Title             string              `json:"title"`
+	Description       string              `json:"description"`
+	FooterText        string              `json:"footer_text"`
+	Style             Style               `json:"style"`
+	Theme             string              `json:"theme"`
+	AccentColor       *string             `json:"accent_color"`
+	ShowUptime        bool                `json:"show_uptime"`
+	ShowResponseTimes bool                `json:"show_response_times"`
+	HistoryDays       int                 `json:"history_days"`
+	Noindex           bool                `json:"noindex"`
+	LogoURL           *string             `json:"logo_url"`
+	FaviconURL        *string             `json:"favicon_url"`
+	Status            Overall             `json:"status"`
+	Incidents         []PublicIncident    `json:"incidents"`
+	Maintenance       []PublicMaintenance `json:"maintenance"`
+	Groups            []PublicGroup       `json:"groups"`
 }
 
 // PublicGroup is a group of a public page; groups without monitors are
@@ -104,31 +136,43 @@ type PublicGroup struct {
 // own name when the page sets none, its status, and its history over the
 // page's days. Uptime is a percentage of the checks that were up, and the
 // response time an average in milliseconds; each is null without checks.
+// IncidentImpact is the worst impact of the page's open incidents that
+// affect the monitor, or null.
 type PublicMonitor struct {
-	Name      string      `json:"name"`
-	Status    string      `json:"status"`
-	Uptime    *float64    `json:"uptime"`
-	LatencyMs *float64    `json:"latency_ms"`
-	Days      []PublicDay `json:"days"`
+	Name           string      `json:"name"`
+	Status         string      `json:"status"`
+	IncidentImpact *string     `json:"incident_impact"`
+	Uptime         *float64    `json:"uptime"`
+	LatencyMs      *float64    `json:"latency_ms"`
+	Days           []PublicDay `json:"days"`
 }
 
 // PublicDay is one UTC day of a monitor's history. A day without checks,
 // such as paused time or one before the monitor existed, has zeros. The
 // response time is the day's average in milliseconds, for the cards
-// style's sparkline; null when none was measured.
+// style's sparkline; null when none was measured. Incidents are the
+// page's incidents that affected the monitor that day.
 type PublicDay struct {
-	At        time.Time `json:"at"`
-	Checks    int32     `json:"checks"`
-	Up        int32     `json:"up"`
-	LatencyMs *float64  `json:"latency_ms"`
+	At        time.Time           `json:"at"`
+	Checks    int32               `json:"checks"`
+	Up        int32               `json:"up"`
+	LatencyMs *float64            `json:"latency_ms"`
+	Incidents []PublicDayIncident `json:"incidents"`
 }
 
-// publicRoutes are the routes anyone may call: a published page's data
-// and its images. They need no session or CSRF token, and are limited per
-// client IP.
+// PublicDayIncident is an incident as a day of the history names it.
+type PublicDayIncident struct {
+	Title  string `json:"title"`
+	Impact string `json:"impact"`
+}
+
+// publicRoutes are the routes anyone may call: a published page's data,
+// its history and its images. They need no session or CSRF token, and are
+// limited per client IP.
 func (s *Service) publicRoutes() map[string]http.Handler {
 	return map[string]http.Handler{
 		"GET /api/public/status/{slug}":         s.limited(s.servePublic),
+		"GET /api/public/status/{slug}/history": s.limited(s.serveHistory),
 		"GET /api/public/status/{slug}/logo":    s.limited(s.servePublicImage(kindLogo)),
 		"GET /api/public/status/{slug}/favicon": s.limited(s.servePublicImage(kindFavicon)),
 	}
@@ -150,19 +194,29 @@ func (s *Service) limited(h http.HandlerFunc) http.Handler {
 	})
 }
 
-// servePublic answers with a published page's public data. A draft is as
-// unknown as a slug no page has: 404. HEAD only says whether the page is
-// there, without reading its monitors, for the web app's check before it
-// renders the page.
-func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
+// published reads the published page at the request's slug. A draft is as
+// unknown as a slug no page has: it answers 404, and false. So does any
+// other failure, with its own answer.
+func (s *Service) published(w http.ResponseWriter, r *http.Request) (store.StatusPage, bool) {
 	row, err := s.q.GetPublishedStatusPage(r.Context(), r.PathValue("slug"))
 	if errors.Is(err, pgx.ErrNoRows) {
 		w.Header().Set("Cache-Control", "no-store")
 		writeNotFound(w)
-		return
+		return row, false
 	}
 	if err != nil {
 		s.internalError(w, r, fmt.Errorf("get published status page: %w", err))
+		return row, false
+	}
+	return row, true
+}
+
+// servePublic answers with a published page's public data. HEAD only says
+// whether the page is there, without reading its monitors, for the web
+// app's check before it renders the page.
+func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
+	row, ok := s.published(w, r)
+	if !ok {
 		return
 	}
 	if r.Method == http.MethodHead {
@@ -182,6 +236,7 @@ func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
 // publicPage reads the public data of a published page.
 func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage, error) {
 	ctx := r.Context()
+	now := s.now()
 	images, err := s.q.ListStatusPageImageInfo(ctx, &row.ID)
 	if err != nil {
 		return PublicPage{}, fmt.Errorf("list status page images: %w", err)
@@ -192,10 +247,31 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 	}
 	// The current UTC day and the history_days - 1 before it.
 	days := int(row.HistoryDays)
-	from := s.now().UTC().Truncate(day).Add(-time.Duration(days-1) * day)
+	from := now.UTC().Truncate(day).Add(-time.Duration(days-1) * day)
 	rollups, err := s.q.ListStatusPageDailyRollups(ctx, store.ListStatusPageDailyRollupsParams{StatusPageID: row.ID, Since: from})
 	if err != nil {
 		return PublicPage{}, fmt.Errorf("list status page rollups: %w", err)
+	}
+	onPage := pageMonitorsOf(monitors)
+	// Every incident open during the days shown, for the days' tooltips;
+	// the open ones are also the page's notices.
+	incidents, affects, err := s.pageIncidents(ctx, row.ID, from)
+	if err != nil {
+		return PublicPage{}, err
+	}
+	var openIDs []int64
+	for _, inc := range incidents {
+		if inc.ResolvedAt == nil {
+			openIDs = append(openIDs, inc.ID)
+		}
+	}
+	updates, err := s.publicUpdates(ctx, openIDs)
+	if err != nil {
+		return PublicPage{}, err
+	}
+	notices, err := s.pageMaintenance(ctx, onPage, now)
+	if err != nil {
+		return PublicPage{}, err
 	}
 
 	p := PublicPage{
@@ -209,6 +285,8 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 		ShowResponseTimes: row.ShowResponseTimes,
 		HistoryDays:       days,
 		Noindex:           row.Noindex,
+		Incidents:         []PublicIncident{},
+		Maintenance:       []PublicMaintenance{},
 		Groups:            []PublicGroup{},
 	}
 	for _, img := range images {
@@ -218,6 +296,41 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 			p.LogoURL = &url
 		case kindFavicon:
 			p.FaviconURL = &url
+		}
+	}
+
+	// What the open incidents and the maintenance in effect say about
+	// each monitor, and the incidents of each monitor's days.
+	impacts := map[int64]string{}
+	dayIncidents := map[int64][][]PublicDayIncident{}
+	for _, inc := range incidents {
+		open := inc.ResolvedAt == nil
+		if open {
+			p.Incidents = append(p.Incidents, publicIncident(inc, affects[inc.ID], onPage, updates[inc.ID]))
+		}
+		first, last, ok := daySpan(inc, from, days, now)
+		for _, id := range affects[inc.ID] {
+			if open && impactRank(inc.Impact) > impactRank(impacts[id]) {
+				impacts[id] = inc.Impact
+			}
+			if !ok {
+				continue
+			}
+			if dayIncidents[id] == nil {
+				dayIncidents[id] = make([][]PublicDayIncident, days)
+			}
+			for i := first; i <= last; i++ {
+				dayIncidents[id][i] = append(dayIncidents[id][i], PublicDayIncident{Title: inc.Title, Impact: inc.Impact})
+			}
+		}
+	}
+	inMaintenance := map[int64]bool{}
+	for _, n := range notices {
+		p.Maintenance = append(p.Maintenance, n.public)
+		if n.public.Active {
+			for _, id := range n.monitorIDs {
+				inMaintenance[id] = true
+			}
 		}
 	}
 
@@ -232,7 +345,20 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 			p.Groups = append(p.Groups, PublicGroup{Name: m.GroupName, Monitors: []PublicMonitor{}})
 			last = m.GroupID
 		}
+		// A window in effect shows at once, also before the windows are
+		// applied to the monitors, so the notice and the monitor agree.
+		if inMaintenance[m.MonitorID] && m.Status != monitor.StatusPaused {
+			m.Status = monitor.StatusMaintenance
+		}
 		pm := publicMonitor(m, byMonitor[m.MonitorID], from, days)
+		if impact, ok := impacts[m.MonitorID]; ok {
+			pm.IncidentImpact = &impact
+		}
+		for i, list := range dayIncidents[m.MonitorID] {
+			if list != nil {
+				pm.Days[i].Incidents = list
+			}
+		}
 		if !row.ShowUptime {
 			pm.Uptime = nil
 		}
@@ -247,7 +373,32 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 		statuses = append(statuses, m.Status)
 	}
 	p.Status = overall(statuses)
+	for _, inc := range p.Incidents {
+		p.Status = worse(p.Status, impactOverall(inc.Impact))
+	}
 	return p, nil
+}
+
+// daySpan returns the first and last of the days shown (from on, days of
+// them) that an incident was open on, or false when it wasn't open on any.
+// An open incident runs until now.
+func daySpan(inc store.Incident, from time.Time, days int, now time.Time) (first, last int, ok bool) {
+	end := now
+	if inc.ResolvedAt != nil {
+		end = *inc.ResolvedAt
+	}
+	if end.Before(from) {
+		return 0, 0, false
+	}
+	first = 0
+	if inc.StartedAt.After(from) {
+		first = int(inc.StartedAt.Sub(from) / day)
+	}
+	last = min(int(end.Sub(from)/day), days-1)
+	if first > last {
+		return 0, 0, false
+	}
+	return first, last, true
 }
 
 // publicMonitor builds a monitor's public history from its daily rollups
@@ -256,6 +407,7 @@ func publicMonitor(m store.ListPublicStatusPageMonitorsRow, rollups []store.List
 	pm := PublicMonitor{Name: m.Name, Status: m.Status, Days: make([]PublicDay, days)}
 	for i := range pm.Days {
 		pm.Days[i].At = from.Add(time.Duration(i) * day)
+		pm.Days[i].Incidents = []PublicDayIncident{}
 	}
 	var checks, up int64
 	var latencySum float64

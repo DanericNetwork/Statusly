@@ -65,6 +65,7 @@ export function PublicStatus({ slug, initial, fetchedAt }: { slug: string; initi
       <StatusPageView
         page={data.page}
         className="flex-1"
+        historyHref={`/status/${encodeURIComponent(slug)}/history`}
         toolbar={
           <>
             <p className="font-mono text-xs text-muted-foreground">

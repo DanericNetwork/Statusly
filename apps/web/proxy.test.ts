@@ -53,6 +53,8 @@ describe("proxy", () => {
     const visit = (path: string) =>
       proxy(new NextRequest(`http://localhost${path}`, { headers: { "x-forwarded-for": "198.51.100.7" } }));
     expect(getRewrittenUrl(await visit("/status/draft"))).toBe("http://localhost/_status-page-not-found");
+    expect(getRewrittenUrl(await visit("/status/draft/history"))).toBe("http://localhost/_status-page-not-found");
+    expect(getRewrittenUrl(await visit("/status/acme/history"))).toBeNull();
     const acme = await visit("/status/acme");
     expect(getRewrittenUrl(acme)).toBeNull();
     expect(getRedirectUrl(acme)).toBeNull();

@@ -66,6 +66,151 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
         Some systems are down
       </p>
     </div>
+    <section
+      aria-label="Incidents and maintenance"
+      class="flex flex-col gap-3"
+    >
+      <article
+        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert mt-0.5 size-4 shrink-0 text-warning"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+              />
+              <path
+                d="M12 9v4"
+              />
+              <path
+                d="M12 17h.01"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Slow API responses
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-warning"
+            >
+              Major impact
+            </span>
+             · 
+            Identified
+          </p>
+        </header>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects API
+        </p>
+        <div
+          class="flex flex-col gap-1.5"
+        >
+          <div
+            class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
+          >
+            <p>
+              A 
+              <strong>
+                database
+              </strong>
+               index is missing.
+            </p>
+          </div>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Identified
+             · 
+            <time
+              datetime="2026-12-11T08:30:00Z"
+            >
+              Dec 11, 8:30 AM UTC
+            </time>
+          </p>
+        </div>
+      </article>
+      <article
+        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-wrench mt-0.5 size-4 shrink-0 text-maintenance"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Database upgrade
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-maintenance"
+            >
+              Scheduled maintenance
+            </span>
+          </p>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Dec 13, 1:00 AM – 3:00 AM UTC
+          </p>
+        </header>
+        <p
+          class="text-sm whitespace-pre-line"
+        >
+          The portal may be slow.
+        </p>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects Customer portal and API
+        </p>
+      </article>
+    </section>
     <div
       class="flex flex-col gap-8"
     >
@@ -96,10 +241,13 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 flex-1 truncate font-medium"
+                class="min-w-0 truncate font-medium"
               >
                 Customer portal
               </span>
+              <span
+                class="flex-1"
+              />
               <span
                 class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
@@ -418,10 +566,41 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 flex-1 truncate font-medium"
+                class="min-w-0 truncate font-medium"
               >
                 API
               </span>
+              <span
+                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert size-3.5"
+                  fill="none"
+                  height="24"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="24"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                  />
+                  <path
+                    d="M12 9v4"
+                  />
+                  <path
+                    d="M12 17h.01"
+                  />
+                </svg>
+                Ongoing incident
+              </span>
+              <span
+                class="flex-1"
+              />
               <span
                 class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
@@ -739,19 +918,44 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
               class="flex items-center gap-3"
             >
               <span
-                aria-label="Paused"
+                aria-label="Under maintenance"
                 class="relative inline-flex size-2.5 shrink-0"
                 role="img"
               >
                 <span
-                  class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                  class="relative inline-flex size-full rounded-full bg-maintenance"
                 />
               </span>
               <span
-                class="min-w-0 flex-1 truncate font-medium"
+                class="min-w-0 truncate font-medium"
               >
                 Legacy
               </span>
+              <span
+                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-wrench size-3.5"
+                  fill="none"
+                  height="24"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="24"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+                  />
+                </svg>
+                Under maintenance
+              </span>
+              <span
+                class="flex-1"
+              />
               <span
                 class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               />
@@ -1125,6 +1329,151 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
         Some systems are down
       </p>
     </div>
+    <section
+      aria-label="Incidents and maintenance"
+      class="flex flex-col gap-3"
+    >
+      <article
+        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert mt-0.5 size-4 shrink-0 text-warning"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+              />
+              <path
+                d="M12 9v4"
+              />
+              <path
+                d="M12 17h.01"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Slow API responses
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-warning"
+            >
+              Major impact
+            </span>
+             · 
+            Identified
+          </p>
+        </header>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects API
+        </p>
+        <div
+          class="flex flex-col gap-1.5"
+        >
+          <div
+            class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
+          >
+            <p>
+              A 
+              <strong>
+                database
+              </strong>
+               index is missing.
+            </p>
+          </div>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Identified
+             · 
+            <time
+              datetime="2026-12-11T08:30:00Z"
+            >
+              Dec 11, 8:30 AM UTC
+            </time>
+          </p>
+        </div>
+      </article>
+      <article
+        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-wrench mt-0.5 size-4 shrink-0 text-maintenance"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Database upgrade
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-maintenance"
+            >
+              Scheduled maintenance
+            </span>
+          </p>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Dec 13, 1:00 AM – 3:00 AM UTC
+          </p>
+        </header>
+        <p
+          class="text-sm whitespace-pre-line"
+        >
+          The portal may be slow.
+        </p>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects Customer portal and API
+        </p>
+      </article>
+    </section>
     <div
       class="flex flex-col gap-8"
     >
@@ -1155,10 +1504,13 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 flex-1 truncate font-medium"
+                class="min-w-0 truncate font-medium"
               >
                 Customer portal
               </span>
+              <span
+                class="flex-1"
+              />
               <span
                 class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
@@ -1477,10 +1829,41 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 flex-1 truncate font-medium"
+                class="min-w-0 truncate font-medium"
               >
                 API
               </span>
+              <span
+                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert size-3.5"
+                  fill="none"
+                  height="24"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="24"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                  />
+                  <path
+                    d="M12 9v4"
+                  />
+                  <path
+                    d="M12 17h.01"
+                  />
+                </svg>
+                Ongoing incident
+              </span>
+              <span
+                class="flex-1"
+              />
               <span
                 class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
@@ -1798,19 +2181,44 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
               class="flex items-center gap-3"
             >
               <span
-                aria-label="Paused"
+                aria-label="Under maintenance"
                 class="relative inline-flex size-2.5 shrink-0"
                 role="img"
               >
                 <span
-                  class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                  class="relative inline-flex size-full rounded-full bg-maintenance"
                 />
               </span>
               <span
-                class="min-w-0 flex-1 truncate font-medium"
+                class="min-w-0 truncate font-medium"
               >
                 Legacy
               </span>
+              <span
+                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="lucide lucide-wrench size-3.5"
+                  fill="none"
+                  height="24"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  width="24"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+                  />
+                </svg>
+                Under maintenance
+              </span>
+              <span
+                class="flex-1"
+              />
               <span
                 class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               />
@@ -2184,6 +2592,151 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
         Some systems are down
       </p>
     </div>
+    <section
+      aria-label="Incidents and maintenance"
+      class="flex flex-col gap-3"
+    >
+      <article
+        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert mt-0.5 size-4 shrink-0 text-warning"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+              />
+              <path
+                d="M12 9v4"
+              />
+              <path
+                d="M12 17h.01"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Slow API responses
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-warning"
+            >
+              Major impact
+            </span>
+             · 
+            Identified
+          </p>
+        </header>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects API
+        </p>
+        <div
+          class="flex flex-col gap-1.5"
+        >
+          <div
+            class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
+          >
+            <p>
+              A 
+              <strong>
+                database
+              </strong>
+               index is missing.
+            </p>
+          </div>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Identified
+             · 
+            <time
+              datetime="2026-12-11T08:30:00Z"
+            >
+              Dec 11, 8:30 AM UTC
+            </time>
+          </p>
+        </div>
+      </article>
+      <article
+        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-wrench mt-0.5 size-4 shrink-0 text-maintenance"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Database upgrade
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-maintenance"
+            >
+              Scheduled maintenance
+            </span>
+          </p>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Dec 13, 1:00 AM – 3:00 AM UTC
+          </p>
+        </header>
+        <p
+          class="text-sm whitespace-pre-line"
+        >
+          The portal may be slow.
+        </p>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects Customer portal and API
+        </p>
+      </article>
+    </section>
     <div
       class="flex flex-col gap-8"
     >
@@ -2281,6 +2834,34 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                   </span>
                   Down
                 </span>
+                <span
+                  class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert size-3.5"
+                    fill="none"
+                    height="24"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                    width="24"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                    />
+                    <path
+                      d="M12 9v4"
+                    />
+                    <path
+                      d="M12 17h.01"
+                    />
+                  </svg>
+                  Ongoing incident
+                </span>
               </div>
               <p
                 class="font-mono text-sm tabular-nums"
@@ -2344,10 +2925,10 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                     class="relative inline-flex size-2.5 shrink-0"
                   >
                     <span
-                      class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                      class="relative inline-flex size-full rounded-full bg-maintenance"
                     />
                   </span>
-                  Paused
+                  Under maintenance
                 </span>
               </div>
               <p
@@ -2435,6 +3016,151 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
         Some systems are down
       </p>
     </div>
+    <section
+      aria-label="Incidents and maintenance"
+      class="flex flex-col gap-3"
+    >
+      <article
+        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert mt-0.5 size-4 shrink-0 text-warning"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+              />
+              <path
+                d="M12 9v4"
+              />
+              <path
+                d="M12 17h.01"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Slow API responses
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-warning"
+            >
+              Major impact
+            </span>
+             · 
+            Identified
+          </p>
+        </header>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects API
+        </p>
+        <div
+          class="flex flex-col gap-1.5"
+        >
+          <div
+            class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
+          >
+            <p>
+              A 
+              <strong>
+                database
+              </strong>
+               index is missing.
+            </p>
+          </div>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Identified
+             · 
+            <time
+              datetime="2026-12-11T08:30:00Z"
+            >
+              Dec 11, 8:30 AM UTC
+            </time>
+          </p>
+        </div>
+      </article>
+      <article
+        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-wrench mt-0.5 size-4 shrink-0 text-maintenance"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Database upgrade
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-maintenance"
+            >
+              Scheduled maintenance
+            </span>
+          </p>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Dec 13, 1:00 AM – 3:00 AM UTC
+          </p>
+        </header>
+        <p
+          class="text-sm whitespace-pre-line"
+        >
+          The portal may be slow.
+        </p>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects Customer portal and API
+        </p>
+      </article>
+    </section>
     <div
       class="flex flex-col gap-8"
     >
@@ -2532,6 +3258,34 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                   </span>
                   Down
                 </span>
+                <span
+                  class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                >
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert size-3.5"
+                    fill="none"
+                    height="24"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                    width="24"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                    />
+                    <path
+                      d="M12 9v4"
+                    />
+                    <path
+                      d="M12 17h.01"
+                    />
+                  </svg>
+                  Ongoing incident
+                </span>
               </div>
               <p
                 class="font-mono text-sm tabular-nums"
@@ -2595,10 +3349,10 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                     class="relative inline-flex size-2.5 shrink-0"
                   >
                     <span
-                      class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                      class="relative inline-flex size-full rounded-full bg-maintenance"
                     />
                   </span>
-                  Paused
+                  Under maintenance
                 </span>
               </div>
               <p
@@ -2686,6 +3440,151 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
         Some systems are down
       </p>
     </div>
+    <section
+      aria-label="Incidents and maintenance"
+      class="flex flex-col gap-3"
+    >
+      <article
+        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert mt-0.5 size-4 shrink-0 text-warning"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+              />
+              <path
+                d="M12 9v4"
+              />
+              <path
+                d="M12 17h.01"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Slow API responses
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-warning"
+            >
+              Major impact
+            </span>
+             · 
+            Identified
+          </p>
+        </header>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects API
+        </p>
+        <div
+          class="flex flex-col gap-1.5"
+        >
+          <div
+            class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
+          >
+            <p>
+              A 
+              <strong>
+                database
+              </strong>
+               index is missing.
+            </p>
+          </div>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Identified
+             · 
+            <time
+              datetime="2026-12-11T08:30:00Z"
+            >
+              Dec 11, 8:30 AM UTC
+            </time>
+          </p>
+        </div>
+      </article>
+      <article
+        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-wrench mt-0.5 size-4 shrink-0 text-maintenance"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Database upgrade
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-maintenance"
+            >
+              Scheduled maintenance
+            </span>
+          </p>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Dec 13, 1:00 AM – 3:00 AM UTC
+          </p>
+        </header>
+        <p
+          class="text-sm whitespace-pre-line"
+        >
+          The portal may be slow.
+        </p>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects Customer portal and API
+        </p>
+      </article>
+    </section>
     <div
       class="flex flex-col gap-8"
     >
@@ -2713,10 +3612,13 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate text-sm font-medium"
+              class="min-w-0 truncate text-sm font-medium"
             >
               Customer portal
             </span>
+            <span
+              class="flex-1"
+            />
             <span
               class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
@@ -2736,10 +3638,41 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate text-sm font-medium"
+              class="min-w-0 truncate text-sm font-medium"
             >
               API
             </span>
+            <span
+              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert size-3.5"
+                fill="none"
+                height="24"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                />
+                <path
+                  d="M12 9v4"
+                />
+                <path
+                  d="M12 17h.01"
+                />
+              </svg>
+              Ongoing incident
+            </span>
+            <span
+              class="flex-1"
+            />
             <span
               class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
@@ -2758,19 +3691,44 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
             class="flex items-center gap-3 px-4 py-2.5"
           >
             <span
-              aria-label="Paused"
+              aria-label="Under maintenance"
               class="relative inline-flex size-2.5 shrink-0"
               role="img"
             >
               <span
-                class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                class="relative inline-flex size-full rounded-full bg-maintenance"
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate text-sm font-medium"
+              class="min-w-0 truncate text-sm font-medium"
             >
               Legacy
             </span>
+            <span
+              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-wrench size-3.5"
+                fill="none"
+                height="24"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+                />
+              </svg>
+              Under maintenance
+            </span>
+            <span
+              class="flex-1"
+            />
             <span
               class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
@@ -2855,6 +3813,151 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
         Some systems are down
       </p>
     </div>
+    <section
+      aria-label="Incidents and maintenance"
+      class="flex flex-col gap-3"
+    >
+      <article
+        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert mt-0.5 size-4 shrink-0 text-warning"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+              />
+              <path
+                d="M12 9v4"
+              />
+              <path
+                d="M12 17h.01"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Slow API responses
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-warning"
+            >
+              Major impact
+            </span>
+             · 
+            Identified
+          </p>
+        </header>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects API
+        </p>
+        <div
+          class="flex flex-col gap-1.5"
+        >
+          <div
+            class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
+          >
+            <p>
+              A 
+              <strong>
+                database
+              </strong>
+               index is missing.
+            </p>
+          </div>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Identified
+             · 
+            <time
+              datetime="2026-12-11T08:30:00Z"
+            >
+              Dec 11, 8:30 AM UTC
+            </time>
+          </p>
+        </div>
+      </article>
+      <article
+        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      >
+        <header
+          class="flex flex-col gap-1"
+        >
+          <div
+            class="flex items-start gap-2"
+          >
+            <svg
+              aria-hidden="true"
+              class="lucide lucide-wrench mt-0.5 size-4 shrink-0 text-maintenance"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+              />
+            </svg>
+            <h2
+              class="font-medium text-balance"
+            >
+              Database upgrade
+            </h2>
+          </div>
+          <p
+            class="label-caps"
+          >
+            <span
+              class="text-maintenance"
+            >
+              Scheduled maintenance
+            </span>
+          </p>
+          <p
+            class="font-mono text-xs text-muted-foreground"
+          >
+            Dec 13, 1:00 AM – 3:00 AM UTC
+          </p>
+        </header>
+        <p
+          class="text-sm whitespace-pre-line"
+        >
+          The portal may be slow.
+        </p>
+        <p
+          class="text-sm text-muted-foreground"
+        >
+          Affects Customer portal and API
+        </p>
+      </article>
+    </section>
     <div
       class="flex flex-col gap-8"
     >
@@ -2882,10 +3985,13 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate text-sm font-medium"
+              class="min-w-0 truncate text-sm font-medium"
             >
               Customer portal
             </span>
+            <span
+              class="flex-1"
+            />
             <span
               class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
@@ -2905,10 +4011,41 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate text-sm font-medium"
+              class="min-w-0 truncate text-sm font-medium"
             >
               API
             </span>
+            <span
+              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert size-3.5"
+                fill="none"
+                height="24"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+                />
+                <path
+                  d="M12 9v4"
+                />
+                <path
+                  d="M12 17h.01"
+                />
+              </svg>
+              Ongoing incident
+            </span>
+            <span
+              class="flex-1"
+            />
             <span
               class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
@@ -2927,19 +4064,44 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
             class="flex items-center gap-3 px-4 py-2.5"
           >
             <span
-              aria-label="Paused"
+              aria-label="Under maintenance"
               class="relative inline-flex size-2.5 shrink-0"
               role="img"
             >
               <span
-                class="relative inline-flex size-full rounded-full bg-muted-foreground/50"
+                class="relative inline-flex size-full rounded-full bg-maintenance"
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate text-sm font-medium"
+              class="min-w-0 truncate text-sm font-medium"
             >
               Legacy
             </span>
+            <span
+              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+            >
+              <svg
+                aria-hidden="true"
+                class="lucide lucide-wrench size-3.5"
+                fill="none"
+                height="24"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"
+                />
+              </svg>
+              Under maintenance
+            </span>
+            <span
+              class="flex-1"
+            />
             <span
               class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >

@@ -1,8 +1,12 @@
 "use client";
 
-import { useFormatter } from "next-intl";
+import { cn } from "cn";
+import { TriangleAlertIcon, WrenchIcon } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
 
-import type { PublicGroup, PublicStatusPage } from "@/lib/public-status";
+import type { PublicGroup, PublicMonitor, PublicStatusPage } from "@/lib/public-status";
+
+import { IMPACT_TONES } from "../impact";
 
 // The groups of a page one under the other, each under its name (when it
 // has one), in the way the style lays out their monitors. Groups without
@@ -27,4 +31,30 @@ export function Groups({ page, children }: { page: PublicStatusPage; children: (
 export function useUptimeFormat(): (uptime: number | null) => string | null {
   const format = useFormatter();
   return (uptime) => (uptime === null ? null : format.number(uptime / 100, { style: "percent", maximumFractionDigits: 2 }));
+}
+
+// Marks a monitor that an open incident affects, in the colour of the
+// worst one.
+export function IncidentMark({ monitor }: { monitor: PublicMonitor }) {
+  const t = useTranslations("PublicStatus");
+  if (!monitor.incident_impact) return null;
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-medium", IMPACT_TONES[monitor.incident_impact].text)}>
+      <TriangleAlertIcon className="size-3.5" aria-hidden />
+      {t("incidentMark")}
+    </span>
+  );
+}
+
+// Marks a monitor in maintenance, for styles that show its status only as
+// a dot.
+export function MaintenanceMark({ monitor }: { monitor: PublicMonitor }) {
+  const t = useTranslations("PublicStatus");
+  if (monitor.status !== "maintenance") return null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance">
+      <WrenchIcon className="size-3.5" aria-hidden />
+      {t("monitor.maintenance")}
+    </span>
+  );
 }

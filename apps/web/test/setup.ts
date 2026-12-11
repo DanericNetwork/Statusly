@@ -2,6 +2,10 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
+// The browser's own time zone (the visitor's, on public pages) is UTC in
+// tests, whatever the machine's, so what they render doesn't depend on it.
+process.env.TZ = "UTC";
+
 afterEach(() => {
   cleanup();
   localStorage.clear();

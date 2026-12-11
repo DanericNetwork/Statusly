@@ -92,7 +92,15 @@
     "hostWithPath": "Enter only the host, without http:// or a path.",
     "hostWithPort": "Put the port in the port field, not in the host.",
     "portRange": "Enter a port from 1 to 65535.",
-    "pingCountRange": "Send 1 to 5 packets."
+    "pingCountRange": "Send 1 to 5 packets.",
+    "hostnameRequired": "Enter a domain name.",
+    "hostnameInvalid": "Enter a domain name, such as example.com.",
+    "hostnameTooLong": "Use at most 253 characters.",
+    "resolverInvalid": "Enter an IP address with an optional port, such as 1.1.1.1:53.",
+    "expectedIPv4": "Enter an IPv4 address, such as 192.0.2.1.",
+    "expectedIPv6": "Enter an IPv6 address, such as 2001:db8::1.",
+    "expectedHost": "Enter a host name, such as mail.example.com.",
+    "expectedTooLong": "Use at most 1000 characters."
   },
   "LinkRequest": {
     "email": "Email",
@@ -229,6 +237,10 @@
     "ping": {
       "name": "Ping (ICMP)",
       "description": "Pings a host and checks that it answers."
+    },
+    "dns": {
+      "name": "DNS record",
+      "description": "Looks up a domain and checks its records."
     }
   },
   "MonitorEditor": {
@@ -301,6 +313,33 @@
     "hostDescription": "Such as router.example.com or 192.0.2.1.",
     "count": "Packets",
     "countDescription": "1 to 5, sent 200 ms apart. Up when at least one reply comes back within the timeout."
+  },
+  "DnsMonitor": {
+    "hostname": "Domain name",
+    "recordType": "Record type",
+    "types": {
+      "A": "A (IPv4 address)",
+      "AAAA": "AAAA (IPv6 address)",
+      "CNAME": "CNAME (alias)",
+      "MX": "MX (mail server)",
+      "TXT": "TXT (text)",
+      "NS": "NS (name server)",
+      "SRV": "SRV (service)"
+    },
+    "expected": "Expected value",
+    "expectedDescription": {
+      "A": "An IPv4 address, such as 192.0.2.1.",
+      "AAAA": "An IPv6 address, such as 2001:db8::1.",
+      "CNAME": "The host name the alias points to.",
+      "MX": "A mail server's host name, without its priority.",
+      "TXT": "The record's whole text, case-sensitive.",
+      "NS": "A name server's host name.",
+      "SRV": "The target's host name, without priority, weight or port."
+    },
+    "expectedHint": "Up when any record matches. Leave empty to only check that the record exists.",
+    "resolver": "DNS server",
+    "resolverDescription": "Leave empty to use the system's resolver, or enter an IP address with an optional port, such as 1.1.1.1 or 1.1.1.1:53.",
+    "resolverPlaceholder": "System resolver"
   },
   "Settings": {
     "title": "Settings",

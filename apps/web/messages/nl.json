@@ -92,7 +92,15 @@
     "hostWithPath": "Vul alleen de host in, zonder http:// of een pad.",
     "hostWithPort": "Zet de poort in het poortveld, niet in de host.",
     "portRange": "Vul een poort van 1 tot 65535 in.",
-    "pingCountRange": "Verstuur 1 tot 5 pakketten."
+    "pingCountRange": "Verstuur 1 tot 5 pakketten.",
+    "hostnameRequired": "Vul een domeinnaam in.",
+    "hostnameInvalid": "Vul een domeinnaam in, zoals example.com.",
+    "hostnameTooLong": "Gebruik hoogstens 253 tekens.",
+    "resolverInvalid": "Vul een IP-adres in, eventueel met een poort, zoals 1.1.1.1:53.",
+    "expectedIPv4": "Vul een IPv4-adres in, zoals 192.0.2.1.",
+    "expectedIPv6": "Vul een IPv6-adres in, zoals 2001:db8::1.",
+    "expectedHost": "Vul een hostnaam in, zoals mail.example.com.",
+    "expectedTooLong": "Gebruik hoogstens 1000 tekens."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -229,6 +237,10 @@
     "ping": {
       "name": "Ping-controle (ICMP)",
       "description": "Pingt een host en controleert of die antwoordt."
+    },
+    "dns": {
+      "name": "DNS-record",
+      "description": "Zoekt een domein op en controleert de records."
     }
   },
   "MonitorEditor": {
@@ -301,6 +313,33 @@
     "hostDescription": "Zoals router.example.com of 192.0.2.1.",
     "count": "Pakketten",
     "countDescription": "1 tot 5, met 200 ms ertussen. Werkt als er binnen de time-out minstens één antwoord terugkomt."
+  },
+  "DnsMonitor": {
+    "hostname": "Domeinnaam",
+    "recordType": "Recordtype",
+    "types": {
+      "A": "A (IPv4-adres)",
+      "AAAA": "AAAA (IPv6-adres)",
+      "CNAME": "CNAME (aliasnaam)",
+      "MX": "MX (mailserver)",
+      "TXT": "TXT (tekst)",
+      "NS": "NS (nameserver)",
+      "SRV": "SRV (dienst)"
+    },
+    "expected": "Verwachte waarde",
+    "expectedDescription": {
+      "A": "Een IPv4-adres, zoals 192.0.2.1.",
+      "AAAA": "Een IPv6-adres, zoals 2001:db8::1.",
+      "CNAME": "De hostnaam waar de alias naar verwijst.",
+      "MX": "De hostnaam van een mailserver, zonder prioriteit.",
+      "TXT": "De volledige tekst van het record, hoofdlettergevoelig.",
+      "NS": "De hostnaam van een nameserver.",
+      "SRV": "De hostnaam van het doel, zonder prioriteit, gewicht of poort."
+    },
+    "expectedHint": "Werkt zodra één record overeenkomt. Laat leeg om alleen te controleren dat het record bestaat.",
+    "resolver": "DNS-server",
+    "resolverDescription": "Laat leeg om de resolver van het systeem te gebruiken, of vul een IP-adres in, eventueel met een poort, zoals 1.1.1.1 of 1.1.1.1:53.",
+    "resolverPlaceholder": "Resolver van het systeem"
   },
   "Settings": {
     "title": "Instellingen",

@@ -92,7 +92,15 @@
     "hostWithPath": "Gib nur den Host ein, ohne http:// oder Pfad.",
     "hostWithPort": "Trag den Port im Feld Port ein, nicht beim Host.",
     "portRange": "Gib einen Port von 1 bis 65535 ein.",
-    "pingCountRange": "Sende 1 bis 5 Pakete."
+    "pingCountRange": "Sende 1 bis 5 Pakete.",
+    "hostnameRequired": "Gib einen Domainnamen ein.",
+    "hostnameInvalid": "Gib einen Domainnamen ein, etwa example.com.",
+    "hostnameTooLong": "Verwende höchstens 253 Zeichen.",
+    "resolverInvalid": "Gib eine IP-Adresse mit optionalem Port ein, etwa 1.1.1.1:53.",
+    "expectedIPv4": "Gib eine IPv4-Adresse ein, etwa 192.0.2.1.",
+    "expectedIPv6": "Gib eine IPv6-Adresse ein, etwa 2001:db8::1.",
+    "expectedHost": "Gib einen Hostnamen ein, etwa mail.example.com.",
+    "expectedTooLong": "Verwende höchstens 1000 Zeichen."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -229,6 +237,10 @@
     "ping": {
       "name": "Ping-Prüfung (ICMP)",
       "description": "Pingt einen Host und prüft, ob er antwortet."
+    },
+    "dns": {
+      "name": "DNS-Eintrag",
+      "description": "Schlägt eine Domain nach und prüft ihre Einträge."
     }
   },
   "MonitorEditor": {
@@ -301,6 +313,33 @@
     "hostDescription": "Etwa router.example.com oder 192.0.2.1.",
     "count": "Pakete",
     "countDescription": "1 bis 5, im Abstand von 200 ms. Erreichbar, wenn innerhalb des Zeitlimits mindestens eine Antwort zurückkommt."
+  },
+  "DnsMonitor": {
+    "hostname": "Domainname",
+    "recordType": "Eintragstyp",
+    "types": {
+      "A": "A (IPv4-Adresse)",
+      "AAAA": "AAAA (IPv6-Adresse)",
+      "CNAME": "CNAME (Alias)",
+      "MX": "MX (Mailserver)",
+      "TXT": "TXT (Text)",
+      "NS": "NS (Nameserver)",
+      "SRV": "SRV (Dienst)"
+    },
+    "expected": "Erwarteter Wert",
+    "expectedDescription": {
+      "A": "Eine IPv4-Adresse, etwa 192.0.2.1.",
+      "AAAA": "Eine IPv6-Adresse, etwa 2001:db8::1.",
+      "CNAME": "Der Hostname, auf den der Alias zeigt.",
+      "MX": "Der Hostname eines Mailservers, ohne Priorität.",
+      "TXT": "Der ganze Text des Eintrags, mit Groß- und Kleinschreibung.",
+      "NS": "Der Hostname eines Nameservers.",
+      "SRV": "Der Hostname des Ziels, ohne Priorität, Gewicht oder Port."
+    },
+    "expectedHint": "Erreichbar, sobald ein Eintrag passt. Leer lassen, um nur zu prüfen, ob der Eintrag existiert.",
+    "resolver": "DNS-Server",
+    "resolverDescription": "Leer lassen, um den Resolver des Systems zu verwenden, oder gib eine IP-Adresse mit optionalem Port ein, etwa 1.1.1.1 oder 1.1.1.1:53.",
+    "resolverPlaceholder": "Resolver des Systems"
   },
   "Settings": {
     "title": "Einstellungen",

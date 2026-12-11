@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -23,6 +24,7 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		})
 	}
 	return map[string]http.Handler{
+		"GET /api/notifications/types":               member(s.serveTypes),
 		"GET /api/notifications/channels":            member(s.serveList),
 		"POST /api/notifications/channels":           member(s.serveCreate),
 		"PATCH /api/notifications/channels/{id}":     member(s.serveUpdate),
@@ -45,8 +47,27 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request, _ auth.User)
 	writeJSON(w, http.StatusOK, map[string][]Channel{"channels": channels})
 }
 
+// typeInfo is a channel type as GET /api/notifications/types returns it.
+// Available is false while the type needs something set up first, such as
+// email without the SMTP settings; a new channel of it is refused then.
+type typeInfo struct {
+	Type      string `json:"type"`
+	Available bool   `json:"available"`
+}
+
+func (s *Service) serveTypes(w http.ResponseWriter, _ *http.Request, _ auth.User) {
+	names := s.notifiers.Names()
+	types := make([]typeInfo, len(names))
+	for i, name := range names {
+		n, _ := s.notifiers.Lookup(name)
+		types[i] = typeInfo{Type: name, Available: notify.Available(n) == nil}
+	}
+	writeJSON(w, http.StatusOK, map[string][]typeInfo{"types": types})
+}
+
 // serveCreate stores a new channel. name and type are required; enabled
-// defaults to true and is_default to false.
+// defaults to true and is_default to false. A type that isn't available
+// yet is refused.
 func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	var in input
 	if !readJSON(w, r, &in) {
@@ -54,7 +75,11 @@ func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request, _ auth.Use
 	}
 	v := defaults()
 	v.apply(in)
-	if fields := s.validate(v); fields != nil {
+	fields := s.validate(v)
+	if fields == nil {
+		fields = s.unavailable(v.typ)
+	}
+	if fields != nil {
 		writeInvalid(w, fields)
 		return
 	}

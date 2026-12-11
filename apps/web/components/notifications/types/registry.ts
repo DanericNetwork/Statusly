@@ -7,8 +7,10 @@ import type { Channel } from "@/lib/notifications";
 // One notification channel type in the channel dialog and the channel list.
 // A type is one file in this folder that exports its definition; list it in
 // CHANNEL_TYPES (./index.ts) and add its name and description under
-// "ChannelTypes" in the message files. Its notifier is backend code in
-// internal/notify.
+// "ChannelTypes" in the message files. A type that needs something set up
+// first (the backend's GET /api/notifications/types says whether it is
+// available) also gets an "unavailable" message that says what. Its
+// notifier is backend code in internal/notify.
 //
 // C is the type's `config` as the form holds it, which may differ from the
 // API's config (headers as lines of text, for example). The methods convert

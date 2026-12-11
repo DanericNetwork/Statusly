@@ -26,9 +26,9 @@ const OPS: Channel = {
 
 type Call = { method: string; url: string; body: unknown };
 
-// The backend with `channels` stored. A write answers with the channel it
-// makes; a test answers `test`.
-function mockBackend(channels: Channel[], test: unknown = { ok: true }) {
+// The backend with `channels` stored and the channel types `types`. A write
+// answers with the channel it makes; a test answers `test`.
+function mockBackend(channels: Channel[], test: unknown = { ok: true }, types = { webhook: true, email: true }) {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -39,6 +39,9 @@ function mockBackend(channels: Channel[], test: unknown = { ok: true }) {
       const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
       if (url.endsWith("/test")) return json(200, test);
+      if (url === "/api/notifications/types") {
+        return json(200, { types: Object.entries(types).map(([type, available]) => ({ type, available })) });
+      }
       if (method === "GET") return json(200, { channels });
       if (method === "DELETE") return new Response(null, { status: 204 });
       const stored = method === "PATCH" ? channels.find((c) => url.endsWith(`/${c.id}`)) : undefined;
@@ -182,5 +185,47 @@ describe("Channels", () => {
 
     await waitFor(() => expect(writes(calls)).toEqual([{ method: "DELETE", url: "/api/notifications/channels/1", body: undefined }]));
     expect(await screen.findByText("No channels yet.")).toBeInTheDocument();
+  });
+
+  it("adds an email channel with its addresses as a list", async () => {
+    const calls = mockBackend([]);
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: /Email/ }));
+    await user.type(within(dialog).getByLabelText("Name"), "Ops mail");
+    await user.type(within(dialog).getByLabelText("Recipients"), "ops@example.com, OPS@example.com");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Enter each address once.")).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText("Recipients"));
+    await user.type(within(dialog).getByLabelText("Recipients"), "ops@example.com{Enter}not an address");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    expect(await within(dialog).findByText("Enter email addresses such as ops@example.com, one per line.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(dialog).getByLabelText("Recipients"));
+    await user.type(within(dialog).getByLabelText("Recipients"), "ops@example.com{Enter}ann@example.com, ");
+    await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toEqual({
+      method: "POST",
+      url: "/api/notifications/channels",
+      body: { name: "Ops mail", type: "email", config: { to: ["ops@example.com", "ann@example.com"] }, is_default: false, enabled: true },
+    });
+    expect((await screen.findByText("Ops mail")).closest("tr")).toHaveTextContent("ops@example.com +1");
+  });
+
+  it("explains why email can't be picked before it is set up", async () => {
+    mockBackend([], { ok: true }, { webhook: true, email: false });
+    const { user } = renderWithProviders(<Channels />);
+
+    await user.click(await screen.findByRole("button", { name: "Add channel" }));
+    const dialog = screen.getByRole("dialog");
+    const radio = within(dialog).getByRole("radio", { name: /Email/ });
+    await waitFor(() => expect(radio).toBeDisabled());
+    expect(within(dialog).getByText(/Email isn't set up yet\. An admin fills in the SMTP server/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: /Generic webhook/ })).toBeChecked();
   });
 });

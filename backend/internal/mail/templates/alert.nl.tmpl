@@ -1,0 +1,31 @@
+{{/* An alert of an email notification channel (internal/notify/email).
+     .Data.Status is "down", "up", or "" for a test; .Data.Monitor is ""
+     for a test. */ -}}
+{{define "subject" -}}
+{{if eq .Data.Status "down"}}[Storing] {{.Data.Monitor}}
+{{- else if eq .Data.Status "up"}}[Hersteld] {{.Data.Monitor}}
+{{- else if eq .Data.Event "test"}}[Test] {{.Site.Name}}
+{{- else}}{{.Data.Text}}{{end}}
+{{- end}}
+
+{{define "text" -}}
+{{.Data.Text}}
+
+Tijd: {{.Data.Time}}
+{{- if and .Data.Monitor .Data.URL}}
+
+Monitor openen: {{.Data.URL}}
+{{- end}}
+{{- end}}
+
+{{define "html" -}}
+{{if eq .Data.Status "down"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:2px 10px;border-radius:999px;background:#dc2626;color:#ffffff;font-size:13px;font-weight:600">Storing</span></p>
+{{else if eq .Data.Status "up"}}<p style="margin:0 0 12px"><span style="display:inline-block;padding:2px 10px;border-radius:999px;background:#16a34a;color:#ffffff;font-size:13px;font-weight:600">Hersteld</span></p>
+{{end -}}
+<p style="margin:0 0 8px;font-size:16px">{{.Data.Text}}</p>
+<p style="margin:0 0 16px;color:#737373;font-size:13px">Tijd: {{.Data.Time}}</p>
+{{- if and .Data.Monitor .Data.URL}}
+<p style="margin:0 0 16px"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#171717;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600">Monitor openen</a></p>
+<p style="margin:0;color:#737373;font-size:13px">Werkt de knop niet? Kopieer dan deze link naar je browser:<br><a href="{{.Data.URL}}" style="color:#737373;word-break:break-all">{{.Data.URL}}</a></p>
+{{- end}}
+{{- end}}

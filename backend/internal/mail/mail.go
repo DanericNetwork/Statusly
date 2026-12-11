@@ -132,25 +132,27 @@ func (m *Mailer) Test(ctx context.Context, to string) error {
 	if err != nil {
 		return err
 	}
-	return m.Send(ctx, to, c)
+	return m.Send(ctx, []string{to}, c)
 }
 
-// Send sends one mail at once over SMTP with the current settings.
-func (m *Mailer) Send(ctx context.Context, to string, c Content) error {
+// Send sends one mail at once over SMTP with the current settings, to
+// every address in to. It is one SMTP transaction with every address in the
+// To header, so a refused address fails the whole send and nobody gets the
+// mail twice when it is tried again.
+func (m *Mailer) Send(ctx context.Context, to []string, c Content) error {
 	if !m.Configured() {
 		return ErrNotConfigured
 	}
-	addr, err := recipient(to)
-	if err != nil {
+	if err := recipients(to); err != nil {
 		return err
 	}
 	s := m.server()
 	from := mail.Address{Name: settings.Get(m.cfg, settings.SiteName), Address: s.from}
-	msg, err := buildMessage(from, addr, c, m.now())
+	msg, err := buildMessage(from, to, c, m.now())
 	if err != nil {
 		return err
 	}
-	return s.send(ctx, s.from, addr, msg)
+	return s.send(ctx, s.from, to, msg)
 }
 
 func (m *Mailer) server() server {
@@ -179,6 +181,20 @@ func recipient(to string) (string, error) {
 	return to, nil
 }
 
+// recipients checks a list of bare addresses, of which there is at least
+// one.
+func recipients(to []string) error {
+	if len(to) == 0 {
+		return errors.New("mail: no recipients")
+	}
+	for _, addr := range to {
+		if _, err := recipient(addr); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Worker returns the outbox worker. serve runs it until shutdown.
 func (m *Mailer) Worker() *queue.Worker[store.Outbox] {
 	return queue.NewWorker(m.pool, queue.Queue[store.Outbox]{
@@ -192,7 +208,7 @@ func (m *Mailer) Worker() *queue.Worker[store.Outbox] {
 			return row, err == nil, err
 		},
 		Run: func(ctx context.Context, row store.Outbox) error {
-			return m.Send(ctx, row.ToAddress, Content{Subject: row.Subject, Text: row.TextBody, HTML: row.HtmlBody})
+			return m.Send(ctx, []string{row.ToAddress}, Content{Subject: row.Subject, Text: row.TextBody, HTML: row.HtmlBody})
 		},
 		Done: func(ctx context.Context, row store.Outbox) error {
 			if err := m.q.DeleteMail(ctx, row.ID); err != nil {

@@ -2,10 +2,12 @@ package notification
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,6 +16,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,24 +33,42 @@ import (
 const testPublicURL = "https://status.example.com/"
 
 // env is the notification routes and the auth routes on a fresh database,
-// with the real webhook type, a browser and a clock the test moves.
+// with the real webhook type, a "gated" type that is available only when
+// the test says so, a browser and a clock the test moves.
 type env struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
 	s      *Service
+	gated  *gatedType
 	srv    *httptest.Server
 	client *http.Client
 	csrf   string
 	now    time.Time
 }
 
+// gatedType is a channel type that needs something set up first, as email
+// needs the SMTP settings. Its config is any object.
+type gatedType struct{ available atomic.Bool }
+
+func (g *gatedType) Validate(json.RawMessage) error { return nil }
+
+func (g *gatedType) Send(context.Context, json.RawMessage, notify.Message) error { return nil }
+
+func (g *gatedType) Available() error {
+	if !g.available.Load() {
+		return errors.New("the gate is not set up")
+	}
+	return nil
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	e := &env{t: t, pool: dbtest.EmptyDB(t), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	e := &env{t: t, pool: dbtest.EmptyDB(t), gated: &gatedType{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
 	notifiers := notify.NewRegistry()
 	notifiers.Register(webhook.Type, webhook.New("test"))
+	notifiers.Register("gated", e.gated)
 	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
 	if err != nil {
 		t.Fatal(err)
@@ -338,9 +359,60 @@ func TestChannelInvalid(t *testing.T) {
 	}
 }
 
+// A type that needs something set up first, as email needs the SMTP
+// settings, can't be picked for a new channel until it is. A channel made
+// before then keeps working as a channel.
+func TestUnavailableType(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	types := func() map[string]bool {
+		t.Helper()
+		got := e.do(http.MethodGet, "/api/notifications/types", nil)
+		want(t, got, http.StatusOK)
+		var list []typeInfo
+		decode(t, got.body["types"], &list)
+		out := map[string]bool{}
+		for _, ti := range list {
+			out[ti.Type] = ti.Available
+		}
+		return out
+	}
+	if got := types(); len(got) != 2 || got["gated"] || !got["webhook"] {
+		t.Fatalf("types %v, want gated unavailable and webhook available", got)
+	}
+
+	gated := map[string]any{"name": "Gate", "type": "gated", "config": map[string]any{}}
+	got := e.do(http.MethodPost, "/api/notifications/channels", gated)
+	want(t, got, http.StatusUnprocessableEntity)
+	if msg := fields(got)["type"]; msg != "The gate is not set up." {
+		t.Errorf("fields %v, want the reason under type", fields(got))
+	}
+	hook := e.create(webhookChannel("Ops", "https://example.com"))
+	got = e.do(http.MethodPatch, channelPath(hook.ID, ""), map[string]any{"type": "gated", "config": map[string]any{}})
+	want(t, got, http.StatusUnprocessableEntity)
+	if fields(got)["type"] == nil {
+		t.Errorf("changing to an unavailable type: fields %v", fields(got))
+	}
+
+	e.gated.available.Store(true)
+	if got := types(); !got["gated"] {
+		t.Fatalf("types %v once set up", got)
+	}
+	c := e.create(gated)
+
+	// Taken away again: the channel stays, and can still be changed.
+	e.gated.available.Store(false)
+	got = e.do(http.MethodPatch, channelPath(c.ID, ""), map[string]any{"name": "Gate 2", "enabled": false})
+	want(t, got, http.StatusOK)
+	if ch := channelOf(t, got); ch.Name != "Gate 2" || ch.Enabled {
+		t.Errorf("after the edit %+v", ch)
+	}
+}
+
 func TestChannelsNeedSignIn(t *testing.T) {
 	e := newEnv(t)
 	for _, r := range []struct{ method, path string }{
+		{http.MethodGet, "/api/notifications/types"},
 		{http.MethodGet, "/api/notifications/channels"},
 		{http.MethodPost, "/api/notifications/channels"},
 		{http.MethodPatch, "/api/notifications/channels/1"},

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -210,6 +211,32 @@ func isObject(raw json.RawMessage) bool {
 	return len(raw) > 0 && raw[0] == '{'
 }
 
+// unavailable refuses a type that can't be used yet, such as email before
+// the SMTP settings are filled in, for a new channel or one that changes
+// to it. An existing channel keeps its type, and its sends fail until the
+// type is available again.
+func (s *Service) unavailable(typ string) map[string]string {
+	n, ok := s.notifiers.Lookup(typ)
+	if !ok {
+		return nil // validate reports an unknown type
+	}
+	if err := notify.Available(n); err != nil {
+		return map[string]string{"type": sentence(err.Error())}
+	}
+	return nil
+}
+
+// sentence turns an error's text, such as "email is not set up", into a
+// field message: a capital first letter and a full stop.
+func sentence(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	s = string(unicode.ToUpper(r)) + s[size:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
+}
+
 // secrets returns the secret settings of a type's config.
 func (s *Service) secrets(typ string) crypt.ConfigSecrets {
 	var paths []string
@@ -307,6 +334,11 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Notific
 		v.apply(in)
 		if fields := s.validate(v); fields != nil {
 			return &invalidError{fields: fields}
+		}
+		if v.typ != old.Type {
+			if fields := s.unavailable(v.typ); fields != nil {
+				return &invalidError{fields: fields}
+			}
 		}
 		config, fields, err := s.seal(v.typ, v.config, old.Type, old.Config)
 		if err != nil {

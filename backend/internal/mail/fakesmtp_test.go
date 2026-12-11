@@ -21,8 +21,9 @@ import (
 
 // received is one mail the fake server took.
 type received struct {
-	from, to string
-	data     []byte
+	from string
+	to   []string
+	data []byte
 }
 
 // fakeSMTP is just enough of an SMTP server to test against: EHLO,
@@ -37,6 +38,7 @@ type fakeSMTP struct {
 	mechs    string // AUTH mechanisms to offer, such as "PLAIN LOGIN"
 	user     string // when set, MAIL needs a successful AUTH first
 	pass     string
+	refuse   string // RCPT TO this address is refused
 	got      chan received
 	wg       *sync.WaitGroup
 }
@@ -135,7 +137,8 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 	tp := textproto.NewConn(conn)
 	_, encrypted := conn.(*tls.Conn)
 	authed := f.user == ""
-	var from, to string
+	var from string
+	var to []string
 	reply := func(lines ...string) {
 		for _, l := range lines {
 			_ = tp.PrintfLine("%s", l)
@@ -195,13 +198,18 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 				reply("530 5.7.0 Authentication required")
 				continue
 			}
-			from = strings.Trim(strings.TrimPrefix(arg, "FROM:"), "<>")
+			from, to = strings.Trim(strings.TrimPrefix(arg, "FROM:"), "<>"), nil
 			if i := strings.IndexByte(from, '>'); i >= 0 {
 				from = from[:i]
 			}
 			reply("250 OK")
 		case "RCPT":
-			to = strings.Trim(strings.TrimPrefix(arg, "TO:"), "<>")
+			addr := strings.Trim(strings.TrimPrefix(arg, "TO:"), "<>")
+			if addr == f.refuse {
+				reply("550 5.1.1 No such user")
+				continue
+			}
+			to = append(to, addr)
 			reply("250 OK")
 		case "DATA":
 			reply("354 go on")

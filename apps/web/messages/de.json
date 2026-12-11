@@ -107,7 +107,11 @@
     "channelNameTooLong": "Verwende höchstens 100 Zeichen.",
     "channelTypeRequired": "Wähle eine Kanalart.",
     "secretTooLong": "Verwende höchstens 256 Zeichen.",
-    "tooManyChannels": "Wähle höchstens 50 Kanäle."
+    "tooManyChannels": "Wähle höchstens 50 Kanäle.",
+    "recipientsRequired": "Gib mindestens eine E-Mail-Adresse ein.",
+    "tooManyRecipients": "Verwende höchstens 20 Adressen.",
+    "recipientsInvalid": "Gib E-Mail-Adressen wie ops@example.com ein, eine pro Zeile.",
+    "recipientsTwice": "Gib jede Adresse nur einmal ein."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -640,6 +644,11 @@
     "webhook": {
       "name": "Allgemeiner Webhook",
       "description": "Sendet jede Meldung als JSON an eine URL."
+    },
+    "email": {
+      "name": "E-Mail",
+      "description": "Sendet jede Benachrichtigung per Mail an eine oder mehrere Adressen.",
+      "unavailable": "E-Mail ist noch nicht eingerichtet. Ein Admin trägt den SMTP-Server und die Absenderadresse unter Einstellungen im Tab E-Mail ein."
     }
   },
   "WebhookChannel": {
@@ -650,6 +659,10 @@
     "secretDescription": "Optional. Signiert jeden Body im Header X-Statusly-Signature.",
     "secretKept": "Ein Geheimnis ist gespeichert ({mask}). Lass das Feld leer, um es zu behalten.",
     "clearSecret": "Gespeichertes Geheimnis entfernen"
+  },
+  "EmailChannel": {
+    "to": "Empfänger",
+    "toDescription": "Eine Adresse pro Zeile. Jede Benachrichtigung ist eine Mail an alle."
   },
   "ChannelDialog": {
     "createTitle": "Kanal hinzufügen",
@@ -673,7 +686,8 @@
     "save": "Speichern",
     "created": "{name} ist hinzugefügt.",
     "saved": "{name} ist gespeichert.",
-    "saveFailed": "Der Kanal konnte nicht gespeichert werden. Versuch es noch einmal."
+    "saveFailed": "Der Kanal konnte nicht gespeichert werden. Versuch es noch einmal.",
+    "typeUnavailable": "Dieser Typ kann noch nicht verwendet werden."
   },
   "Channels": {
     "title": "Benachrichtigungen",

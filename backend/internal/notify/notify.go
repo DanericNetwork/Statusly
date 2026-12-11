@@ -1,5 +1,5 @@
 // Package notify tells people that something happened, such as a monitor
-// going down: each channel type (a generic webhook, and later email, Slack
+// going down: each channel type (a generic webhook, email, and later Slack
 // and so on) is a Notifier in Go code, registered by name in a Registry. A
 // channel stores its type's name and a JSON config that only that type's
 // Notifier understands.
@@ -7,14 +7,17 @@
 // An Event is what happened; Render turns it into a Message in the site's
 // language, which a Notifier sends. The package imports no database code,
 // so the agent binary can send alerts with the same code when it can't
-// reach the master.
+// reach the master. (The email type is the exception for now: it sends
+// through the site's SMTP settings, which only the master has.)
 package notify
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -148,6 +151,24 @@ type SecretHolder interface {
 	Secrets() []string
 }
 
+// Availability is implemented by a Notifier that works only once something
+// else is set up, such as email, which needs the site's SMTP settings. A new
+// channel of such a type is refused while it isn't available; an existing
+// one stays, and its sends fail until it is.
+type Availability interface {
+	// Available returns nil when the type can be used now, or an error
+	// that says what is missing.
+	Available() error
+}
+
+// Available returns nil when n can be used now, or what is missing.
+func Available(n Notifier) error {
+	if a, ok := n.(Availability); ok {
+		return a.Available()
+	}
+	return nil
+}
+
 // Registry maps type names to their notifiers. It is filled once at start
 // and only read after that, so it needs no lock.
 type Registry struct {
@@ -175,4 +196,9 @@ func (r *Registry) Register(name string, n Notifier) {
 func (r *Registry) Lookup(name string) (Notifier, bool) {
 	n, ok := r.types[name]
 	return n, ok
+}
+
+// Names returns the registered type names, sorted.
+func (r *Registry) Names() []string {
+	return slices.Sorted(maps.Keys(r.types))
 }

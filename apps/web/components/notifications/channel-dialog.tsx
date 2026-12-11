@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SendIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FormProvider, useForm, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -14,7 +14,15 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { fieldErrors } from "@/lib/api";
-import { channelBaseSchema, createChannel, testConfig, updateChannel, type Channel, type ChannelInput } from "@/lib/notifications";
+import {
+  channelBaseSchema,
+  createChannel,
+  listChannelTypes,
+  testConfig,
+  updateChannel,
+  type Channel,
+  type ChannelInput,
+} from "@/lib/notifications";
 
 import { CHANNEL_TYPES, channelType, useChannelTypeText } from "./types";
 
@@ -78,6 +86,24 @@ function ChannelForm({ channel, onSaved }: Pick<Props, "channel" | "onSaved">) {
   const type = useWatch({ control: form.control, name: "type" });
   const def = channelType(type);
   const [testing, setTesting] = useState(false);
+  // The types the backend can't use yet, such as email before the SMTP
+  // settings are filled in. Only a new channel picks a type.
+  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    if (channel !== null) return;
+    let live = true;
+    listChannelTypes()
+      .then((types) => {
+        if (live) setUnavailable(new Set(types.filter((info) => !info.available).map((info) => info.type)));
+      })
+      // Without the list every type stays open; the backend still refuses
+      // one that isn't available, with the reason.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [channel]);
 
   function pickType(next: string) {
     const nextDef = channelType(next);
@@ -155,18 +181,23 @@ function ChannelForm({ channel, onSaved }: Pick<Props, "channel" | "onSaved">) {
             <FieldSet>
               <FieldLegend variant="label">{t("type")}</FieldLegend>
               <RadioGroup value={type} onValueChange={pickType} className="grid-cols-1 sm:grid-cols-2">
-                {CHANNEL_TYPES.map((d) => (
-                  <FieldLabel key={d.type} htmlFor={`channel-type-${d.type}`}>
-                    <Field orientation="horizontal">
-                      <d.icon className="size-4 shrink-0 text-muted-foreground" />
-                      <FieldContent>
-                        <FieldTitle>{typeText.name(d.type)}</FieldTitle>
-                        <FieldDescription>{typeText.description(d.type)}</FieldDescription>
-                      </FieldContent>
-                      <RadioGroupItem value={d.type} id={`channel-type-${d.type}`} />
-                    </Field>
-                  </FieldLabel>
-                ))}
+                {CHANNEL_TYPES.map((d) => {
+                  const off = unavailable.has(d.type);
+                  return (
+                    <FieldLabel key={d.type} htmlFor={`channel-type-${d.type}`}>
+                      <Field orientation="horizontal" data-disabled={off || undefined}>
+                        <d.icon className="size-4 shrink-0 text-muted-foreground" />
+                        <FieldContent>
+                          <FieldTitle>{typeText.name(d.type)}</FieldTitle>
+                          <FieldDescription>
+                            {off ? typeText.unavailable(d.type) || t("typeUnavailable") : typeText.description(d.type)}
+                          </FieldDescription>
+                        </FieldContent>
+                        <RadioGroupItem value={d.type} id={`channel-type-${d.type}`} disabled={off} />
+                      </Field>
+                    </FieldLabel>
+                  );
+                })}
               </RadioGroup>
             </FieldSet>
           )}

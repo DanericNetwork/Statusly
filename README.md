@@ -51,6 +51,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/mail/       email over SMTP: templates, the outbox and its worker
   internal/notify/     notification channel types: the Notifier interface, a registry and the alert texts
   internal/notify/webhook/ the generic webhook channel type
+  internal/notify/email/ the email channel type, sent through internal/mail
   internal/notification/ notification channels: the /api/notifications routes, the notification outbox and its
                        worker
   internal/queue/      background workers for job tables in Postgres
@@ -676,13 +677,14 @@ The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` a
 
 ## Email
 
-`backend/internal/mail` sends email over SMTP with the standard library's `net/smtp`: sign-in links, password resets and, later, alerts. Email is **set up** once `smtp_host` and `smtp_from` are filled in; until then nothing is sent and `GET /api/auth/options` answers `"email_links": false`.
+`backend/internal/mail` sends email over SMTP with the standard library's `net/smtp`: sign-in links, password resets and [email alerts](#email-alerts). Email is **set up** once `smtp_host` and `smtp_from` are filled in; until then nothing is sent and `GET /api/auth/options` answers `"email_links": false`.
 
 * **Settings.** The setup wizard's `email` step and the Email tab of `/admin/settings` hold the `smtp_*` settings (see [Settings](#settings)). They are read for every mail, so a change applies at once. `smtp_tls` is `starttls` (upgrade a plain connection, usually port 587; refused when the server doesn't offer it), `tls` (encrypted from the start, usually port 465) or `none`. The server's certificate must be valid for `smtp_host`. Without encryption the password is only sent to `localhost`. Sign-in uses `PLAIN`, or `LOGIN` when the server offers only that.
 * **Timeouts.** Connecting may take 10 seconds, the whole conversation 30 seconds.
 * **Messages** are `multipart/alternative`: a text part and an HTML part. The From display name is the site name, so mail comes from `"Statusly" <status@example.com>`.
 * **Templates** live in `internal/mail/templates/`: one file per mail and language, `<name>.<lang>.tmpl`, which defines `subject`, `text` and `html` (the body only). `layout.tmpl` is the HTML page around every mail and `layout.<lang>.tmpl` the footer. Mail goes out in the `default_language`; a mail without a file in that language goes out in English. Templates see `.Site.Name`, `.Site.URL` and the mail's own values as `.Data`. Render one with `mailer.Render(name, data)`.
 * **The test button** (`POST /api/setup/test/email`, `POST /api/admin/settings/test/email`) sends the `test` mail at once, not through the outbox, to the admin who pressed it. It answers `{"ok": true}`, or `{"ok": false, "error"}` with the SMTP server's own error (for example `sign in as mailer: 535 "5.7.8 Authentication credentials invalid"`), or `409` (`test_not_ready`) while email is not set up.
+* **Sending at once.** `mailer.Send(ctx, to, content)` sends without the outbox, to one or more addresses in one SMTP transaction with all of them in the `To` header. A refused address fails the whole send, so nobody gets a mail twice when it is tried again. The test button and email alerts use it; alerts have their own outbox.
 
 ### The outbox
 
@@ -696,7 +698,8 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 
 A notification channel is a place alerts go to, such as a webhook. The routes and the outbox live in `backend/internal/notification`, the channel types in `backend/internal/notify`. Like monitors, channels are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
-* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Types are Go code.** A channel's `type` names a `notify.Notifier`, registered by name in a `notify.Registry` in `serve`: `webhook` and `email`. `config` is a JSON object with that type's own settings, checked by its `Validate` before anything is stored. A problem with one setting comes back under `fields` as `config.<setting>`; an unknown type answers `422` with `fields.type`.
+* **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
 * **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
 * **Events.** A monitor going down (from `up` or `pending`) sends `monitor_down` with the reason of the failed check. A monitor coming back up from `down` sends `monitor_up` with how long it was down. The first success after `pending` sends nothing. There is no separate flapping protection: a monitor's `retries` decide when it goes down.
@@ -704,6 +707,7 @@ A notification channel is a place alerts go to, such as a webhook. The routes an
 
 | Route | Who | What it does |
 | -- | -- | -- |
+| `GET /api/notifications/types` | signed in | `{"types": [{"type", "available"}]}`, sorted by type; `available` is `false` while a new channel of the type would be refused |
 | `GET /api/notifications/channels` | signed in | `{"channels"}` |
 | `POST /api/notifications/channels` | signed in, CSRF | `{"name", "type", "config", "is_default", "enabled"}`; `name` and `type` are required → `201 {"channel"}`; `422` with `fields` |
 | `PATCH /api/notifications/channels/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is → `{"channel"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
@@ -733,9 +737,9 @@ The tables:
 
 `/notifications` in the web app (`app/(app)/notifications/`) lists every channel by name, with its type icon, its target (such as the webhook's host), a "Default" badge and a switch that turns it on or off at once. Each row's menu edits it, sends it a test as stored (`POST /api/notifications/channels/{id}/test`) or deletes it after asking. A new install shows an empty state with an "Add channel" button. The sidebar links to it for every signed-in user.
 
-**The channel dialog** (`components/notifications/channel-dialog.tsx`) has a type picker (new channels only), the name, the type's own fields, and the on and default switches. "Send test" checks the type's fields, then sends them with `POST /api/notifications/test` (with `channel_id` on an edit, so a saved secret left empty is used). A failed test shows the backend's error in a toast, and `fields` land on the matching fields. A saved secret is shown only as its mask: leave the field empty to keep it, or turn on "Remove the saved secret".
+**The channel dialog** (`components/notifications/channel-dialog.tsx`) has a type picker (new channels only), the name, the type's own fields, and the on and default switches. The picker reads `GET /api/notifications/types` and turns off a type that isn't available, with the reason in place of its description (for email: an admin fills in the SMTP settings on the Email tab of `/admin/settings`). "Send test" checks the type's fields, then sends them with `POST /api/notifications/test` (with `channel_id` on an edit, so a saved secret left empty is used). A failed test shows the backend's error in a toast, and `fields` land on the matching fields. A saved secret is shown only as its mask: leave the field empty to keep it, or turn on "Remove the saved secret".
 
-**Channel types** are a registry in `components/notifications/types/`, like [monitor types](#the-dashboard): one file per type exports a `ChannelTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component and a short target for the list. To add a type, add its notifier in `backend/internal/notify`, its file here, list it in `CHANNEL_TYPES` (`types/index.ts`) and add its name and description under `ChannelTypes` in the message files.
+**Channel types** are a registry in `components/notifications/types/`, like [monitor types](#the-dashboard): one file per type exports a `ChannelTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component and a short target for the list. To add a type, add its notifier in `backend/internal/notify`, its file here, list it in `CHANNEL_TYPES` (`types/index.ts`) and add its name and description under `ChannelTypes` in the message files, plus an `unavailable` message if it can need setting up first. The first type in `CHANNEL_TYPES` is picked for a new channel, so it must need nothing set up.
 
 ### Webhooks
 
@@ -763,6 +767,21 @@ const ok = given.length === expected.length && crypto.timingSafeEqual(given, exp
 ```
 
 A request may take 10 seconds. Redirects are not followed. Any `2xx` answer counts as delivered; anything else is a failure and is retried.
+
+### Email alerts
+
+The `email` type mails every message through the [SMTP settings](#email). It can be picked for a new channel only once email is set up.
+
+| Setting | What it is |
+| -- | -- |
+| `to` | Required. A list of 1 to 20 bare addresses, such as `["ops@example.com"]`, each at most 254 characters and each once (ignoring case). The form takes one per line, or separated by commas. |
+
+Each message is one mail to all of the addresses, rendered from the `alert` templates in `internal/mail/templates/` in the site's `default_language`:
+
+* **Subject:** `[Down] <monitor>` or `[Up] <monitor>`, and `[Test] <site name>` for a test. In Dutch `[Storing]` and `[Hersteld]`, in German `[Störung]` and `[Behoben]`.
+* **Body:** the message text (with the reason, or how long the monitor was down), the time of the event in the site's `time_zone`, and a button and link to `<public_url>/monitors/{id}`. A test links to no monitor.
+
+A send that fails, such as a refused address or an SMTP server that is down, gets the SMTP server's error in the delivery log and is retried like any other notification.
 
 ## Background queues
 

@@ -66,6 +66,14 @@ export const channelBaseSchema = z.object({
   enabled: z.boolean(),
 });
 
+// A channel type the backend has, and whether a new channel may use it:
+// email isn't available until the SMTP settings are filled in.
+export type ChannelTypeInfo = { type: string; available: boolean };
+
+export async function listChannelTypes(): Promise<ChannelTypeInfo[]> {
+  return (await request<{ types: ChannelTypeInfo[] }>("GET", "/api/notifications/types")).types;
+}
+
 export async function listChannels(): Promise<Channel[]> {
   return (await request<{ channels: Channel[] }>("GET", "/api/notifications/channels")).channels;
 }

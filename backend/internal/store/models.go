@@ -9,6 +9,26 @@ import (
 	"time"
 )
 
+type Agent struct {
+	ID                   int64
+	Name                 string
+	Status               string
+	CredentialHash       []byte
+	EnrollmentTokenHash  []byte
+	EnrollmentExpiresAt  *time.Time
+	EnrolledAt           *time.Time
+	LastSeenAt           *time.Time
+	Version              string
+	Hostname             string
+	Os                   string
+	Arch                 string
+	LastIp               *netip.Addr
+	AllowLocalAlerts     bool
+	LocalAlertChannelIds []int64
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
 type AuthToken struct {
 	TokenHash []byte
 	UserID    int64

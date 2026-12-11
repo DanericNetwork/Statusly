@@ -1,0 +1,375 @@
+// Package agents is the master's registry of agents: other servers that
+// run checks for this one. Admins add, rename and revoke them under
+// /api/admin/agents; an agent enrolls itself at /api/agent/v1/enroll by
+// trading a one-time enrollment token for a long-lived credential, and
+// calls the other /api/agent/v1 routes with that credential as a bearer
+// token (see RequireAgent).
+//
+// Only the SHA-256 of a token or a credential is stored. The API shows an
+// enrollment token once, when it is made, and a credential only to the
+// agent that enrolled; members see neither.
+package agents
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+)
+
+// Limits.
+const (
+	MaxNameLength = 100
+	// MaxLocalAlertChannels bounds local_alert_channel_ids.
+	MaxLocalAlertChannels = 50
+	// maxReported bounds each of version, hostname, os and arch as an
+	// agent reports them; longer values are cut.
+	maxReported = 100
+	// EnrollmentTTL is how long an enrollment token is valid.
+	EnrollmentTTL = 24 * time.Hour
+)
+
+// Statuses of an agent. An agent is pending until it enrolls.
+const (
+	StatusPending = "pending"
+	StatusOnline  = "online"
+	StatusOffline = "offline"
+)
+
+// Config is what the Service needs from the rest of the backend.
+type Config struct {
+	// PublicURL is the site's public URL, the master URL an agent
+	// enrolls with.
+	PublicURL func() string
+	Logger    *slog.Logger
+}
+
+// Service serves the admin and agent routes.
+type Service struct {
+	pool      *pgxpool.Pool
+	q         *store.Queries
+	publicURL func() string
+	log       *slog.Logger
+	now       func() time.Time
+	// enrollByIP limits enrollment attempts per client IP, so enrollment
+	// tokens can't be guessed at speed.
+	enrollByIP *ratelimit.Limiter
+}
+
+// New returns a Service backed by pool.
+func New(pool *pgxpool.Pool, cfg Config) *Service {
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	publicURL := cfg.PublicURL
+	if publicURL == nil {
+		publicURL = func() string { return "" }
+	}
+	return &Service{
+		pool:       pool,
+		q:          store.New(pool),
+		publicURL:  publicURL,
+		log:        logger,
+		now:        time.Now,
+		enrollByIP: ratelimit.New(6*time.Second, 10),
+	}
+}
+
+// Agent is an agent as the admin API returns it. It never carries the
+// credential or the enrollment token, only when an open token expires.
+type Agent struct {
+	ID                   int64       `json:"id"`
+	Name                 string      `json:"name"`
+	Status               string      `json:"status"`
+	EnrolledAt           *time.Time  `json:"enrolled_at"`
+	LastSeenAt           *time.Time  `json:"last_seen_at"`
+	Version              string      `json:"version"`
+	Hostname             string      `json:"hostname"`
+	OS                   string      `json:"os"`
+	Arch                 string      `json:"arch"`
+	LastIP               *netip.Addr `json:"last_ip"`
+	AllowLocalAlerts     bool        `json:"allow_local_alerts"`
+	LocalAlertChannelIDs []int64     `json:"local_alert_channel_ids"`
+	EnrollmentExpiresAt  *time.Time  `json:"enrollment_expires_at"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
+}
+
+func agentFrom(row store.Agent) Agent {
+	ids := row.LocalAlertChannelIds
+	if ids == nil {
+		ids = []int64{}
+	}
+	return Agent{
+		ID:                   row.ID,
+		Name:                 row.Name,
+		Status:               row.Status,
+		EnrolledAt:           row.EnrolledAt,
+		LastSeenAt:           row.LastSeenAt,
+		Version:              row.Version,
+		Hostname:             row.Hostname,
+		OS:                   row.Os,
+		Arch:                 row.Arch,
+		LastIP:               row.LastIp,
+		AllowLocalAlerts:     row.AllowLocalAlerts,
+		LocalAlertChannelIDs: ids,
+		EnrollmentExpiresAt:  row.EnrollmentExpiresAt,
+		CreatedAt:            row.CreatedAt,
+		UpdatedAt:            row.UpdatedAt,
+	}
+}
+
+// Enrollment is a new enrollment token, shown once, with the master URL
+// the agent enrolls with.
+type Enrollment struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+	MasterURL string    `json:"master_url"`
+}
+
+var (
+	errNotFound  = errors.New("agents: no such agent")
+	errNameTaken = errors.New("agents: the name is taken")
+)
+
+// invalidError carries validation problems per field.
+type invalidError struct{ fields map[string]string }
+
+func (e *invalidError) Error() string { return fmt.Sprintf("agents: invalid fields %v", e.fields) }
+
+// newSecret returns a random token and its SHA-256. rand.Text has 128 bits
+// of randomness, so the hash needs no salt or slow hashing.
+func newSecret() (token string, hash []byte) {
+	token = rand.Text()
+	return token, secretHash(token)
+}
+
+func secretHash(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// checkName trims a name and checks its length.
+func checkName(name string) (string, string) {
+	name = strings.TrimSpace(name)
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0:
+		return name, "Enter a name."
+	case n > MaxNameLength:
+		return name, "Use at most " + strconv.Itoa(MaxNameLength) + " characters."
+	}
+	return name, ""
+}
+
+// create adds a pending agent with an open enrollment token.
+func (s *Service) create(ctx context.Context, name string) (store.Agent, Enrollment, error) {
+	name, problem := checkName(name)
+	if problem != "" {
+		return store.Agent{}, Enrollment{}, &invalidError{fields: map[string]string{"name": problem}}
+	}
+	now := s.now()
+	token, hash := newSecret()
+	row, err := s.q.CreateAgent(ctx, store.CreateAgentParams{Name: name, TokenHash: hash, ExpiresAt: now.Add(EnrollmentTTL), Now: now})
+	if err != nil {
+		return row, Enrollment{}, nameTaken(err)
+	}
+	return row, s.enrollment(token, row), nil
+}
+
+// newEnrollmentToken replaces an agent's open enrollment token.
+func (s *Service) newEnrollmentToken(ctx context.Context, id int64) (store.Agent, Enrollment, error) {
+	now := s.now()
+	token, hash := newSecret()
+	row, err := s.q.SetAgentEnrollmentToken(ctx, store.SetAgentEnrollmentTokenParams{ID: id, TokenHash: hash, ExpiresAt: now.Add(EnrollmentTTL), Now: now})
+	if err != nil {
+		return row, Enrollment{}, notFound(err)
+	}
+	return row, s.enrollment(token, row), nil
+}
+
+func (s *Service) enrollment(token string, row store.Agent) Enrollment {
+	return Enrollment{Token: token, ExpiresAt: *row.EnrollmentExpiresAt, MasterURL: strings.TrimRight(s.publicURL(), "/")}
+}
+
+// change is a PATCH body. A missing field stays as it is.
+type change struct {
+	Name                 *string  `json:"name"`
+	AllowLocalAlerts     *bool    `json:"allow_local_alerts"`
+	LocalAlertChannelIDs *[]int64 `json:"local_alert_channel_ids"`
+}
+
+func (c change) empty() bool {
+	return c.Name == nil && c.AllowLocalAlerts == nil && c.LocalAlertChannelIDs == nil
+}
+
+// update applies c to an agent. Channel ids are deduplicated and sorted,
+// and must name existing notification channels; those channels are locked
+// until the change commits, so none can be deleted halfway.
+func (s *Service) update(ctx context.Context, id int64, c change) (store.Agent, error) {
+	var row store.Agent
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		cur, err := q.GetAgentForUpdate(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
+		p := store.UpdateAgentParams{
+			ID:                   id,
+			Name:                 cur.Name,
+			AllowLocalAlerts:     cur.AllowLocalAlerts,
+			LocalAlertChannelIds: cur.LocalAlertChannelIds,
+			Now:                  s.now(),
+		}
+		fields := map[string]string{}
+		if c.Name != nil {
+			var problem string
+			if p.Name, problem = checkName(*c.Name); problem != "" {
+				fields["name"] = problem
+			}
+		}
+		if c.AllowLocalAlerts != nil {
+			p.AllowLocalAlerts = *c.AllowLocalAlerts
+		}
+		if c.LocalAlertChannelIDs != nil {
+			ids, problem, err := checkChannels(ctx, q, *c.LocalAlertChannelIDs)
+			if err != nil {
+				return err
+			}
+			if problem != "" {
+				fields["local_alert_channel_ids"] = problem
+			}
+			p.LocalAlertChannelIds = ids
+		}
+		if len(fields) > 0 {
+			return &invalidError{fields: fields}
+		}
+		if p.LocalAlertChannelIds == nil {
+			p.LocalAlertChannelIds = []int64{}
+		}
+		row, err = q.UpdateAgent(ctx, p)
+		return nameTaken(err)
+	})
+	return row, err
+}
+
+// checkChannels deduplicates and sorts ids and checks that each names a
+// notification channel. It returns a problem for the field, if any.
+func checkChannels(ctx context.Context, q *store.Queries, ids []int64) ([]int64, string, error) {
+	ids = slices.Clone(ids)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	if len(ids) > MaxLocalAlertChannels {
+		return ids, "Choose at most " + strconv.Itoa(MaxLocalAlertChannels) + " channels.", nil
+	}
+	if len(ids) == 0 {
+		return ids, "", nil
+	}
+	found, err := q.LockNotificationChannels(ctx, ids)
+	if err != nil {
+		return nil, "", fmt.Errorf("lock channels: %w", err)
+	}
+	if len(found) != len(ids) {
+		return ids, "One of these channels doesn't exist.", nil
+	}
+	return ids, "", nil
+}
+
+// remove deletes an agent, which revokes it: its credential finds no row
+// any more, so its next request gets 401.
+func (s *Service) remove(ctx context.Context, id int64) error {
+	n, err := s.q.DeleteAgent(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errNotFound
+	}
+	return nil
+}
+
+// Report is what an agent says about itself when it enrolls.
+type Report struct {
+	Version  string `json:"version"`
+	Hostname string `json:"hostname"`
+	OS       string `json:"os"`
+	Arch     string `json:"arch"`
+}
+
+// errBadToken means an enrollment token is unknown, used or expired.
+var errBadToken = errors.New("agents: the enrollment token is unknown, used or expired")
+
+// Enrolled is an agent as the agent routes see it.
+type Enrolled struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// enroll trades an enrollment token for a new credential.
+func (s *Service) enroll(ctx context.Context, token string, rep Report, ip *netip.Addr) (Enrolled, string, error) {
+	credential, hash := newSecret()
+	row, err := s.q.EnrollAgent(ctx, store.EnrollAgentParams{
+		CredentialHash: hash,
+		Now:            s.now(),
+		Version:        reported(rep.Version),
+		Hostname:       reported(rep.Hostname),
+		Os:             reported(rep.OS),
+		Arch:           reported(rep.Arch),
+		LastIp:         ip,
+		TokenHash:      secretHash(token),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Enrolled{}, "", errBadToken
+	}
+	if err != nil {
+		return Enrolled{}, "", fmt.Errorf("enroll: %w", err)
+	}
+	return Enrolled(row), credential, nil
+}
+
+// reported cleans up a value an agent reports: valid UTF-8 without control
+// characters, trimmed and cut to maxReported characters.
+func reported(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > maxReported {
+		s = string([]rune(s)[:maxReported])
+	}
+	return s
+}
+
+// notFound turns "no rows" into errNotFound.
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNotFound
+	}
+	return err
+}
+
+// nameTaken turns a unique violation on the name into errNameTaken.
+func nameTaken(err error) error {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" && pgErr.ConstraintName == "agents_name" {
+		return errNameTaken
+	}
+	return err
+}

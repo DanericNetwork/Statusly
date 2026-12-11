@@ -162,7 +162,7 @@ func TestSignupClosed(t *testing.T) {
 	b.fetchCSRF()
 	got := b.do("POST", "/api/auth/signup", map[string]string{"email": "ada@example.com", "password": testPassword})
 	want(t, got, 403, "signup_closed")
-	if opts := b.do("GET", "/api/auth/options", nil); opts.body["signup_open"] != false || opts.body["email_links"] != false {
+	if opts := b.do("GET", "/api/auth/options", nil); opts.body["signup_open"] != false || opts.body["email_links"] != false || opts.body["site_name"] != "Statusly" {
 		t.Errorf("options = %v", opts.body)
 	}
 }

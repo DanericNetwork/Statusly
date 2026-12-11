@@ -225,9 +225,26 @@ func writeAdminExists(w http.ResponseWriter) {
 // saveSettings saves every valid value it is sent, even when others are
 // not; those come back in fields with 422.
 func (s *Setup) saveSettings(w http.ResponseWriter, r *http.Request, step Step, st store.SetupState) {
+	if !s.storeSettings(w, r, step) {
+		return
+	}
+	if slices.Contains(st.SkippedSteps, step.Name) {
+		if err := s.q.UnskipSetupStep(r.Context(), step.Name); err != nil {
+			s.internalError(w, r, fmt.Errorf("unskip step: %w", err))
+			return
+		}
+		st.SkippedSteps = slices.DeleteFunc(st.SkippedSteps, func(n string) bool { return n == step.Name })
+	}
+	s.writeStep(w, r, step, st)
+}
+
+// storeSettings reads a settingsForm and saves every valid value in it, even
+// when others are not: those come back in fields with 422. It returns true
+// when everything was saved; otherwise it has answered.
+func (s *Setup) storeSettings(w http.ResponseWriter, r *http.Request, step Step) bool {
 	var in settingsForm
 	if !readJSON(w, r, &in) {
-		return
+		return false
 	}
 	keys := make([]string, 0, len(in.Settings))
 	for k := range in.Settings {
@@ -248,21 +265,14 @@ func (s *Setup) saveSettings(w http.ResponseWriter, r *http.Request, step Step, 
 		}
 		if err != nil {
 			s.internalError(w, r, err)
-			return
+			return false
 		}
 	}
 	if len(fields) > 0 {
 		writeError(w, http.StatusUnprocessableEntity, apiError{Error: "Check the highlighted fields.", Fields: fields})
-		return
+		return false
 	}
-	if slices.Contains(st.SkippedSteps, step.Name) {
-		if err := s.q.UnskipSetupStep(r.Context(), step.Name); err != nil {
-			s.internalError(w, r, fmt.Errorf("unskip step: %w", err))
-			return
-		}
-		st.SkippedSteps = slices.DeleteFunc(st.SkippedSteps, func(n string) bool { return n == step.Name })
-	}
-	s.writeStep(w, r, step, st)
+	return true
 }
 
 // fieldMessage turns a settings write error into a message for its field.

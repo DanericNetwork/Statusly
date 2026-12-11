@@ -22,7 +22,7 @@ describe("proxy", () => {
   it("sends every page to /setup while setup is open", async () => {
     backend({ completed: false });
     expect(getRedirectUrl(await proxy(page("/")))).toBe("http://localhost/setup");
-    expect(getRedirectUrl(await proxy(page("/settings")))).toBe("http://localhost/setup");
+    expect(getRedirectUrl(await proxy(page("/admin/settings")))).toBe("http://localhost/setup");
     expect(getRedirectUrl(await proxy(page("/setup")))).toBeNull();
   });
 
@@ -45,7 +45,7 @@ describe("proxy", () => {
   it("runs for pages only", () => {
     const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
     expect(matches("/")).toBe(true);
-    expect(matches("/settings")).toBe(true);
+    expect(matches("/admin/settings")).toBe(true);
     expect(matches("/setup")).toBe(true);
     expect(matches("/api/setup/status")).toBe(false);
     expect(matches("/_next/static/chunks/app.js")).toBe(false);

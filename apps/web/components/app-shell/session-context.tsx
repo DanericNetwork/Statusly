@@ -9,6 +9,10 @@ export type Session = {
   // Replaces the user, for example after a password change.
   setUser: (user: User) => void;
   signOut: () => Promise<void>;
+  // The site's name, shown in the sidebar.
+  siteName: string;
+  // Replaces the site's name, for example after the settings change it.
+  setSiteName: (name: string) => void;
 };
 
 export const SessionContext = createContext<Session | null>(null);

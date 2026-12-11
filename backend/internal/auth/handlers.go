@@ -57,10 +57,11 @@ func (a *Auth) serveCSRF(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) serveOptions(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{
+	writeJSON(w, http.StatusOK, map[string]any{
 		// Magic links and password resets need email, which comes later.
 		"email_links": false,
 		"signup_open": a.cfg.SignupOpen(),
+		"site_name":   a.cfg.SiteName(),
 	})
 }
 

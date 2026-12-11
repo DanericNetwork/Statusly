@@ -16,12 +16,14 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   components/          app components; components/ui/ comes from the shadcn CLI
     app-shell/         sidebar, top bar, user menu and the session context
     auth/              the sign-in form and the frame around signed-out pages
-    settings/          the settings form, shared by the setup wizard and the admin settings page
+    settings/          the settings form, shared by the setup wizard and the admin settings page,
+                       and the admin settings page's tabs
     setup/             the setup wizard's steps
   hooks/               React hooks; use-mobile.ts comes from the shadcn CLI
   i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
-                       setup.ts (setup wizard client), settings.ts (settings to form values and back)
+                       setup.ts (setup wizard client), admin-settings.ts (admin settings client),
+                       settings.ts (settings to form values and back)
   proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
   messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup and render helper
@@ -291,7 +293,7 @@ member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handl
 | Route | CSRF | What it does |
 | -- | -- | -- |
 | `GET /api/auth/csrf` | | `{"csrf_token"}`; sets the cookie when there is none |
-| `GET /api/auth/options` | | `{"email_links", "signup_open"}`; `email_links` stays `false` until email exists |
+| `GET /api/auth/options` | | `{"email_links", "signup_open", "site_name"}`; `email_links` stays `false` until email exists. The app shell shows `site_name` in the sidebar |
 | `GET /api/auth/me` | | `{"user"}`, or `401` when signed out; renews the session past halfway |
 | `POST /api/auth/signup` | yes | `{"email", "password"}` → `201 {"user", "csrf_token"}`; `409` with `"code": "email_taken"`, `422` with `fields` |
 | `POST /api/auth/login` | yes | `{"email", "password"}` → `{"user", "csrf_token"}`; `401` with `"code": "invalid_credentials"`, `429` with `"code": "too_many_attempts"` and `Retry-After` |
@@ -332,6 +334,22 @@ The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a
 * **Settings steps** use `SettingsForm` (`components/settings/settings-form.tsx`), which the admin settings page uses too. The input follows the setting: a switch for booleans, a select for `options`, a password field for secrets (empty keeps the stored one), else a text field. Settings set in `.env` are read-only with a "from .env" badge. Saving sends only what changed, `null` for an emptied setting with a default, and an empty setting with no default, so the backend says it is needed. A `422` puts each `fields` message on its input. Test buttons save first, then show the result. Labels and descriptions come from `SettingFields.<key>` in `messages/*.json`; a setting without one shows its key.
 * **Integrations** show Skip, and their test buttons. A step name or test without a translation under `Setup.steps` or `SettingFields.tests` shows its id.
 * **Finishing** sends the admin, already signed in by the admin step, to the dashboard.
+
+## Admin settings
+
+After setup, admins change the same settings at `/admin/settings`: one tab per wizard step that saves settings (`site`, then each integration). The tabs use the wizard's step names, so a new integration step shows up in both places. The routes live in `backend/internal/setup/admin.go` and reuse the wizard's steps, validation and test buttons.
+
+* **Admins only.** Members get `403` (`"code": "admin_only"`), signed-out visitors `401`, and writes need the CSRF token (`403`, `"code": "csrf_invalid"`). Until setup is finished the gate answers `503`. Members don't see the page in the sidebar.
+* **Changes apply at once**, on every backend, without a restart (see [Settings](#settings)). The sidebar shows the new site name right after a save, and other tabs pick it up when they come back into view.
+* **Locked settings** (set in `.env`) are read-only with a "from .env" badge, and the API refuses them with `422`: "This setting comes from .env and can't be changed here."
+* **Badges.** Every other setting shows where its value comes from: "default" or "saved".
+* **Secrets** come back masked. Their input starts empty, with the mask as a placeholder; leaving it empty keeps the stored secret, and sending the mask back is refused.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/admin/settings` | admin | `{"tabs"}`; a tab is `{"name", "status", "optional", "settings", "tests"}`, with `settings` as `Describe` gives them |
+| `PUT /api/admin/settings/{tab}` | admin, CSRF | `{"settings": {"key": value}}`, `null` resets to the default → the tab. The same validation as the wizard: valid values are saved even when others are not; those come back with `422` and `fields`. `404` for a tab that doesn't exist |
+| `POST /api/admin/settings/test/{thing}` | admin, CSRF | `{"ok": true}` or `{"ok": false, "error"}`; `409` with `"code": "test_not_ready"` when the test can't run yet |
 
 ## Housekeeping
 

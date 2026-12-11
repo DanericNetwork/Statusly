@@ -85,7 +85,13 @@
     "urlTooLong": "Gebruik hoogstens 2048 tekens.",
     "headersInvalid": "Schrijf elke header als Naam: waarde, één per regel.",
     "statusesRequired": "Accepteer minstens één statuscode.",
-    "statusesInvalid": "Gebruik codes van 100 tot 599, of reeksen zoals 200-299."
+    "statusesInvalid": "Gebruik codes van 100 tot 599, of reeksen zoals 200-299.",
+    "hostRequired": "Vul een hostnaam of IP-adres in.",
+    "hostInvalid": "Vul een hostnaam in, zoals db.example.com, of een IP-adres.",
+    "hostTooLong": "Gebruik hoogstens 253 tekens.",
+    "hostWithPath": "Vul alleen de host in, zonder http:// of een pad.",
+    "hostWithPort": "Zet de poort in het poortveld, niet in de host.",
+    "portRange": "Vul een poort van 1 tot 65535 in."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -214,6 +220,10 @@
     "http": {
       "name": "HTTP(S)-verzoek",
       "description": "Vraagt een URL op en controleert het antwoord."
+    },
+    "tcp": {
+      "name": "TCP-poort",
+      "description": "Maakt verbinding met een poort, zoals van een database, SSH of mailserver."
     }
   },
   "MonitorEditor": {
@@ -275,6 +285,11 @@
       "contains": "Bevat"
     },
     "jsonValue": "Waarde"
+  },
+  "TcpMonitor": {
+    "host": "Hostnaam of IP-adres",
+    "hostDescription": "Zonder de poort: die heeft een eigen veld.",
+    "port": "Poort"
   },
   "Settings": {
     "title": "Instellingen",

@@ -204,4 +204,35 @@ describe("MonitorEditor", () => {
       tags: ["prod"],
     });
   });
+
+  it("adds a TCP monitor with its host and port", async () => {
+    const calls = mockBackend();
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("radio", { name: /TCP port/ }));
+    expect(within(sheet).queryByLabelText("URL to check")).not.toBeInTheDocument();
+    await user.type(within(sheet).getByLabelText("Name"), "Database");
+    await user.type(within(sheet).getByLabelText("Host name or IP address"), "db.example.com:5432");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    expect(await within(sheet).findByText("Put the port in the port field, not in the host.")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Port")).toHaveAttribute("aria-invalid", "true");
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(sheet).getByLabelText("Host name or IP address"));
+    await user.type(within(sheet).getByLabelText("Host name or IP address"), "db.example.com");
+    await user.type(within(sheet).getByLabelText("Port"), "5432");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true));
+    expect(writes(calls)[0].body).toEqual({
+      name: "Database",
+      type: "tcp",
+      config: { host: "db.example.com", port: 5432 },
+      interval_seconds: 60,
+      timeout_seconds: 10,
+      retries: 0,
+      tags: [],
+    });
+  });
 });

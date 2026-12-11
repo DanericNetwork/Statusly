@@ -62,14 +62,16 @@ func userFrom(row store.User) User {
 	return User{ID: row.ID, Email: row.Email, Role: row.Role, CreatedAt: row.CreatedAt}
 }
 
-// Config holds what auth reads from the settings. Both are called per
-// request, so a settings change applies at once.
+// Config holds what auth reads from the settings. The functions are called
+// per request, so a settings change applies at once.
 type Config struct {
 	// SignupOpen reports whether anyone may make an account.
 	SignupOpen func() bool
 	// Secure reports whether the site is served over https. The cookies
 	// then get the Secure flag and the __Host- prefix.
 	Secure func() bool
+	// SiteName is the site's name, shown by the web app on every page.
+	SiteName func() string
 	// Logger receives unexpected errors. Nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -92,6 +94,9 @@ func New(pool *pgxpool.Pool, cfg Config) *Auth {
 	}
 	if cfg.Secure == nil {
 		cfg.Secure = func() bool { return false }
+	}
+	if cfg.SiteName == nil {
+		cfg.SiteName = func() string { return "Statusly" }
 	}
 	log := cfg.Logger
 	if log == nil {

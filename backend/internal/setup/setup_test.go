@@ -95,7 +95,11 @@ func (e *env) open(cfg Config) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.a = auth.New(e.pool, auth.Config{Logger: discard})
+	e.a = auth.New(e.pool, auth.Config{
+		Logger:     discard,
+		SignupOpen: func() bool { return settings.Get(e.cfg, settings.SignupOpen) },
+		SiteName:   func() string { return settings.Get(e.cfg, settings.SiteName) },
+	})
 	e.logs = &syncBuffer{}
 	cfg.Settings, cfg.Auth = e.cfg, e.a
 	cfg.Logger = slog.New(slog.NewJSONHandler(e.logs, nil))
@@ -106,7 +110,7 @@ func (e *env) open(cfg Config) {
 	e.s.now = func() time.Time { return e.now }
 	e.token = loggedToken(e.logs.String())
 
-	srv := server.New(server.Config{Version: "test", Logger: discard, Gate: e.s.Gate}, merge(e.a.Routes(), e.s.Routes()))
+	srv := server.New(server.Config{Version: "test", Logger: discard, Gate: e.s.Gate}, merge(e.a.Routes(), e.s.Routes(), e.s.AdminRoutes()))
 	if e.srv != nil {
 		e.srv.Close()
 	}
@@ -152,6 +156,12 @@ type answer struct {
 // do sends a request; token "" sends no X-Setup-Token.
 func (e *env) do(method, path, token string, body any, header ...string) answer {
 	e.t.Helper()
+	return e.doWith(e.client, method, path, token, body, header...)
+}
+
+// doWith is do from another browser, with its own cookies.
+func (e *env) doWith(c *http.Client, method, path, token string, body any, header ...string) answer {
+	e.t.Helper()
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -170,7 +180,7 @@ func (e *env) do(method, path, token string, body any, header ...string) answer 
 	for i := 0; i+1 < len(header); i += 2 {
 		req.Header.Set(header[i], header[i+1])
 	}
-	res, err := e.client.Do(req)
+	res, err := c.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}

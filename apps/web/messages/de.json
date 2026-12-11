@@ -73,7 +73,15 @@
   },
   "Settings": {
     "title": "Einstellungen",
-    "empty": "Noch nichts zu sehen."
+    "description": "Die Einstellungen aus dem Einrichtungsassistenten. Änderungen gelten sofort, ohne Neustart.",
+    "tabsLabel": "Bereiche der Einstellungen",
+    "loadFailed": "Die Einstellungen konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "saved": "Einstellungen gespeichert.",
+    "integrationDescription": "Optional. Lass es leer, wenn du es nicht nutzt.",
+    "tabDescriptions": {
+      "site": "Die Grundlagen dieses Statusly."
+    }
   },
   "Users": {
     "title": "Benutzer",
@@ -172,7 +180,11 @@
     "testing": "Wird getestet…",
     "testOk": "Es funktioniert.",
     "testFailed": "Es funktioniert nicht: {error}",
-    "testNotReady": "Füll diesen Schritt aus und speichere ihn, bevor du testest."
+    "testNotReady": "Füll diesen Schritt aus und speichere ihn, bevor du testest.",
+    "default": "Standard",
+    "defaultHint": "Nicht geändert: das ist der Standardwert.",
+    "saved": "gespeichert",
+    "savedHint": "Hier geändert, in den Einstellungen."
   },
   "SettingFields": {
     "site_name": {

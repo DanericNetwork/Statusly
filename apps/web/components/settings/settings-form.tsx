@@ -38,6 +38,9 @@ type SettingsFormProps = {
   tests?: string[];
   test?: (name: string) => Promise<TestResult>;
   submitLabel?: string;
+  // Shows where each setting's value comes from: its default or a saved
+  // value. Settings from .env always show their badge.
+  showSource?: boolean;
   // More buttons next to the submit button, such as Skip.
   children?: React.ReactNode;
 };
@@ -54,6 +57,7 @@ export function SettingsForm({
   tests = [],
   test,
   submitLabel,
+  showSource = false,
   children,
 }: SettingsFormProps) {
   const t = useTranslations("SettingsForm");
@@ -109,7 +113,7 @@ export function SettingsForm({
     <form onSubmit={form.handleSubmit(submit)} noValidate>
       <FieldGroup>
         {settings.map((info) => (
-          <SettingField key={info.key} info={info} control={form.control} />
+          <SettingField key={info.key} info={info} control={form.control} showSource={showSource} />
         ))}
 
         {test && tests.length > 0 && (
@@ -165,7 +169,9 @@ function suggestionList(key: string): string[] | undefined {
   return undefined;
 }
 
-function SettingField({ info, control }: { info: SettingInfo; control: Control<FormValues> }) {
+type SettingFieldProps = { info: SettingInfo; control: Control<FormValues>; showSource: boolean };
+
+function SettingField({ info, control, showSource }: SettingFieldProps) {
   const t = useTranslations("SettingsForm");
   const text = useSettingText();
   const errorText = useErrorText();
@@ -174,11 +180,20 @@ function SettingField({ info, control }: { info: SettingInfo; control: Control<F
   const description = text.description(info.key);
   const list = suggestionList(info.key);
 
-  const badge = info.locked && (
-    <Badge variant="secondary" title={t("fromEnvHint", { env: info.env })}>
-      {t("fromEnv")}
-    </Badge>
-  );
+  let badge: React.ReactNode = null;
+  if (info.locked) {
+    badge = (
+      <Badge variant="secondary" title={t("fromEnvHint", { env: info.env })}>
+        {t("fromEnv")}
+      </Badge>
+    );
+  } else if (showSource) {
+    badge = (
+      <Badge variant="outline" title={info.source === "db" ? t("savedHint") : t("defaultHint")}>
+        {info.source === "db" ? t("saved") : t("default")}
+      </Badge>
+    );
+  }
 
   return (
     <Controller

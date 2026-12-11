@@ -39,6 +39,19 @@ describe("SettingsForm", () => {
     expect(screen.getByText("from .env")).toHaveAttribute("title", "Set by NOINDEX in .env. Change it there.");
   });
 
+  it("shows where values come from when asked", () => {
+    const settings = [info("site_name", { value: "Acme", default: "Statusly", source: "db" }), ...SITE.slice(1)];
+    const { rerender } = renderWithProviders(<SettingsForm settings={settings} save={vi.fn()} />);
+    expect(screen.queryByText("saved")).not.toBeInTheDocument();
+    expect(screen.queryByText("default")).not.toBeInTheDocument();
+
+    rerender(<SettingsForm settings={settings} save={vi.fn()} showSource />);
+    expect(screen.getByText("saved")).toHaveAttribute("title", "Changed here, in the settings.");
+    expect(screen.getAllByText("default")).toHaveLength(2);
+    // A .env setting keeps its own badge.
+    expect(screen.getByText("from .env")).toBeInTheDocument();
+  });
+
   it("puts the backend's 422 field errors on their inputs", async () => {
     const save = vi.fn().mockRejectedValue(invalid({ public_url: "must be a full http:// or https:// address" }));
     const onSaved = vi.fn();

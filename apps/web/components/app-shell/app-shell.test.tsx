@@ -15,13 +15,13 @@ type Answer = { status: number; body: unknown };
 
 // A backend whose /api/auth/me answers with the current `me`.
 function mockBackend(initial: typeof ADMIN | null) {
-  const backend = { me: initial };
+  const backend = { me: initial, siteName: "Statusly" };
   const fetchMock = vi.fn(async (url: string): Promise<Response> => {
     const answers: Record<string, Answer> = {
       "/api/auth/me": backend.me
         ? { status: 200, body: { user: backend.me } }
         : { status: 401, body: { error: "You are not signed in.", code: "unauthenticated" } },
-      "/api/auth/options": { status: 200, body: { email_links: false, signup_open: false } },
+      "/api/auth/options": { status: 200, body: { email_links: false, signup_open: false, site_name: backend.siteName } },
       "/api/auth/csrf": { status: 200, body: { csrf_token: "t" } },
       "/api/auth/logout": { status: 200, body: { csrf_token: "t2" } },
     };
@@ -66,6 +66,18 @@ describe("AppShell", () => {
     expect(await screen.findByRole("link", { name: "Monitors" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+  });
+
+  it("shows the site's name in the sidebar and follows changes", async () => {
+    const { backend } = mockBackend(MEMBER);
+    backend.siteName = "Acme status";
+    renderWithProviders(<AppShell>page</AppShell>);
+    expect(await screen.findByText("Acme status")).toBeInTheDocument();
+
+    backend.siteName = "Acme uptime";
+    act(() => setVisibility("visible"));
+
+    expect(await screen.findByText("Acme uptime")).toBeInTheDocument();
   });
 
   it("signs out from the user menu", async () => {

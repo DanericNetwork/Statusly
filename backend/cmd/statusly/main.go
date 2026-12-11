@@ -146,6 +146,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 
 	a := auth.New(pool, auth.Config{
 		SignupOpen: func() bool { return settings.Get(cfg, settings.SignupOpen) },
+		SiteName:   func() string { return settings.Get(cfg, settings.SiteName) },
 		Secure:     func() bool { return strings.HasPrefix(settings.Get(cfg, settings.PublicURL), "https://") },
 		Logger:     logger,
 	})
@@ -176,7 +177,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), su.Routes()))
+	}, mergeRoutes(a.Routes(), su.Routes(), su.AdminRoutes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

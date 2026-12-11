@@ -73,7 +73,15 @@
   },
   "Settings": {
     "title": "Settings",
-    "empty": "Nothing to show yet."
+    "description": "The settings from the setup wizard. Changes apply at once, without a restart.",
+    "tabsLabel": "Settings sections",
+    "loadFailed": "The settings couldn't be loaded.",
+    "retry": "Try again",
+    "saved": "Settings saved.",
+    "integrationDescription": "Optional. Leave it empty if you don't use it.",
+    "tabDescriptions": {
+      "site": "The basics of this Statusly."
+    }
   },
   "Users": {
     "title": "Users",
@@ -172,7 +180,11 @@
     "testing": "Testing…",
     "testOk": "It works.",
     "testFailed": "It didn't work: {error}",
-    "testNotReady": "Fill in and save this step before testing it."
+    "testNotReady": "Fill in and save this step before testing it.",
+    "default": "default",
+    "defaultHint": "Not changed: this is the default.",
+    "saved": "saved",
+    "savedHint": "Changed here, in the settings."
   },
   "SettingFields": {
     "site_name": {

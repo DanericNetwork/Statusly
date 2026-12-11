@@ -73,7 +73,15 @@
   },
   "Settings": {
     "title": "Instellingen",
-    "empty": "Nog niets te zien."
+    "description": "De instellingen uit de installatiewizard. Wijzigingen werken meteen, zonder herstart.",
+    "tabsLabel": "Onderdelen van de instellingen",
+    "loadFailed": "De instellingen konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "saved": "Instellingen opgeslagen.",
+    "integrationDescription": "Optioneel. Laat het leeg als je het niet gebruikt.",
+    "tabDescriptions": {
+      "site": "De basis van deze Statusly."
+    }
   },
   "Users": {
     "title": "Gebruikers",
@@ -172,7 +180,11 @@
     "testing": "Bezig met testen…",
     "testOk": "Het werkt.",
     "testFailed": "Het werkt niet: {error}",
-    "testNotReady": "Vul deze stap in en sla hem op voordat je test."
+    "testNotReady": "Vul deze stap in en sla hem op voordat je test.",
+    "default": "standaard",
+    "defaultHint": "Niet gewijzigd: dit is de standaardwaarde.",
+    "saved": "opgeslagen",
+    "savedHint": "Hier gewijzigd, in de instellingen."
   },
   "SettingFields": {
     "site_name": {

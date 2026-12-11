@@ -11,12 +11,15 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SIDEBAR_STORAGE_KEY, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { getMe, signOut as endSession, type User } from "@/lib/auth";
+import { getMe, getOptions, signOut as endSession, type User } from "@/lib/auth";
 import { SIGNED_OUT_EVENT } from "@/lib/session";
 
 import { AppSidebar } from "./app-sidebar";
 import { SessionContext, type Session } from "./session-context";
 import { UserMenu } from "./user-menu";
+
+// Shown until the backend says otherwise.
+const DEFAULT_SITE_NAME = "Statusly";
 
 type State = { status: "loading" } | { status: "failed" } | { status: "signed-out" } | { status: "signed-in"; user: User };
 
@@ -26,16 +29,22 @@ type State = { status: "loading" } | { status: "failed" } | { status: "signed-ou
 export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("AppShell");
   const [state, setState] = useState<State>({ status: "loading" });
+  const [siteName, setSiteName] = useState(DEFAULT_SITE_NAME);
 
-  const load = useCallback(
-    () =>
-      getMe().then(
-        (user) => setState(user ? { status: "signed-in", user } : { status: "signed-out" }),
-        // A failed check keeps a signed-in page; it only matters at the start.
-        () => setState((current) => (current.status === "signed-in" ? current : { status: "failed" })),
-      ),
-    [],
-  );
+  const load = useCallback(() => {
+    const me = getMe().then(
+      (user) => setState(user ? { status: "signed-in", user } : { status: "signed-out" }),
+      // A failed check keeps a signed-in page; it only matters at the start.
+      () => setState((current) => (current.status === "signed-in" ? current : { status: "failed" })),
+    );
+    // The site's name is read with the session, so a change made elsewhere
+    // shows up when the tab comes back.
+    getOptions().then(
+      (options) => setSiteName(options.site_name || DEFAULT_SITE_NAME),
+      () => {}, // keeps the name it has
+    );
+    return me;
+  }, []);
 
   useEffect(() => {
     // Checks again when the tab comes back, so a session ended elsewhere
@@ -69,8 +78,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             toast.error(t("signOutFailed"));
           }
         },
+        siteName,
+        setSiteName,
       },
-    [user, t],
+    [user, t, siteName],
   );
 
   if (state.status === "loading") return null;
@@ -99,7 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <SessionContext value={session}>
       <SidebarProvider defaultOpen={localStorage.getItem(SIDEBAR_STORAGE_KEY) !== "false"}>
-        <AppSidebar role={session.user.role} />
+        <AppSidebar role={session.user.role} siteName={siteName} />
         <SidebarInset>
           <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
             <SidebarTrigger className="-ml-1" />

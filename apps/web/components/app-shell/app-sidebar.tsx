@@ -25,7 +25,7 @@ const MEMBER_ENTRIES: Entry[] = [{ href: "/", label: "monitors", icon: ActivityI
 
 // Shown to admins only. The backend checks the role again on every call.
 const ADMIN_ENTRIES: Entry[] = [
-  { href: "/settings", label: "settings", icon: SettingsIcon },
+  { href: "/admin/settings", label: "settings", icon: SettingsIcon },
   { href: "/users", label: "users", icon: UsersIcon },
 ];
 
@@ -53,7 +53,7 @@ function EntryList({ entries }: { entries: Entry[] }) {
   );
 }
 
-export function AppSidebar({ role }: { role: Role }) {
+export function AppSidebar({ role, siteName }: { role: Role; siteName: string }) {
   const t = useTranslations("Sidebar");
 
   return (
@@ -65,7 +65,7 @@ export function AppSidebar({ role }: { role: Role }) {
               <Link href="/">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
                 <img src="/icon.svg" alt="" className="size-8 rounded-md" />
-                <span className="font-heading text-base font-semibold">Statusly</span>
+                <span className="truncate font-heading text-base font-semibold">{siteName}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

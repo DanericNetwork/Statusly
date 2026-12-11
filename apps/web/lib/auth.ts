@@ -18,6 +18,8 @@ export type User = {
 export type AuthOptions = {
   email_links: boolean;
   signup_open: boolean;
+  // The site's name, from the site_name setting.
+  site_name: string;
 };
 
 // Matches the backend's limits in internal/auth.

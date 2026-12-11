@@ -1,0 +1,17 @@
+{
+  "Metadata": {
+    "description": "Uptime monitoring and status pages you host yourself."
+  },
+  "Home": {
+    "tagline": "Uptime monitoring and status pages you host yourself."
+  },
+  "ThemeToggle": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "LanguageSwitcher": {
+    "label": "Language"
+  }
+}

@@ -11,7 +11,9 @@ Statusly runs on one server with docker compose: a Go backend, a Next.js web app
 apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn/ui)
   app/                 routes, root layout and the PWA manifest
   components/          app components; components/ui/ comes from the shadcn CLI
+  i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper) and utils
+  messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup and render helper
   public/icons/        app icons
   PRODUCT.md           who Statusly is for and what copy may claim
@@ -78,13 +80,25 @@ Run `make help` to list every target.
 | Add a shadcn component | `pnpm dlx shadcn@latest add <name>` from `apps/web` |
 
 * **Components.** Add UI components with the shadcn CLI and commit what it writes to `components/ui/`. Don't hand-write what shadcn has.
-* **Root layout.** It mounts the theme provider (light, dark or system), the tooltip provider and the sonner `Toaster`. Show toasts with `toast()` from `sonner`.
-* **Cookies.** Only strictly necessary ones. The theme lives in `localStorage`, so no cookie banner is needed.
+* **Root layout.** It mounts the theme provider (light, dark or system), the tooltip provider, the next-intl provider and the sonner `Toaster`. Show toasts with `toast()` from `sonner`. The app renders inside `Suspense`, because every page reads the language cookie.
+* **Cookies.** Only strictly necessary ones: the language cookie `NEXT_LOCALE`. The theme lives in `localStorage`, so no cookie banner is needed.
 * **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status and the body.
 * **Tests.** They sit next to the code as `*.test.ts(x)`. `renderWithProviders()` from `@/test/render` renders inside the same providers as the root layout and returns a `user` from `user-event`.
 * **Build.** `output: "standalone"` with `outputFileTracingRoot` at the repo root, because pnpm keeps `node_modules` there. The server is `.next/standalone/apps/web/server.js`; copy `.next/static` and `public` next to it.
 * **PWA.** `app/manifest.ts` and the icons in `public/icons/` make the app installable. The icon source is `app/icon.svg`, also the favicon.
-* **Copy.** Read `apps/web/PRODUCT.md` before writing UI text.
+* **Copy.** Read `apps/web/PRODUCT.md` before writing UI text. Copy lives in the message files, never inline.
+
+### Languages
+
+The app speaks Dutch (`nl`, the default), English (`en`) and German (`de`) with [next-intl](https://next-intl.dev). The language is not in the URL.
+
+* **Picking the language.** `i18n/request.ts` uses the `NEXT_LOCALE` cookie, else the selectable language the browser prefers most in `Accept-Language` (by `q` weight), else Dutch. The time zone is `Europe/Amsterdam`.
+* **Switching.** `LanguageSwitcher` sets the cookie and refreshes the page. It lists `SELECTABLE_LOCALES`, each in its own language.
+* **Config.** `i18n/config.ts` holds `LOCALES`, `DEFAULT_LOCALE`, `SELECTABLE_LOCALES`, the language names and the cookie name.
+* **Messages.** `messages/{nl,en,de}.json`, grouped by page or component. English is the reference: `global.d.ts` types every key against `en.json`.
+* **Using them.** Server components call `getTranslations`, client components `useTranslations`. Tests render in English.
+* **New strings.** Every new string goes into all three files in the same PR. `pnpm test` fails when a file misses a key or has an extra one, when a message isn't valid ICU, or when a Dutch message is still the English text.
+* **A new language.** Add it to `LOCALES` and add its file with the English text for every key. Add it to `SELECTABLE_LOCALES` only once it is fully translated.
 
 ## Dev stack
 

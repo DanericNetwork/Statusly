@@ -1,10 +1,13 @@
 import type { MetadataRoute } from "next";
+import { getTranslations } from "next-intl/server";
 
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const t = await getTranslations("Metadata");
+
   return {
     name: "Statusly",
     short_name: "Statusly",
-    description: "Uptime monitoring and status pages you host yourself.",
+    description: t("description"),
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

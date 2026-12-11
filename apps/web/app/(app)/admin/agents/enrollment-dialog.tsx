@@ -19,7 +19,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { binaryCommand, dockerCommand, type WithEnrollment } from "@/lib/agents";
+import { dockerCommand, installCommand, type WithEnrollment } from "@/lib/agents";
 
 type Props = {
   // Open while set.
@@ -49,8 +49,8 @@ export function EnrollmentDialog({ answer, onClose }: Props) {
 
   const enrollment = shown?.enrollment;
   const commands = enrollment
-    ? { docker: dockerCommand(enrollment), binary: binaryCommand(enrollment) }
-    : { docker: "", binary: "" };
+    ? { linux: installCommand(enrollment), docker: dockerCommand(enrollment) }
+    : { linux: "", docker: "" };
   const expires = enrollment
     ? format.dateTime(new Date(enrollment.expires_at), { dateStyle: "medium", timeStyle: "short" })
     : "";
@@ -79,17 +79,17 @@ export function EnrollmentDialog({ answer, onClose }: Props) {
           </div>
         </Field>
         {/* min-w-0: the commands don't wrap, so without it they widen the dialog's grid. */}
-        <Tabs defaultValue="docker" className="min-w-0">
+        <Tabs defaultValue="linux" className="min-w-0">
           <TabsList aria-label={t("installMethod")}>
+            <TabsTrigger value="linux">{t("linux")}</TabsTrigger>
             <TabsTrigger value="docker">{t("docker")}</TabsTrigger>
-            <TabsTrigger value="binary">{t("binary")}</TabsTrigger>
           </TabsList>
-          {(["docker", "binary"] as const).map((kind) => (
+          {(["linux", "docker"] as const).map((kind) => (
             <TabsContent key={kind} value={kind} className="flex min-w-0 flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(kind === "docker" ? "dockerHint" : "binaryHint")}</p>
+              <p className="text-sm text-muted-foreground">{t(kind === "linux" ? "linuxHint" : "dockerHint")}</p>
               <Textarea
                 readOnly
-                aria-label={t(kind === "docker" ? "dockerCommands" : "binaryCommands")}
+                aria-label={t(kind === "linux" ? "linuxCommands" : "dockerCommands")}
                 value={commands[kind]}
                 spellCheck={false}
                 wrap="off"

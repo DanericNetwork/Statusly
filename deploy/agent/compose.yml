@@ -1,0 +1,77 @@
+# A Statusly agent in Docker. Put this file on the agent's server as
+# compose.yml in a directory of its own (a release carries it as
+# agent-compose.yml), then enroll once and start:
+#
+#   docker compose run --rm statusly-agent agent enroll --master https://status.example.com --token <token>
+#   docker compose up -d
+#
+# Docker monitors: also start the socket proxy, with
+# `COMPOSE_PROFILES=docker` in a .env next to this file (or in the shell).
+# Update: `docker compose pull && docker compose up -d`.
+# IMAGE_TAG pins a release (default latest); LOG_LEVEL sets the log level.
+name: statusly-agent
+
+services:
+  statusly-agent:
+    image: ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}
+    command: ["agent", "run"]
+    restart: unless-stopped
+    mem_limit: 256m
+    stop_grace_period: 30s
+    environment:
+      # Server monitors read the host's /proc and file systems through the
+      # mount below, not the container's.
+      HOST_PROC: /host/proc
+      HOST_ROOT: /host
+      # Docker monitors ask the socket proxy, never the socket itself.
+      DOCKER_HOST: tcp://docker-proxy:2375
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      # The credential, the result buffer and the heartbeat. Without it the
+      # agent has to enroll again.
+      - statusly-agent:/var/lib/statusly-agent
+      # The host's root, read-only, for server monitors. rslave shows the
+      # mounts below it (/boot, /data), also ones made later.
+      - /:/host:ro,rslave
+    # Ping monitors open unprivileged ICMP sockets, which the kernel allows
+    # only to the groups in this range. The agent runs as nonroot.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    # The image's own health check is serve's; the agent never listens on a
+    # port, so this reads its heartbeat instead.
+    healthcheck:
+      test: ["CMD", "statusly", "agent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    networks: [default, docker-proxy]
+
+  # Optional, for docker monitors (profile "docker"). The Docker socket is
+  # root on this server, so the agent never gets it: the proxy answers only
+  # read-only GET requests on /containers.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:3.4
+    profiles: [docker]
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    networks: [docker-proxy]
+
+networks:
+  default:
+  # Internal: only the agent reaches the proxy, and the proxy reaches nothing.
+  docker-proxy:
+    internal: true
+
+volumes:
+  statusly-agent:

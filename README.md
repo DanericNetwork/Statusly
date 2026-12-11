@@ -100,12 +100,14 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   sqlc.yaml            sqlc settings
   .air.toml            hot reload for the dev stack
   Dockerfile.dev       dev image: Go and air
-scripts/               server bootstrap, backups, restore drill
+  Dockerfile           production image: serve, and agents with `agent run`
+scripts/               server bootstrap, backups, restore drill, install-agent.sh (an agent as a systemd service)
+deploy/agent/          compose.yml: an agent in Docker
 docs/                  deploy guide
 .github/workflows/     CI checks and image releases
 compose.dev.yml        dev stack with hot reload
 Caddyfile              Caddy config, shared by the dev and production stacks
-Makefile               backend tasks, dev stack, checks and images
+Makefile               backend tasks, dev stack, checks, images and the agent's release files
 .env.example           every setting, with the 3 required ones on top
 ```
 
@@ -138,6 +140,7 @@ Run `make help` to list every target.
 | Follow the dev stack logs | `make dev-logs` |
 | Reset the dev stack and its data | `make dev-reset` |
 | Build the production images | `make images` |
+| Build the agent's release files into `dist/` | `make agent-binaries` |
 | Run what CI runs | `make check` |
 | Run one CI job | `make check-scripts`, `make check-config`, `make check-backend`, `make check-web` |
 | Lint, typecheck, test or build the web app | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
@@ -252,7 +255,16 @@ Without `TEST_DATABASE_URL`, `make check` skips the database tests. Set it as in
 
 ## Production images
 
-_TODO._
+`backend/Dockerfile` builds `statusly-backend` from `backend/`. Go cross-compiles on the builder's own platform (`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"`, with BuildKit cache mounts), and the final stage is `gcr.io/distroless/static-debian12:nonroot`: CA certificates and tzdata, no shell, the binary owned by root. Entrypoint `statusly`, command `serve`, health check `statusly healthcheck`. It builds for `linux/amd64` and `linux/arm64`, because [agents](#installing-an-agent) run it on ARM hosts too:
+
+```sh
+docker build -t statusly-backend --build-arg VERSION=v1.2.3 backend
+docker buildx build --platform linux/amd64,linux/arm64 -t statusly-backend backend
+```
+
+`/var/lib/statusly-agent` in the image belongs to `nonroot` with mode `0700`, so a new volume mounted there takes that owner and an agent can write to it.
+
+The web image: _TODO._
 
 ## Server
 
@@ -675,35 +687,7 @@ Type `docker` (`backend/internal/check/dockercheck`) checks that a container on 
 * **Tests** run the checker against saved Docker Engine 29.8 answers in `testdata/` (`dockercheck_test.go`): running, healthy, unhealthy, health starting, exited, paused, restarting, created and an unknown container, over the unix socket and TCP.
 
 > [!WARNING]
-> Access to the Docker socket is root on that server: whoever can use it can start a privileged container. Don't mount `/var/run/docker.sock` into the agent. Run [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) with only `CONTAINERS=1` (read-only `GET` on `/containers`), and point the agent at it:
->
-> ```yaml
-> services:
->   docker-proxy:
->     image: tecnativa/docker-socket-proxy:latest
->     restart: unless-stopped
->     environment:
->       CONTAINERS: 1
->     volumes:
->       - /var/run/docker.sock:/var/run/docker.sock:ro
->     networks: [docker-proxy]
->   statusly-agent:
->     image: ghcr.io/danericnetwork/statusly-backend:latest
->     command: agent run
->     restart: unless-stopped
->     environment:
->       DOCKER_HOST: tcp://docker-proxy:2375
->     volumes:
->       - statusly-agent:/var/lib/statusly-agent
->     networks: [docker-proxy, default]
-> networks:
->   docker-proxy:
->     internal: true
-> volumes:
->   statusly-agent:
-> ```
->
-> The proxy's network is `internal`, so only the agent reaches it. Enroll first with `docker compose run --rm statusly-agent agent enroll --master <url> --token <token>`.
+> Access to the Docker socket is root on that server: whoever can use it can start a privileged container. Don't mount `/var/run/docker.sock` into the agent. The [agent's compose file](#installing-an-agent) runs [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) for it (profile `docker`), with only `CONTAINERS=1` (read-only `GET` on `/containers`), on an `internal` network that only the agent reaches, and points the agent at it with `DOCKER_HOST=tcp://docker-proxy:2375`. An agent installed as a [Linux service](#installing-an-agent) uses the socket itself: `--docker` adds its user to the `docker` group.
 
 ### Push monitors
 
@@ -759,14 +743,7 @@ Type `server` (`backend/internal/check/servercheck`) runs only on an [agent](#ag
 * **What counts as a disk.** Mounted file systems backed by storage: pseudo and virtual file systems (`proc`, `sysfs`, `tmpfs`, `overlay`, `squashfs` snaps, `cgroup` and the like) are left out, as is a mount whose `statfs` fails or that has no size. A file system mounted at several places (the same device, or the same file system id from `statfs`) counts once, at its shortest mount point; so a mount the agent can't see from its container, whose `statfs` reports the file system below it, drops out rather than showing that one's numbers. At most 32 disks, by mount point.
 * **What counts as an interface.** Every interface but loopback and container plumbing (`veth…`, `docker…`, `br-…` and the like), at most 32, by name. A counter that went back (a reboot or a reset) counts as no traffic for that check.
 * **Thresholds.** A value past its threshold makes the check down with the reason, such as "Disk /data is 96% full (threshold 95%).", several reasons in one message. Like any failed check, the monitor goes down after `retries` + 1 such checks in a row and comes back up at the first check below every threshold; the alerts go through the monitor's notification channels as usual. An up check's message sums up the sample, such as "CPU 12%, memory 40%, load 0.52, fullest disk / at 71%."
-* **In a container.** The agent then reads the container's `/proc` and file systems. Mount the host's root read-only with `rslave`, so mounts below it (`/boot`, `/data`) show too, also ones made later, and point `HOST_PROC` and `HOST_ROOT` at it, so it reads the host's view: `/proc/1/…` is then the host's first process, so its mounts and network are the host's, and each mount point is read under `HOST_ROOT`:
-
-  ```sh
-  docker run -d --name statusly-agent --restart unless-stopped -v statusly-agent:/var/lib/statusly-agent \
-    -v /:/host:ro,rslave -e HOST_PROC=/host/proc -e HOST_ROOT=/host \
-    ghcr.io/danericnetwork/statusly-backend:latest agent run
-  ```
-
+* **In a container.** The agent then reads the container's `/proc` and file systems. Mount the host's root read-only with `rslave`, so mounts below it (`/boot`, `/data`) show too, also ones made later, and point `HOST_PROC` and `HOST_ROOT` at it, so it reads the host's view: `/proc/1/…` is then the host's first process, so its mounts and network are the host's, and each mount point is read under `HOST_ROOT`. The [agent's compose file](#installing-an-agent) does this: `/:/host:ro,rslave` with `HOST_PROC=/host/proc` and `HOST_ROOT=/host`.
 * **Storing.** The master stores each sample with its result, in the same transaction, in `server_metrics`. A sample that isn't sane (a negative or infinite number, CPU above 100%, more than 32 disks or interfaces) is logged and skipped; the result still counts. `build_rollups` sums the samples up into `server_metric_rollups` with the check rollups, and `prune_check_results` and `prune_check_rollups` prune them with the results and rollups (`retention_raw_days`, `retention_rollup_days`).
 * **Revoking the agent** moves its server monitor to the master like its other monitors; there it is `down` ("this monitor type runs from an agent; choose one in its settings") until it is moved to another agent. Its metrics stay.
 
@@ -1200,19 +1177,7 @@ An agent is another server that runs checks for this one (the master), for examp
 * **Status** is `pending` until the agent enrolls, then `online`. An agent that misses three polls goes `offline` (see [Syncing](#syncing)), and its next call brings it back `online`.
 * **Revoking moves its monitors.** The monitors that ran on a revoked agent move to the master in the same transaction and start over there as `pending`, so they go on being checked. A docker or server monitor can't be checked there: it is `down` until it is moved to another agent.
 
-The agent itself is the `statusly agent` subcommand of the same image. The commands the web app shows after adding an agent:
-
-```sh
-# Docker: enroll once, then run.
-docker run --rm -v statusly-agent:/var/lib/statusly-agent ghcr.io/danericnetwork/statusly-backend:latest \
-  agent enroll --master https://status.example.com --token <token>
-docker run -d --name statusly-agent --restart unless-stopped -v statusly-agent:/var/lib/statusly-agent \
-  ghcr.io/danericnetwork/statusly-backend:latest agent run
-
-# Binary.
-statusly agent enroll --master https://status.example.com --token <token>
-statusly agent run
-```
+The agent itself is the `statusly agent` subcommand of the same binary and image; see [Running an agent](#running-an-agent) and [Installing an agent](#installing-an-agent).
 
 | Route | Who | What it does |
 | -- | -- | -- |
@@ -1277,6 +1242,59 @@ Settings (environment):
 | `HOST_ROOT` | `/` | Where server monitors find the host's file systems and `/etc/os-release`: `/host` with the host's root mounted there |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
+### Installing an agent
+
+An agent runs as a systemd service from the static binary, or in Docker from the backend image. **Add agent** on [the agents page](#the-agents-page) shows the command for each, with the token filled in. Either way the agent needs only outgoing HTTPS to the master.
+
+**Linux service.** `scripts/install-agent.sh` (POSIX `sh`, shellchecked) installs the agent on a Linux server with systemd, amd64 or arm64 (an ARM VPS, a Raspberry Pi with a 64-bit kernel):
+
+```sh
+curl -fsSL https://github.com/DanericNetwork/Statusly/releases/latest/download/install-agent.sh \
+  | sh -s -- --master https://status.example.com --token <token>
+```
+
+It runs as root, or calls `sudo` for the steps that need root, and:
+
+1. downloads `statusly-linux-<arch>` and `SHA256SUMS` from the release, and stops, with nothing installed, unless the checksum matches;
+2. installs the binary as `/usr/local/bin/statusly`;
+3. creates the `statusly-agent` system user (no login shell) and its state directory `/var/lib/statusly-agent` (mode `0700`);
+4. writes `/etc/systemd/system/statusly-agent.service`: `statusly agent run` as that user, restarted whenever it stops, with the rest of the system read-only to it (`ProtectSystem=strict`); and, only when it is missing, `/etc/statusly-agent.env` for the [settings](#running-an-agent), all commented out;
+5. enrolls, enables and starts the service, and waits until its heartbeat shows that it runs.
+
+| Option | What it does |
+| -- | -- |
+| `--master <url>`, `--token <token>` | Enroll with this token. Without them the script updates an enrolled agent, and stops on one that isn't enrolled |
+| `--version <tag>` | Install this release, such as `v1.2.3`, instead of the newest |
+| `--download-url <url>` | Download the binary and `SHA256SUMS` from here instead of the GitHub release, such as a mirror |
+| `--docker` | Add `statusly-agent` to the `docker` group, for [docker monitors](#docker-monitors). That group is root on the server |
+| `--uninstall` | Stop and remove the service and the binary; keeps the state directory and the user |
+| `--purge` | With `--uninstall`, also delete the state directory (credential and result buffer), the settings file and the user |
+
+* **Update:** the same command without `--master` and `--token`. It installs the newest release, writes the unit again and restarts the agent; the credential and the buffered results stay.
+* **Uninstall:** the same command with `--uninstall --purge` instead, then revoke the agent on the agents page, so its monitors move to the master.
+* **Ping monitors** need the agent's group in `net.ipv4.ping_group_range`. systemd sets it to every group (`0 2147483647`) on Debian and Ubuntu; elsewhere check `sysctl net.ipv4.ping_group_range`.
+* **Logs:** `journalctl -u statusly-agent -f`; status: `systemctl status statusly-agent`.
+
+**Docker.** `deploy/agent/compose.yml` runs the agent from the backend image (`linux/amd64` and `linux/arm64`) with `agent run`. In a directory of its own on the agent's server:
+
+```sh
+curl -fsSLo compose.yml https://github.com/DanericNetwork/Statusly/releases/latest/download/agent-compose.yml
+docker compose run --rm statusly-agent agent enroll --master https://status.example.com --token <token>
+docker compose up -d
+```
+
+| Mount or setting | What it is for |
+| -- | -- |
+| `statusly-agent:/var/lib/statusly-agent` | The state directory: credential, result buffer and heartbeat. Without it the agent has to enroll again and loses the results it hasn't sent |
+| `/:/host:ro,rslave` with `HOST_PROC=/host/proc` and `HOST_ROOT=/host` | The host's root, read-only, so [server monitors](#server-monitors) measure the host and not the container. `rslave` shows the mounts below it, also ones made later |
+| `net.ipv4.ping_group_range: "0 2147483647"` (`sysctls`) | Lets the agent, which runs as `nonroot`, open the unprivileged ICMP sockets of [ping monitors](#ping-monitors) |
+| `docker-proxy`, profile `docker` | The socket proxy for [docker monitors](#docker-monitors): `/var/run/docker.sock` is mounted read-only into the proxy, never into the agent, and the proxy answers only `GET` on `/containers`. Turn it on with `COMPOSE_PROFILES=docker` in a `.env` next to `compose.yml`. Without it the agent can't reach Docker, so docker monitors are down |
+| `healthcheck` | `statusly agent healthcheck`, instead of the image's own, which is serve's |
+
+`IMAGE_TAG` in that `.env` pins a release (default `latest`) and `LOG_LEVEL` sets the log level; add other [settings](#running-an-agent) under `environment`. Update with `docker compose pull && docker compose up -d`. Uninstall with `docker compose down --volumes` (the volume holds the credential), then revoke the agent.
+
+**Release files.** `make agent-binaries VERSION=v1.2.3` builds what a release carries for agents into `dist/`: `statusly-linux-amd64` and `statusly-linux-arm64` (static, `CGO_ENABLED=0`), `install-agent.sh`, `agent-compose.yml` and `SHA256SUMS`. The release workflow attaches them, and the commands above download them from the newest release. GitHub serves them, and the image, only to signed-in users while the repository is private: then point `--download-url` at a copy of `dist/`, and `docker login ghcr.io` with a `read:packages` token.
+
 ### Local alerts
 
 An agent can send alerts itself while it can't reach the master, for example during a server outage, so its monitors still alert, and the master's outage does too. It is off by default and turned on per agent, because it **copies channel secrets to the agent's server**: webhook URLs and signing secrets, bot tokens, and for email channels the SMTP password, for web push channels the site's VAPID private key and the devices of the channel's users. Turn it on only for agents on servers you trust as much as the master.
@@ -1292,7 +1310,7 @@ An agent can send alerts itself while it can't reach the master, for example dur
 
 ### The agents page
 
-`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired; an agent with local alerts on shows a **Local alerts** badge, so it is clear which agents hold channel secrets. **Add agent** asks for a name, then shows the token once with the Docker and binary commands to copy. Each row's menu makes a new enrollment token, renames the agent, sets its local alerts or revokes it after asking (its monitors move to this server). **Local alerts** opens a dialog with a warning that the channels' secrets are copied to the agent's server, a switch, and the channels to pick from (a channel that is off is marked so); it can't be turned on without a channel. The status follows `agent_state` events live, and the list is read again on every reconnect of the event stream. The sidebar links to it for admins only.
+`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired; an agent with local alerts on shows a **Local alerts** badge, so it is clear which agents hold channel secrets. **Add agent** asks for a name, then shows the token once with the commands to copy: the install script's for a Linux service (the default) and the compose commands for Docker (see [Installing an agent](#installing-an-agent)). Each row's menu makes a new enrollment token, renames the agent, sets its local alerts or revokes it after asking (its monitors move to this server). **Local alerts** opens a dialog with a warning that the channels' secrets are copied to the agent's server, a switch, and the channels to pick from (a channel that is off is marked so); it can't be turned on without a channel. The status follows `agent_state` events live, and the list is read again on every reconnect of the event stream. The sidebar links to it for admins only.
 
 ## Background queues
 

@@ -65,6 +65,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/housekeeping/ scheduled jobs, once across all backends
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine and
                        uptime stats
+  internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos and favicons
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
@@ -470,7 +471,7 @@ The tables:
 | `check_rollups` | The results per monitor per hour and per UTC day (`period` `hour` or `day`, `bucket_start`): `checks`, `up`, `latency_count` (checks that measured a latency) and the average, minimum, maximum and 95th percentile latency. Keyed by monitor, period and start; indexed by period and start (every monitor over a range). |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
-Deleting a monitor deletes its locations, results, rollups, events and channel links with it.
+Deleting a monitor deletes its locations, results, rollups, events and channel links with it, and removes it from every [status page](#status-pages).
 
 ### The dashboard
 
@@ -894,6 +895,43 @@ The routes need a session; writes need the CSRF token. They share the `/api/push
 | `GET /api/push/recipients` | signed in | `{"users"}`: every active user for the channel form, by email, each `{"id", "email", "role", "devices"}` |
 
 The table `push_subscriptions` holds one row per device: `user_id`, the unique `endpoint`, the browser's keys `p256dh` and `auth` (they only let the server encrypt for that browser, so they are stored as is), `user_agent` and `created_at`. A user's devices go with the user.
+
+## Status pages
+
+A status page is a public page that shows a selection of monitors, in groups. There can be many, each at its own address (`slug`) and with its own looks. The admin routes live in `backend/internal/statuspage`. Like monitors, pages are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished. A page is not public until `published` is set.
+
+* **Slug.** 1 to 64 characters: lower-case letters, digits and hyphens, starting and ending with a letter or digit. It is trimmed and put in lower case before it is checked. The app's own paths are reserved and refused (`admin`, `api`, `setup`, `login`, `signup`, `monitors`, `notifications`, `status-pages`, `account`, `reset-password` and a few more; `reservedSlugs` in `statuspage.go`). A slug another page uses answers `422` with `fields.slug`; the unique index decides, so two pages saved at once can't both get it.
+* **Styles are Go code.** `style` is one of `statuspage.Styles`: `bars` (the default), `list` or `cards`. The database only checks that it is set, so a new style needs a new value there and a component in the web app, and no migration.
+* **Looks.** `title` (1 to 100 characters), `description` (up to 1000), `footer_text` (up to 500), `accent_color` (`#rrggbb`, stored in lower case; `""` or `null` uses the theme's colour), `theme` (`light`, `dark` or `auto`, the default, which follows the visitor's system), `show_uptime` (default `true`), `show_response_times` (default `false`: response times say something about the infrastructure, so they are shown only when asked for), `history_days` (`30`, `60` or `90`, the default), `published` and `noindex` (both default `false`).
+* **Layout.** A page has groups in order, each with a name (may be empty: the monitors show without a heading) and monitors in order. A monitor is on a page at most once; its `display_name`, when set, replaces its own name there. `PUT …/layout` replaces the whole layout in one transaction: the page row is locked, so two saves don't interleave, and the monitors are locked with `FOR KEY SHARE`, so none can be deleted halfway. A refused layout leaves the stored one as it was. At most 50 groups and 200 monitors per page; names up to 100 characters. A problem comes back under `fields` by its place, such as `groups.1.monitors.0.monitor_id`.
+* **Deleting a monitor** removes it from every page (`ON DELETE CASCADE`); its group stays.
+* **Logo and favicon** are uploaded as the request body (any `Content-Type`; the type is read from the file) and stored in Postgres, so a backup holds them. PNG, SVG or WebP, at most 512 KB; anything else answers `422` under `fields.logo` or `fields.favicon`. SVGs must be well-formed XML with an `<svg>` root, and are refused with `<script>`, `<foreignObject>`, `on…` event attributes or `javascript:` links. Every image is served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` and `X-Content-Type-Options: nosniff`, so an SVG opened on its own can't run anything either.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/status-pages` | signed in | `{"status_pages"}`, by title |
+| `POST /api/status-pages` | signed in, CSRF | `{"slug", "title", "description", "style", "accent_color", "theme", "show_uptime", "show_response_times", "history_days", "footer_text", "published", "noindex"}`; `slug` and `title` are required → `201 {"status_page"}`; `422` with `fields` |
+| `GET /api/status-pages/{id}` | signed in | `{"status_page", "groups"}`; `404` for an unknown id |
+| `PATCH /api/status-pages/{id}` | signed in, CSRF | The same fields as `POST`; a missing one stays as it is → `{"status_page"}`; `400` without any field, `422` with `fields`, `404` for an unknown id |
+| `DELETE /api/status-pages/{id}` | signed in, CSRF | Deletes the page with its layout and images → `204`; `404` for an unknown id |
+| `PUT /api/status-pages/{id}/layout` | signed in, CSRF | `{"groups": [{"name", "monitors": [{"monitor_id", "display_name"}]}]}`, in order; `[]` removes every group → `{"groups"}`; `400` without `groups`, `422` with `fields` (`groups.<i>.monitors.<j>.monitor_id` for an unknown monitor or one already on the page), `404` for an unknown id |
+| `GET /api/status-pages/{id}/logo` | signed in | The logo as stored, with its `Content-Type`; `404` for an unknown id or a page without one |
+| `PUT /api/status-pages/{id}/logo` | signed in, CSRF | The image file as the body → `{"status_page"}`; `422` with `fields.logo`, `404` for an unknown id |
+| `DELETE /api/status-pages/{id}/logo` | signed in, CSRF | Removes the logo; a page without one stays as it is → `{"status_page"}`; `404` for an unknown id |
+| `GET`, `PUT`, `DELETE /api/status-pages/{id}/favicon` | as for the logo | The same for the favicon, with `fields.favicon` |
+
+A page is `{"id", "slug", "title", "description", "style", "accent_color", "theme", "show_uptime", "show_response_times", "history_days", "footer_text", "published", "noindex", "logo", "favicon", "created_at", "updated_at"}`. `logo` and `favicon` are `null` or `{"url", "content_type", "size", "updated_at"}`; `url` is the `GET` route above with `?v=` the upload's time, so a new image never shows from a cache. A group is `{"name", "monitors"}`, each monitor `{"monitor_id", "display_name", "monitor_name"}` (`display_name` is `null` when the page uses the monitor's own name). Saving the layout or an image moves the page's `updated_at`.
+
+The tables:
+
+| Table | What it holds |
+| -- | -- |
+| `status_pages` | The settings above. `slug` is unique; the slug, accent colour, theme and history length are also checked by the database. |
+| `status_page_images` | At most one `logo` and one `favicon` per page: `content_type`, `data` (`bytea`, 1 byte to 512 KB) and `updated_at`. Apart from `status_pages`, so reading a page never reads its images. |
+| `status_page_groups` | A page's groups: `name` and `position` (0, 1, 2, …, unique per page). |
+| `status_page_monitors` | The monitors of each group: `monitor_id`, `display_name` and `position` (unique per group). It repeats the group's `status_page_id`, kept equal to it by a foreign key, so `(status_page_id, monitor_id)` is unique. Indexed by monitor, for deleting a monitor. |
+
+Deleting a page deletes its images, groups and monitor rows with it.
 
 ## Background queues
 

@@ -174,6 +174,47 @@ type SetupState struct {
 	CreatedAt        time.Time
 }
 
+type StatusPage struct {
+	ID                int64
+	Slug              string
+	Title             string
+	Description       string
+	Style             string
+	AccentColor       *string
+	Theme             string
+	ShowUptime        bool
+	ShowResponseTimes bool
+	HistoryDays       int32
+	FooterText        string
+	Published         bool
+	Noindex           bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+type StatusPageGroup struct {
+	ID           int64
+	StatusPageID int64
+	Name         string
+	Position     int32
+}
+
+type StatusPageImage struct {
+	StatusPageID int64
+	Kind         string
+	ContentType  string
+	Data         []byte
+	UpdatedAt    time.Time
+}
+
+type StatusPageMonitor struct {
+	GroupID      int64
+	StatusPageID int64
+	MonitorID    int64
+	DisplayName  *string
+	Position     int32
+}
+
 type User struct {
 	ID           int64
 	Email        string

@@ -97,6 +97,12 @@ func TestRunArguments(t *testing.T) {
 		{"version", []string{"version"}, nil, 0, "dev\n"},
 		{"bad log level", []string{"version"}, map[string]string{"LOG_LEVEL": "loud"}, 2, ""},
 		{"log level", []string{"version"}, map[string]string{"LOG_LEVEL": "debug"}, 0, "dev\n"},
+		{"agent without a command", []string{"agent"}, nil, 2, ""},
+		{"unknown agent command", []string{"agent", "nope"}, nil, 2, ""},
+		{"enroll with an extra argument", []string{"agent", "enroll", "--master", "https://status.example.com", "extra"}, nil, 2, ""},
+		{"bad buffer limit", []string{"agent", "run"}, map[string]string{"STATUSLY_AGENT_BUFFER_MB": "0"}, 2, ""},
+		{"agent healthcheck without a running agent", []string{"agent", "healthcheck"},
+			map[string]string{"STATUSLY_AGENT_STATE_DIR": "/nonexistent/statusly-agent"}, 1, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -48,7 +48,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   PRODUCT.md           who Statusly is for and what copy may claim
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
 backend/               Go module github.com/DanericNetwork/statusly/backend
-  cmd/statusly/        the one binary: serve, migrate, healthcheck
+  cmd/statusly/        the one binary: serve, migrate, healthcheck, agent
   internal/server/     HTTP server, health probes, request log
   internal/database/   Postgres pool and migration runner
   internal/settings/   the settings catalog: env, database or default, live reload
@@ -80,6 +80,10 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
   internal/agents/     agents: the /api/admin/agents routes, enrollment, the agents' bearer auth and the sync API
                        (config long poll, result batches, going offline)
+  internal/agentapi/   the wire format of /api/agent/v1, shared by the master and the agent; no database code
+  internal/agent/      the agent itself (`statusly agent`): enrolling, the check schedule, syncing with the master
+                       and the heartbeat; no database code
+  internal/agent/buffer/ the agent's bbolt file: results until the master acks them, and the last config
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
@@ -1079,7 +1083,7 @@ An agent is another server that runs checks for this one (the master), for examp
 
 * **Adding an agent** makes a `pending` agent with a one-time **enrollment token**, valid 24 hours. The answer shows the token once, with `master_url` (the site's `public_url`); only its SHA-256 is stored. A new token replaces the open one.
 * **Enrolling.** The agent sends the token to `POST /api/agent/v1/enroll` as `Authorization: Bearer <token>`, with what it knows about itself. It gets back a long-lived random **credential**, which the master also keeps only as a SHA-256. The token is used up in the same statement that stores the credential, so it works once, even when two agents race for it. An unknown, used or expired token gets `401`. Enrolling is limited to 10 tries per client IP, then one every 6 seconds (`429` with `Retry-After`).
-* **Calling the master.** Every other `/api/agent/v1/` route takes the credential as `Authorization: Bearer <credential>` (`RequireAgent`), never a cookie, so these routes need no CSRF token. Each call sets `last_seen_at` and `last_ip`, and the agent's status to `online`. The path is versioned, so the agent API can change without breaking agents in the field.
+* **Calling the master.** Every other `/api/agent/v1/` route takes the credential as `Authorization: Bearer <credential>` (`RequireAgent`), never a cookie, so these routes need no CSRF token. Each call sets `last_seen_at` and `last_ip`, and the agent's status to `online`. An agent sends `User-Agent: statusly-agent/<version>`, and each call stores that version, so an upgraded agent shows its new version without enrolling again. The path is versioned, so the agent API can change without breaking agents in the field. The request and answer types live in `backend/internal/agentapi`, which both sides build on.
 * **Re-enrolling.** A new token for an enrolled agent leaves its credential working until the token is used; enrolling with it replaces the credential, so the old install stops working.
 * **Revoking** an agent deletes it with its credential: its next call gets `401`.
 * **Admins only.** Members get `403` (`"code": "admin_only"`) on every admin route, so they never see a token; the credential is only ever in the enrollment answer to the agent. Signed-out visitors get `401`, writes need the CSRF token, and the gate answers `503` until setup is finished, for the agent routes too.
@@ -1113,7 +1117,7 @@ statusly agent run
 | `POST /api/agent/v1/results` | credential | `{"seq", "results"}` → `{"acked_seq"}` (see [Syncing](#syncing)); `422` with `fields` (`seq`, `results`, `results.<i>.<field>`) |
 | `GET /api/agents` | signed in | `{"agents"}`, by name: each `{"id", "name", "status", "last_seen_at"}`, so every user can name the places monitors run from |
 
-An agent is `{"id", "name", "status", "enrolled_at", "last_seen_at", "version", "hostname", "os", "arch", "last_ip", "allow_local_alerts", "local_alert_channel_ids", "enrollment_expires_at", "created_at", "updated_at"}`. `version`, `hostname`, `os` and `arch` are what the agent reported when it enrolled (`""` before); `enrollment_expires_at` is when the open enrollment token expires, or `null` when there is none. An enrollment is `{"token", "expires_at", "master_url"}`. Name: 1 to 100 characters; at most 50 local alert channels. `allow_local_alerts` and `local_alert_channel_ids` (default off and none) say whether the agent may send alerts itself while it can't reach the master, and through which channels; the agent uses them once it can send alerts.
+An agent is `{"id", "name", "status", "enrolled_at", "last_seen_at", "version", "hostname", "os", "arch", "last_ip", "allow_local_alerts", "local_alert_channel_ids", "enrollment_expires_at", "created_at", "updated_at"}`. `hostname`, `os` and `arch` are what the agent reported when it enrolled (`""` before); `version` too, kept up to date from the `User-Agent` of its calls. `enrollment_expires_at` is when the open enrollment token expires, or `null` when there is none. An enrollment is `{"token", "expires_at", "master_url"}`. Name: 1 to 100 characters; at most 50 local alert channels. `allow_local_alerts` and `local_alert_channel_ids` (default off and none) say whether the agent may send alerts itself while it can't reach the master, and through which channels; the agent uses them once it can send alerts.
 
 The table `agents` holds the fields above, with the credential's SHA-256 in `credential_hash` and the open enrollment token's in `enrollment_token_hash` (both unique), `enrollment_expires_at`, and `acked_seq`, the newest result batch stored (back to 0 when the agent enrolls again). Check constraints keep an agent `pending` exactly until it has a credential.
 
@@ -1127,6 +1131,34 @@ A monitor runs from the master or from one agent (its `location`). The master's 
 * **Alerts the agent sent.** A result with `notified_locally` makes the alerts of the change it causes, if any, as usual, but logs them as sent (`sent_by` the agent's id) instead of sending them again.
 * **Last seen.** Every call sets `last_seen_at`. The housekeeping job `mark_agents_offline` takes an online agent `offline` once it hasn't called for 3 minutes (three missed polls); the job runs every minute. Its monitors become `pending` (with a `monitor_events` row, "The agent is offline."), not `down`, so a stopped agent sends no down alerts for them, and `agent_offline` is queued (see [Notifications](#notifications)). Its next call brings it back `online` with `agent_online`; its monitors stay `pending` until its next results.
 * **Live.** Going offline and coming back send `NOTIFY agent_state` with `{"agent_id", "name", "from", "to", "at"}`, which [live updates](#live-updates) pass on. Enrolling sends it too (from `pending` or `offline`), without an alert.
+
+### Running an agent
+
+`statusly agent` (`backend/internal/agent`) is the agent: the same binary and image as the backend, without Postgres. It imports no database code; a test on the import graph keeps it that way.
+
+| Command | What it does |
+| -- | -- |
+| `statusly agent enroll --master <url> --token <token>` | Trades a one-time enrollment token for the agent's credential and stores it in the state directory, replacing any from before. It checks that the directory is writable first, so the token isn't used up on a credential that couldn't be kept. A plain `http` master URL other than localhost gets a warning: the credential and the monitors' secrets would travel unencrypted. |
+| `statusly agent run` | Runs the agent until SIGTERM or SIGINT (below). Exits 1 when the master refuses its credential (`401`: revoked, or enrolled again elsewhere), so a restart picks up a credential enrolled meanwhile. |
+| `statusly agent healthcheck` | Exits 0 while `agent run` is alive, else 1: it reads the heartbeat file, which the run loop writes every 15 seconds, and fails when it is more than a minute old. It says nothing about the master. The agent never listens on a port, so the Docker health check uses this. |
+
+The state directory is `STATUSLY_AGENT_STATE_DIR` (default `/var/lib/statusly-agent`, created with mode `0700`). It holds `credential.json` (the master's URL, the agent's id and name, and the credential; mode `0600`), `buffer.db` (mode `0600`) and `heartbeat`. Only one `agent run` can use a state directory at a time.
+
+* **Config.** The agent long-polls `GET /api/agent/v1/config?wait=60s` with the revision it has. Each new config is kept in the buffer, so an agent restarted while the master is down checks from the last config it got.
+* **Checks.** Each monitor runs on its own schedule: once at start (or when its settings change), then every `interval_seconds` from the start of the previous check, under its `timeout_seconds`, with the same checkers as the master (`http`, `tcp`, `ping`, `dns`; push monitors only run on the master). A type the agent doesn't know (the master is newer) is checked as `down`, "this agent can't check … monitors; update the agent". Each result goes through the shared state machine (`backend/internal/check/state`), and a change of state is logged. A check cut off by shutdown or a config change is dropped.
+* **Buffer.** Every result goes into `buffer.db` (bbolt, pure Go, so the binary builds with `CGO_ENABLED=0`) before it is sent, and stays there until the master acks it. Results leave oldest first in batches of up to 500. A batch keeps its `seq` and its results until it is acked, across restarts too, so a batch whose answer got lost is sent again unchanged and stored once. When the master answers an `acked_seq` above the batch sent (the buffer is newer than the credential), the master stored nothing of it, and the same results go out again after that number.
+* **Limits.** While the master is unreachable the buffer keeps at most `STATUSLY_AGENT_BUFFER_DAYS` days (default 7) and `STATUSLY_AGENT_BUFFER_MB` MB (default 200, counting the results themselves; the file is somewhat larger) of results. Past either, the oldest results are dropped, with a warning at most once a minute. A batch the master refuses (`4xx` other than `401`, `408` and `429`) is dropped with an error, so it can't hold up the results after it.
+* **Backoff.** While the master doesn't answer, the poller and the sender each retry after 1 second, doubling up to 1 minute, half of each wait random, so the backlog starts going out at most a minute after the master is back. Each logs a warning at its first failure (`"call": "config"` or `"results"`) and that the master answers again at its first success, and the tries in between only at `debug`.
+* **Logs.** JSON on stderr, at `LOG_LEVEL` (default `info`); each check is logged at `debug`.
+
+Settings (environment):
+
+| Variable | Default | What it does |
+| -- | -- | -- |
+| `STATUSLY_AGENT_STATE_DIR` | `/var/lib/statusly-agent` | Where the credential, buffer and heartbeat live |
+| `STATUSLY_AGENT_BUFFER_DAYS` | `7` | The oldest results kept while the master is unreachable, in days |
+| `STATUSLY_AGENT_BUFFER_MB` | `200` | The most results kept while the master is unreachable, in MB |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 ### The agents page
 
@@ -1166,6 +1198,7 @@ The backend is one binary, `statusly`:
 | `statusly migrate` | Applies pending migrations and exits. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
+| `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |
 
 Health probes:
 

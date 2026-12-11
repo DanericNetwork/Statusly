@@ -3,9 +3,11 @@
 //	serve        run the API (default for the Docker image)
 //	migrate      apply the database migrations and exit
 //	healthcheck  call the local /healthz and exit 0 or 1
+//	agent        run checks for a master on another server (agent.go)
 //
 // The Docker image is distroless, with no shell or curl, so the container
-// health check runs "statusly healthcheck" instead.
+// health check runs "statusly healthcheck" (or "statusly agent
+// healthcheck") instead.
 package main
 
 import (
@@ -28,12 +30,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/agents"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
-	"github.com/DanericNetwork/statusly/backend/internal/check"
-	"github.com/DanericNetwork/statusly/backend/internal/check/dnscheck"
-	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
-	"github.com/DanericNetwork/statusly/backend/internal/check/pingcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
-	"github.com/DanericNetwork/statusly/backend/internal/check/tcpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/events"
@@ -71,6 +68,7 @@ Commands:
   serve        run the API
   migrate      apply the database migrations and exit
   healthcheck  call the local /healthz and exit 0 or 1
+  agent        run checks for a master on another server ("statusly agent help")
   version      print the version
 
 Settings (environment):
@@ -112,6 +110,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		err = migrate(logger, getenv)
 	case "healthcheck":
 		err = healthcheck(addr)
+	case "agent":
+		err = agentCommand(args[1:], logger, getenv, stdout)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, version)
 	case "help", "-h", "--help":
@@ -120,8 +120,15 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+	if writeUsageError(err, args[0], stderr) {
+		return 2
+	}
 	if err != nil {
-		logger.Error(args[0]+" failed", "error", err)
+		name := args[0]
+		if name == "agent" && len(args) > 1 {
+			name += " " + args[1]
+		}
+		logger.Error(name+" failed", "error", err)
 		return 1
 	}
 	return 0
@@ -190,13 +197,9 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
-	// checks holds the monitor types. A monitor of a type that isn't
-	// registered here is refused with 422.
-	checks := check.NewRegistry()
-	checks.Register(httpcheck.Type, httpcheck.New(version))
-	checks.Register(tcpcheck.Type, tcpcheck.New())
-	checks.Register(pingcheck.Type, pingcheck.New())
-	checks.Register(dnscheck.Type, dnscheck.New())
+	// checks holds the monitor types: the ones agents check too, and push,
+	// which only the master has (a push comes to the master's push URL).
+	checks := checkTypes()
 	checks.Register(pushcheck.Type, pushcheck.New())
 	monitors := monitor.New(pool, checks, box, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
 	pushes := push.New(pool, cfg, logger)

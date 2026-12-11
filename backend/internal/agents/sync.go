@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
@@ -33,14 +34,9 @@ const (
 	// ConfigChangedChannel is the NOTIFY channel of a change to an agent's
 	// monitors (internal/monitor sends it); it answers waiting long polls.
 	ConfigChangedChannel = "agent_config_changed"
-	// PollInterval is the longest a config poll waits for a change, so an
-	// agent that runs calls at least this often.
-	PollInterval = time.Minute
 	// OfflineAfter is how long an agent may be silent, three missed polls,
 	// before the mark_agents_offline job takes it offline.
-	OfflineAfter = 3 * PollInterval
-	// MaxBatch is the most results one batch may carry.
-	MaxBatch = 500
+	OfflineAfter = 3 * agentapi.PollInterval
 	// maxBatchBody bounds a batch's body: 500 results with a full message
 	// each fit with room to spare.
 	maxBatchBody = 1 << 20
@@ -95,38 +91,32 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// agentConfig is the answer of GET /api/agent/v1/config. Revision changes
-// exactly when the monitors do.
-type agentConfig struct {
-	Revision string                 `json:"revision"`
-	Monitors []monitor.AgentMonitor `json:"monitors"`
-}
-
 // config reads an agent's monitors and their revision: a hash of them, so
 // it changes exactly when anything the agent needs changes, and needs no
 // counter to keep in step.
-func (s *Service) config(ctx context.Context, agentID int64) (agentConfig, error) {
+func (s *Service) config(ctx context.Context, agentID int64) (agentapi.Config, error) {
 	monitors, err := s.monitors.AgentMonitors(ctx, agentID)
 	if err != nil {
-		return agentConfig{}, fmt.Errorf("read agent monitors: %w", err)
+		return agentapi.Config{}, fmt.Errorf("read agent monitors: %w", err)
 	}
 	raw, err := json.Marshal(monitors)
 	if err != nil {
-		return agentConfig{}, err
+		return agentapi.Config{}, err
 	}
 	sum := sha256.Sum256(raw)
-	return agentConfig{Revision: hex.EncodeToString(sum[:16]), Monitors: monitors}, nil
+	return agentapi.Config{Revision: hex.EncodeToString(sum[:16]), Monitors: monitors}, nil
 }
 
 // serveConfig answers an agent's monitors with their revision as the ETag.
 // With If-None-Match set to the current revision it answers 304; with
-// ?wait= (a Go duration such as 60s, at most PollInterval) it first waits
-// for the revision to change, and answers 304 only when the wait runs out.
-func (s *Service) serveConfig(w http.ResponseWriter, r *http.Request, a Enrolled) {
+// ?wait= (a Go duration such as 60s, at most agentapi.PollInterval) it
+// first waits for the revision to change, and answers 304 only when the
+// wait runs out.
+func (s *Service) serveConfig(w http.ResponseWriter, r *http.Request, a agentapi.Agent) {
 	wait, ok := parseWait(r.URL.Query().Get("wait"))
 	if !ok {
 		writeError(w, http.StatusBadRequest, apiError{
-			Error:  "Use wait=<duration>, such as wait=60s, of at most " + PollInterval.String() + ".",
+			Error:  "Use wait=<duration>, such as wait=60s, of at most " + agentapi.PollInterval.String() + ".",
 			Fields: map[string]string{"wait": "Use a duration such as 60s."},
 		})
 		return
@@ -162,8 +152,8 @@ func (s *Service) serveConfig(w http.ResponseWriter, r *http.Request, a Enrolled
 	}
 }
 
-// parseWait reads ?wait=: empty is no wait, more than PollInterval is
-// PollInterval.
+// parseWait reads ?wait=: empty is no wait, more than
+// agentapi.PollInterval is agentapi.PollInterval.
 func parseWait(raw string) (time.Duration, bool) {
 	if raw == "" {
 		return 0, true
@@ -172,7 +162,7 @@ func parseWait(raw string) (time.Duration, bool) {
 	if err != nil || d < 0 {
 		return 0, false
 	}
-	return min(d, PollInterval), true
+	return min(d, agentapi.PollInterval), true
 }
 
 // etagRevision reads the revision out of an If-None-Match header: one
@@ -182,33 +172,13 @@ func etagRevision(header string) string {
 	return strings.Trim(tag, `"`)
 }
 
-// batch is the body of POST /api/agent/v1/results.
-type batch struct {
-	// Seq numbers the agent's batches, from 1 up. A batch is stored once:
-	// one whose seq is not above the newest stored one is a resend.
-	Seq     int64         `json:"seq"`
-	Results []batchResult `json:"results"`
-}
-
-// batchResult is one check an agent ran. NotifiedLocally says the agent
-// already sent the alert of the change this result makes, because it
-// couldn't reach the master at the time.
-type batchResult struct {
-	MonitorID       int64     `json:"monitor_id"`
-	CheckedAt       time.Time `json:"checked_at"`
-	Status          string    `json:"status"`
-	LatencyMs       *int32    `json:"latency_ms"`
-	Message         string    `json:"message"`
-	NotifiedLocally bool      `json:"notified_locally"`
-}
-
 // serveResults stores a batch of an agent's results and answers the
-// highest batch number stored, {"acked_seq"}; the agent can drop every
+// highest batch number stored, agentapi.Ack; the agent can drop every
 // batch up to it. Sending a stored batch again stores nothing and answers
 // the same. A result that names a monitor that doesn't run on this agent
 // is skipped.
-func (s *Service) serveResults(w http.ResponseWriter, r *http.Request, a Enrolled) {
-	var in batch
+func (s *Service) serveResults(w http.ResponseWriter, r *http.Request, a agentapi.Agent) {
+	var in agentapi.Batch
 	if !readJSONUpTo(w, r, &in, maxBatchBody) {
 		return
 	}
@@ -231,19 +201,19 @@ func (s *Service) serveResults(w http.ResponseWriter, r *http.Request, a Enrolle
 		s.log.DebugContext(r.Context(), "agent results stored", "agent_id", a.ID, "seq", in.Seq,
 			"results", len(results), "recorded", recorded)
 	}
-	writeJSON(w, http.StatusOK, map[string]int64{"acked_seq": acked})
+	writeJSON(w, http.StatusOK, agentapi.Ack{AckedSeq: acked})
 }
 
 // checkBatch validates a batch and turns its results into the monitor
 // package's. A checked_at in the future (the agent's clock is ahead) is
 // taken as now, so the result still counts.
-func checkBatch(in batch, now time.Time) ([]monitor.AgentResult, map[string]string) {
+func checkBatch(in agentapi.Batch, now time.Time) ([]monitor.AgentResult, map[string]string) {
 	fields := map[string]string{}
 	if in.Seq < 1 {
 		fields["seq"] = "Number the batches from 1 up."
 	}
-	if len(in.Results) > MaxBatch {
-		fields["results"] = "Send at most " + strconv.Itoa(MaxBatch) + " results per batch."
+	if len(in.Results) > agentapi.MaxBatch {
+		fields["results"] = "Send at most " + strconv.Itoa(agentapi.MaxBatch) + " results per batch."
 		return nil, fields
 	}
 	out := make([]monitor.AgentResult, len(in.Results))
@@ -316,7 +286,7 @@ type stateNotice struct {
 // came back from offline. The alert goes to the channels of the agent's
 // monitors, like a maintenance window's. A status that stayed the same
 // changes nothing.
-func (s *Service) changed(ctx context.Context, q *store.Queries, a Enrolled, from, to string, at time.Time) error {
+func (s *Service) changed(ctx context.Context, q *store.Queries, a agentapi.Agent, from, to string, at time.Time) error {
 	if from == to {
 		return nil
 	}
@@ -370,7 +340,7 @@ func (s *Service) MarkOffline(ctx context.Context) error {
 				return fmt.Errorf("set monitors pending: %w", err)
 			}
 			s.log.InfoContext(ctx, "agent offline", "agent_id", row.ID, "name", row.Name)
-			return s.changed(ctx, q, Enrolled{ID: row.ID, Name: row.Name}, StatusOnline, StatusOffline, now)
+			return s.changed(ctx, q, agentapi.Agent{ID: row.ID, Name: row.Name}, StatusOnline, StatusOffline, now)
 		})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("agent %d: %w", id, err))

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/clientip"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
@@ -25,18 +26,19 @@ const maxBearer = 256
 // cookie, so they need no CSRF token.
 func (s *Service) Routes() map[string]http.Handler {
 	return map[string]http.Handler{
-		"POST /api/agent/v1/enroll": http.HandlerFunc(s.serveEnroll),
-		"GET /api/agent/v1/me": s.RequireAgent(func(w http.ResponseWriter, _ *http.Request, a Enrolled) {
-			writeJSON(w, http.StatusOK, map[string]Enrolled{"agent": a})
+		"POST " + agentapi.EnrollPath: http.HandlerFunc(s.serveEnroll),
+		"GET " + agentapi.MePath: s.RequireAgent(func(w http.ResponseWriter, _ *http.Request, a agentapi.Agent) {
+			writeJSON(w, http.StatusOK, agentapi.Me{Agent: a})
 		}),
-		"GET /api/agent/v1/config":   s.RequireAgent(s.serveConfig),
-		"POST /api/agent/v1/results": s.RequireAgent(s.serveResults),
+		"GET " + agentapi.ConfigPath:   s.RequireAgent(s.serveConfig),
+		"POST " + agentapi.ResultsPath: s.RequireAgent(s.serveResults),
 	}
 }
 
 // serveEnroll trades the enrollment token in the Authorization header for
-// a credential. The body is the agent's Report. An unknown, used or expired
-// token gets 401; more than a few tries a minute from one IP get 429.
+// a credential. The body is the agent's agentapi.Report. An unknown, used
+// or expired token gets 401; more than a few tries a minute from one IP
+// get 429.
 func (s *Service) serveEnroll(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ip, hasIP := clientip.From(r)
@@ -51,7 +53,7 @@ func (s *Service) serveEnroll(w http.ResponseWriter, r *http.Request) {
 		writeUnauthorized(w, "Send the enrollment token as a bearer token.")
 		return
 	}
-	var rep Report
+	var rep agentapi.Report
 	if !readJSON(w, r, &rep) {
 		return
 	}
@@ -69,14 +71,16 @@ func (s *Service) serveEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.InfoContext(r.Context(), "agent enrolled", "agent_id", agent.ID, "name", agent.Name, "version", reported(rep.Version))
-	writeJSON(w, http.StatusOK, map[string]any{"agent": agent, "credential": credential})
+	writeJSON(w, http.StatusOK, agentapi.Enrolled{Agent: agent, Credential: credential})
 }
 
 // RequireAgent calls h with the agent whose credential is in the
 // Authorization header, or answers 401. Each call records when and from
 // where the agent was last seen, which brings an offline agent back
-// online. A revoked agent's row is gone, so its next call gets 401.
-func (s *Service) RequireAgent(h func(http.ResponseWriter, *http.Request, Enrolled)) http.Handler {
+// online, and the version in its User-Agent (agentapi.UserAgent), so an
+// upgraded agent shows its new version. A revoked agent's row is gone, so
+// its next call gets 401.
+func (s *Service) RequireAgent(h func(http.ResponseWriter, *http.Request, agentapi.Agent)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		credential, ok := bearer(r)
@@ -97,17 +101,22 @@ func (s *Service) RequireAgent(h func(http.ResponseWriter, *http.Request, Enroll
 	})
 }
 
-func (s *Service) authenticate(ctx context.Context, credential string, r *http.Request) (Enrolled, error) {
+func (s *Service) authenticate(ctx context.Context, credential string, r *http.Request) (agentapi.Agent, error) {
 	var ip *netip.Addr
 	if addr, ok := clientip.From(r); ok {
 		ip = &addr
 	}
-	var agent Enrolled
+	var version *string
+	if v, ok := agentapi.VersionFrom(r.UserAgent()); ok {
+		v = reported(v)
+		version = &v
+	}
+	var agent agentapi.Agent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		now := s.now()
 		row, err := q.TouchAgentByCredential(ctx, store.TouchAgentByCredentialParams{
-			Now: now, LastIp: ip, CredentialHash: secretHash(credential),
+			Now: now, LastIp: ip, Version: version, CredentialHash: secretHash(credential),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
@@ -115,7 +124,7 @@ func (s *Service) authenticate(ctx context.Context, credential string, r *http.R
 		if err != nil {
 			return fmt.Errorf("find agent: %w", err)
 		}
-		agent = Enrolled{ID: row.ID, Name: row.Name}
+		agent = agentapi.Agent{ID: row.ID, Name: row.Name}
 		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now)
 	})
 	return agent, err

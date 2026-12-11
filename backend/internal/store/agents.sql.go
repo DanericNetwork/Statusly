@@ -412,12 +412,13 @@ func (q *Queries) SetAgentEnrollmentToken(ctx context.Context, arg SetAgentEnrol
 
 const touchAgentByCredential = `-- name: TouchAgentByCredential :one
 WITH prev AS (
-    SELECT p.id, p.status FROM agents p WHERE p.credential_hash = $3 FOR NO KEY UPDATE
+    SELECT p.id, p.status FROM agents p WHERE p.credential_hash = $4 FOR NO KEY UPDATE
 )
 UPDATE agents a SET
     status = 'online',
     last_seen_at = $1::timestamptz,
-    last_ip = coalesce($2, a.last_ip)
+    last_ip = coalesce($2, a.last_ip),
+    version = coalesce($3, a.version)
 FROM prev
 WHERE a.id = prev.id
 RETURNING a.id, a.name, prev.status AS previous_status
@@ -426,6 +427,7 @@ RETURNING a.id, a.name, prev.status AS previous_status
 type TouchAgentByCredentialParams struct {
 	Now            time.Time
 	LastIp         *netip.Addr
+	Version        *string
 	CredentialHash []byte
 }
 
@@ -436,10 +438,16 @@ type TouchAgentByCredentialRow struct {
 }
 
 // Finds the agent a credential belongs to and records that it was seen,
-// which makes it online. previous_status says whether it was offline. A
-// revoked agent's row is gone, so its credential finds nothing.
+// which makes it online, and the version it reported, if any.
+// previous_status says whether it was offline. A revoked agent's row is
+// gone, so its credential finds nothing.
 func (q *Queries) TouchAgentByCredential(ctx context.Context, arg TouchAgentByCredentialParams) (TouchAgentByCredentialRow, error) {
-	row := q.db.QueryRow(ctx, touchAgentByCredential, arg.Now, arg.LastIp, arg.CredentialHash)
+	row := q.db.QueryRow(ctx, touchAgentByCredential,
+		arg.Now,
+		arg.LastIp,
+		arg.Version,
+		arg.CredentialHash,
+	)
 	var i TouchAgentByCredentialRow
 	err := row.Scan(&i.ID, &i.Name, &i.PreviousStatus)
 	return i, err

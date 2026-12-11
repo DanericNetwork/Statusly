@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
@@ -201,7 +202,7 @@ func TestEnrollmentTokenWorksOnce(t *testing.T) {
 
 	got = e.agent(http.MethodGet, "/api/agent/v1/me", credential, "203.0.113.8", nil)
 	want(t, got, http.StatusOK)
-	if me := decode[Enrolled](t, got.body["agent"]); me.ID != a.ID || me.Name != "NAS" {
+	if me := decode[agentapi.Agent](t, got.body["agent"]); me.ID != a.ID || me.Name != "NAS" {
 		t.Errorf("me %+v", me)
 	}
 
@@ -221,6 +222,36 @@ func TestEnrollmentTokenWorksOnce(t *testing.T) {
 		l.Version != "v1.2.3" || l.Hostname != "nas.local" || l.OS != "linux" || l.Arch != "arm64" ||
 		l.LastIP == nil || l.LastIP.String() != "203.0.113.8" {
 		t.Errorf("enrolled agent %+v", l)
+	}
+}
+
+// An agent reports its version in the User-Agent of every call, so an
+// upgraded agent shows its new version without enrolling again. Another
+// client's User-Agent leaves the version as it was.
+func TestAgentCallsReportTheVersion(t *testing.T) {
+	e := newEnv(t)
+	admin := e.signUp("root@example.com", auth.RoleAdmin)
+	_, credential := e.enrolled(admin, "NAS")
+	version := func() string {
+		t.Helper()
+		got := admin.do(http.MethodGet, "/api/admin/agents", nil)
+		want(t, got, http.StatusOK)
+		return decode[[]Agent](t, got.body["agents"])[0].Version
+	}
+	call := func(userAgent string) {
+		t.Helper()
+		got := e.send(http.DefaultClient, http.MethodGet, agentapi.MePath, nil,
+			map[string]string{"Authorization": "Bearer " + credential, "User-Agent": userAgent})
+		want(t, got, http.StatusOK)
+	}
+
+	call(agentapi.UserAgent("v1.3.0"))
+	if got := version(); got != "v1.3.0" {
+		t.Errorf("version after an upgraded call %q, want v1.3.0", got)
+	}
+	call("curl/8.5.0")
+	if got := version(); got != "v1.3.0" {
+		t.Errorf("version after a call without one %q, want v1.3.0", got)
 	}
 }
 

@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DanericNetwork/statusly/backend/internal/clientip"
+	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -72,9 +73,11 @@ type Config struct {
 	Secure func() bool
 	// SiteName is the site's name, shown by the web app on every page.
 	SiteName func() string
-	// EmailLinks reports whether email is set up, so sign-in links and
-	// password resets can be offered.
-	EmailLinks func() bool
+	// PublicURL is the site's address, which links in mail point to.
+	PublicURL func() string
+	// Mail sends sign-in links and password resets. They are offered
+	// only once email is set up; nil means never.
+	Mail *mail.Mailer
 	// Logger receives unexpected errors. Nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -101,8 +104,8 @@ func New(pool *pgxpool.Pool, cfg Config) *Auth {
 	if cfg.SiteName == nil {
 		cfg.SiteName = func() string { return "Statusly" }
 	}
-	if cfg.EmailLinks == nil {
-		cfg.EmailLinks = func() bool { return false }
+	if cfg.PublicURL == nil {
+		cfg.PublicURL = func() string { return "" }
 	}
 	log := cfg.Logger
 	if log == nil {
@@ -238,6 +241,19 @@ func (a *Auth) createSession(ctx context.Context, q *store.Queries, r *http.Requ
 
 func (a *Auth) setSessionCookie(w http.ResponseWriter, token string) {
 	a.setCookie(w, a.sessionCookieName(), token, sessionTTL)
+}
+
+// endAccess ends every session of userID and voids the user's open sign-in
+// and reset links. A password change, a temporary password and a disabled
+// account all call it, so nothing issued before still works.
+func endAccess(ctx context.Context, q *store.Queries, userID int64) error {
+	if err := q.DeleteUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("end sessions: %w", err)
+	}
+	if err := q.DeleteUserAuthTokens(ctx, userID); err != nil {
+		return fmt.Errorf("void links: %w", err)
+	}
+	return nil
 }
 
 // newCSRF sets a fresh CSRF cookie and returns its token.

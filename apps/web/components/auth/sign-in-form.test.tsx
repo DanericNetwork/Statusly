@@ -13,11 +13,11 @@ type Answer = { status: number; body: unknown; headers?: Record<string, string> 
 
 // Answers /api/auth/options and /api/auth/csrf itself, and the login with
 // the given answer.
-function mockBackend(login: Answer, signupOpen = false) {
+function mockBackend(login: Answer, signupOpen = false, emailLinks = false) {
   const fetchMock = vi.fn(async (url: string) => {
     const answer: Answer =
       url === "/api/auth/options"
-        ? { status: 200, body: { email_links: false, signup_open: signupOpen } }
+        ? { status: 200, body: { email_links: emailLinks, signup_open: signupOpen } }
         : url === "/api/auth/csrf"
           ? { status: 200, body: { csrf_token: "token" } }
           : login;
@@ -124,5 +124,21 @@ describe("SignInForm", () => {
     renderWithProviders(<SignInForm onSignedIn={vi.fn()} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(screen.queryByRole("link", { name: "Sign up" })).not.toBeInTheDocument();
+  });
+
+  it("offers a sign-in link and a password reset while email is set up", async () => {
+    mockBackend({ status: 500, body: {} }, false, true);
+    renderWithProviders(<SignInForm onSignedIn={vi.fn()} />);
+    expect(await screen.findByRole("link", { name: "Email me a sign-in link" })).toHaveAttribute("href", "/login/link");
+    expect(screen.getByRole("link", { name: "Forgot your password?" })).toHaveAttribute("href", "/reset-password");
+  });
+
+  it("offers no links without email", async () => {
+    const fetchMock = mockBackend({ status: 500, body: {} }, true, false);
+    renderWithProviders(<SignInForm onSignedIn={vi.fn()} />);
+    await screen.findByRole("link", { name: "Sign up" });
+    expect(fetchMock).toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Email me a sign-in link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Forgot your password?" })).not.toBeInTheDocument();
   });
 });

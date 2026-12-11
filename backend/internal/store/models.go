@@ -9,6 +9,14 @@ import (
 	"time"
 )
 
+type AuthToken struct {
+	TokenHash []byte
+	UserID    int64
+	Purpose   string
+	ExpiresAt time.Time
+	CreatedAt time.Time
+}
+
 type HousekeepingRun struct {
 	Job        string
 	StartedAt  time.Time

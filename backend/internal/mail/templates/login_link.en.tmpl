@@ -1,0 +1,17 @@
+{{define "subject"}}Sign in to {{.Site.Name}}{{end}}
+
+{{define "text" -}}
+Open this link to sign in to {{.Site.Name}}:
+
+{{.Data.URL}}
+
+The link works once, for {{.Data.Minutes}} minutes.
+If you didn't ask for it, ignore this mail: nobody can sign in without it.
+{{- end}}
+
+{{define "html" -}}
+<p style="margin:0 0 16px">Open this link to sign in to {{.Site.Name}}:</p>
+<p style="margin:0 0 16px"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#171717;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600">Sign in</a></p>
+<p style="margin:0 0 16px">The link works once, for {{.Data.Minutes}} minutes. If you didn't ask for it, ignore this mail: nobody can sign in without it.</p>
+<p style="margin:0;color:#737373;font-size:13px">If the button doesn't work, copy this link into your browser:<br><a href="{{.Data.URL}}" style="color:#737373;word-break:break-all">{{.Data.URL}}</a></p>
+{{- end}}

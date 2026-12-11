@@ -11,11 +11,14 @@ Statusly runs on one server with docker compose: a Go backend, a Next.js web app
 apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn/ui)
   app/                 routes, root layout and the PWA manifest
     (app)/             signed-in pages, inside the app shell
+    login/link/        sign-in links from mail (/login/link#token=…), and asking for one
+    reset-password/    password resets from mail (/reset-password#token=…), and asking for one
     signup/            the sign-up page
     setup/             the first-run setup wizard
   components/          app components; components/ui/ comes from the shadcn CLI
     app-shell/         sidebar, top bar, user menu and the session context
-    auth/              the sign-in form and the frame around signed-out pages
+    auth/              the sign-in form, the form that asks for a link by mail and the frame around
+                       signed-out pages
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
@@ -282,7 +285,7 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 * **Sessions.** Signing in sets a random token in the `statusly_session` cookie (`__Host-statusly_session` when `public_url` is https): `HttpOnly`, `SameSite=Lax`, `Path=/`, valid 30 days. `GET /api/auth/me` renews it once less than half is left. The `sessions` table keeps only the token's SHA-256, with the user, expiry, IP and user agent. The user and role are read on every request, so a role change or a disabled account applies to open sessions at once.
 * **CSRF** is double-submit. `GET /api/auth/csrf` sets the `statusly_csrf` cookie and returns the same token; every write sends it in `X-CSRF-Token`. A missing or wrong token gets `403` with `"code": "csrf_invalid"`: fetch a new one and retry once. Sign-in, sign-up and logout answer with a new token.
 * **Sign-up** is only open while `signup_open` is on; otherwise it answers `403` with `"code": "signup_closed"`. New accounts are members. Sign-up is closed by default, so most accounts come from an admin (see [User management](#user-management)).
-* **Changing the password** ends every session of the account and answers with a new one for this browser. A temporary password set by an admin ends every session too.
+* **Changing the password** ends every session of the account, voids its open [sign-in and reset links](#sign-in-links-and-password-resets) and answers with a new session for this browser. A temporary password set by an admin does the same, without the new session.
 * **Login throttling.** Sign-ins are counted in the `login_attempts` table, so the limits hold across restarts and backends. In a sliding 15-minute window, one email may fail 10 times (from any IP, known account or not) and one client IP 50 times (over all emails); the next sign-in gets `429` with `"code": "too_many_attempts"` and `Retry-After` in seconds, until the oldest failure leaves the window. A refused sign-in isn't counted, so retrying doesn't extend the wait. A successful sign-in clears that email's failures only. The `prune_login_attempts` [housekeeping](#housekeeping) job deletes rows older than the window every hour.
 
 Other areas wrap their routes with the middleware:
@@ -301,14 +304,28 @@ member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handl
 | Route | CSRF | What it does |
 | -- | -- | -- |
 | `GET /api/auth/csrf` | | `{"csrf_token"}`; sets the cookie when there is none |
-| `GET /api/auth/options` | | `{"email_links", "signup_open", "site_name"}`; `email_links` is `true` once [email](#email) is set up. The app shell shows `site_name` in the sidebar |
+| `GET /api/auth/options` | | `{"email_links", "signup_open", "site_name"}`; `email_links` is `true` once [email](#email) is set up and `public_url` is filled in. The app shell shows `site_name` in the sidebar |
 | `GET /api/auth/me` | | `{"user"}`, or `401` when signed out; renews the session past halfway |
 | `POST /api/auth/signup` | yes | `{"email", "password"}` → `201 {"user", "csrf_token"}`; `409` with `"code": "email_taken"`, `422` with `fields` |
 | `POST /api/auth/login` | yes | `{"email", "password"}` → `{"user", "csrf_token"}`; `401` with `"code": "invalid_credentials"`, `429` with `"code": "too_many_attempts"` and `Retry-After` |
 | `POST /api/auth/logout` | yes | Ends the session, if any → `{"csrf_token"}` |
 | `POST /api/auth/password` | yes | Signed in. `{"current_password", "password"}` → `{"user"}` and a new session cookie; `422` with `"code": "wrong_password"` |
+| `POST /api/auth/login-link` | yes | `{"email"}` → `202`, whether or not the account exists; mails a sign-in link to an active account. `409` with `"code": "email_links_off"` while email is not set up, `422` with `fields` |
+| `POST /api/auth/login-link/use` | yes | `{"token"}` → `{"user", "csrf_token"}` and a new session cookie; `400` with `"code": "link_invalid"` |
+| `POST /api/auth/password-reset` | yes | `{"email"}` → `202`, as `login-link`, with a reset link |
+| `POST /api/auth/password-reset/use` | yes | `{"token", "password"}` → `{"user", "csrf_token"}`; sets the password, ends every session, voids open links and signs this browser in. `400` with `"code": "link_invalid"`, `422` with `fields` (the link still works then) |
 
 A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `member`.
+
+### Sign-in links and password resets
+
+Once [email](#email) is set up, the sign-in form offers "Email me a sign-in link" (`/login/link`) and "Forgot your password?" (`/reset-password`). Both pages ask for an email address and mail a link to that account. Without email the form shows neither, and an admin sets a temporary password instead (see [User management](#user-management)).
+
+* **Tokens** are 32 random bytes in the `auth_tokens` table, which keeps only their SHA-256, the user, the purpose (`login` or `reset`) and the expiry. A link works **once**, for **15 minutes**: using it deletes the row, so of two requests with the same token only one gets in. A login token doesn't reset a password, nor the other way round. The `prune_auth_tokens` [housekeeping](#housekeeping) job deletes expired rows every hour.
+* **No account lookup.** A request answers `202` for every address; an unknown or disabled account gets no mail. An account gets at most 3 working links per purpose; further requests answer `202` and mail nothing until one expires, so the routes can't flood an inbox.
+* **The token sits in the fragment**: `{public_url}/login/link#token=…` and `{public_url}/reset-password#token=…`. Browsers don't send the fragment to the server, so it stays out of logs and `Referer`. The page posts the token only when the user clicks "Sign in" or sets the new password, so a mail scanner that opens the link doesn't use it up. A used or expired link shows the form for a new one.
+* **Voided** by a password change, a reset, a temporary password from an admin and a disabled account: each deletes every open link of the account.
+* The mails are the `login_link` and `password_reset` [templates](#email).
 
 ## First-run setup
 
@@ -366,7 +383,7 @@ Admins create and manage accounts at `/admin/users`. The routes live in `backend
 
 * **New accounts get a temporary password.** The backend makes it (16 random characters in four groups, such as `k7mq-x2pd-9vbn-c4tr`), stores only its hash and returns it once. The web app shows it in a dialog with a copy button; the admin passes it on, and the user changes it on the account page. Admins can set a new temporary password later; that ends every session of the account.
 * **Roles.** Admins can make anyone an admin or a member. Sessions read the user on every request, so a role change applies to open sessions at once, without a new sign-in.
-* **Disabling** an account ends all its sessions at once and blocks sign-in until an admin enables it again. Enabling keeps the old password.
+* **Disabling** an account ends all its sessions at once, voids its open sign-in and reset links and blocks sign-in until an admin enables it again. Enabling keeps the old password.
 * **Admins can't demote, disable or reset themselves**, so one admin always remains. The API answers `409` with `"code": "cannot_demote_self"`, `"cannot_disable_self"` or `"cannot_reset_self"`; the page shows no actions on the admin's own row. Every change runs under a Postgres advisory lock and checks again that the acting admin is still an active admin, so two admins who demote each other at the same moment can't leave none.
 * **Admins only**, like the admin settings: members get `403` (`"code": "admin_only"`), signed-out visitors `401`, writes need the CSRF token, and the gate answers `503` until setup is finished.
 
@@ -412,6 +429,7 @@ Every other mail goes through the `outbox` table, so a slow or failing SMTP serv
 | Job | Every | What it does |
 | -- | -- | -- |
 | `prune_login_attempts` | 1 hour | Deletes login attempts older than the 15-minute throttle window |
+| `prune_auth_tokens` | 1 hour | Deletes expired sign-in and reset links |
 
 A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).
 

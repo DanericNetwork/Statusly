@@ -28,7 +28,7 @@ describe("ReviewStep", () => {
     expect(screen.queryByText("Review")).not.toBeInTheDocument();
     expect(within(rowOf("Admin account")).getByText("Done")).toHaveAttribute("data-status", "green");
     expect(within(rowOf("Site")).getByText("Needs attention")).toHaveAttribute("data-status", "red");
-    expect(within(rowOf("email")).getByText("Not set up")).toHaveAttribute("data-status", "amber");
+    expect(within(rowOf("Email")).getByText("Not set up")).toHaveAttribute("data-status", "amber");
     expect(screen.getByRole("status")).toHaveTextContent("Finish these steps first: Site.");
     expect(screen.getByRole("button", { name: "Finish setup" })).toBeDisabled();
   });
@@ -44,7 +44,7 @@ describe("ReviewStep", () => {
     const onFinish = vi.fn().mockResolvedValue(undefined);
     const { user } = renderWithProviders(<ReviewStep steps={steps} onEdit={vi.fn()} onFinish={onFinish} />);
 
-    expect(within(rowOf("email")).getByText("Skipped")).toBeInTheDocument();
+    expect(within(rowOf("Email")).getByText("Skipped")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/optional steps aren't set up/);
 
     await user.click(screen.getByRole("button", { name: "Finish setup" }));

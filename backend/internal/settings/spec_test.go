@@ -97,6 +97,19 @@ func TestFromJSON(t *testing.T) {
 		{"string as number", SiteName, `7`, nil, true},
 		{"option", DefaultLanguage, `"en"`, "en", false},
 		{"not an option", DefaultLanguage, `"fr"`, nil, true},
+		{"smtp host", SMTPHost, `"smtp.example.com"`, "smtp.example.com", false},
+		{"smtp host as IP", SMTPHost, `"::1"`, "::1", false},
+		{"smtp host empty", SMTPHost, `""`, "", false},
+		{"smtp host with port", SMTPHost, `"smtp.example.com:587"`, nil, true},
+		{"smtp host as URL", SMTPHost, `"smtp://smtp.example.com"`, nil, true},
+		{"smtp port", SMTPPort, `465`, 465, false},
+		{"smtp port zero", SMTPPort, `0`, nil, true},
+		{"smtp port too high", SMTPPort, `65536`, nil, true},
+		{"smtp from", SMTPFrom, `"status@example.com"`, "status@example.com", false},
+		{"smtp from with a name", SMTPFrom, `"Status <status@example.com>"`, nil, true},
+		{"smtp from not an address", SMTPFrom, `"status"`, nil, true},
+		{"smtp tls", SMTPTLS, `"tls"`, "tls", false},
+		{"smtp tls unknown", SMTPTLS, `"ssl"`, nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

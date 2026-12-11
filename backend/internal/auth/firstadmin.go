@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/DanericNetwork/statusly/backend/internal/store"
@@ -27,6 +28,32 @@ func (a *Auth) HasAdmin(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("check for an admin: %w", err)
 	}
 	return ok, nil
+}
+
+// FirstAdmin returns the oldest admin account that is not disabled; ok is
+// false when there is none.
+func (a *Auth) FirstAdmin(ctx context.Context) (u User, ok bool, err error) {
+	row, err := a.q.GetFirstAdmin(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, fmt.Errorf("read the first admin: %w", err)
+	}
+	return userFrom(row), true, nil
+}
+
+// SessionUser returns the user the request is signed in as, for routes
+// that work signed in or not; ok is false when it isn't.
+func (a *Auth) SessionUser(r *http.Request) (u User, ok bool, err error) {
+	s, err := a.currentSession(r)
+	if errors.Is(err, errNoSession) {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, err
+	}
+	return s.user, true, nil
 }
 
 // CreateFirstAdmin makes the first admin account for the setup wizard and

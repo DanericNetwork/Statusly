@@ -99,8 +99,9 @@ export function SettingsForm({
       const result = await test(name);
       setResults((r) => ({ ...r, [name]: result }));
     } catch (err) {
-      if (errorCode(err) === "test_not_ready") {
-        setResults((r) => ({ ...r, [name]: { ok: false, error: t("testNotReady") } }));
+      if (errorCode(err) === "test_not_ready" || errorCode(err) === "admin_required") {
+        const error = errorCode(err) === "admin_required" ? t("testNeedsAdmin") : t("testNotReady");
+        setResults((r) => ({ ...r, [name]: { ok: false, error } }));
       } else {
         failed(err);
       }
@@ -142,8 +143,9 @@ export function SettingsForm({
   );
 }
 
-// Labels and descriptions live under "SettingFields.<key>". A setting
-// without one shows its key.
+// Labels and descriptions live under "SettingFields.<key>", option labels
+// under "SettingFields.<key>.options.<option>". A setting without one shows
+// its key, an option its value.
 function useSettingText() {
   const t = useTranslations("SettingFields");
   // The keys come from the backend at run time, so they can't be typed.
@@ -153,14 +155,13 @@ function useSettingText() {
     label: (key: string) => (has(`${key}.label`) ? translate(`${key}.label`) : key),
     description: (key: string) => (has(`${key}.description`) ? translate(`${key}.description`) : undefined),
     testLabel: (name: string) => (has(`tests.${name}`) ? translate(`tests.${name}`) : undefined),
+    option: (key: string, option: SettingValue) => {
+      if (key === "default_language" && typeof option === "string" && option in LOCALE_NAMES) {
+        return LOCALE_NAMES[option as Locale];
+      }
+      return has(`${key}.options.${option}`) ? translate(`${key}.options.${option}`) : String(option);
+    },
   };
-}
-
-function optionLabel(key: string, option: SettingValue): string {
-  if (key === "default_language" && typeof option === "string" && option in LOCALE_NAMES) {
-    return LOCALE_NAMES[option as Locale];
-  }
-  return String(option);
 }
 
 // Lists to pick from while typing, for settings with many valid values.
@@ -247,7 +248,7 @@ function SettingField({ info, control, showSource }: SettingFieldProps) {
               >
                 {info.options.map((option) => (
                   <NativeSelectOption key={String(option)} value={String(option)}>
-                    {optionLabel(info.key, option)}
+                    {text.option(info.key, option)}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>

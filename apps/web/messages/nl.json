@@ -80,7 +80,8 @@
     "saved": "Instellingen opgeslagen.",
     "integrationDescription": "Optioneel. Laat het leeg als je het niet gebruikt.",
     "tabDescriptions": {
-      "site": "De basis van deze Statusly."
+      "site": "De basis van deze Statusly.",
+      "email": "De mailserver waarmee Statusly e-mail verstuurt. Stuur na elke wijziging een testmail."
     }
   },
   "Users": {
@@ -118,12 +119,14 @@
       "token": "Installatiecode",
       "admin": "Beheerdersaccount",
       "site": "Website",
+      "email": "E-mail",
       "review": "Controleren"
     },
     "stepDescriptions": {
       "token": "Laat zien dat jij deze server beheert, en controleer of hij klaar is.",
       "admin": "Het eerste account. Het kan alles beheren, ook andere accounts.",
       "site": "De basis van deze Statusly. Je kunt dit later in de instellingen wijzigen.",
+      "email": "De mailserver waarmee Statusly e-mail verstuurt. Optioneel: sla het over en stel het later in bij de instellingen.",
       "review": "Controleer elke stap en rond de installatie af."
     },
     "status": {
@@ -181,6 +184,7 @@
     "testOk": "Het werkt.",
     "testFailed": "Het werkt niet: {error}",
     "testNotReady": "Vul deze stap in en sla hem op voordat je test.",
+    "testNeedsAdmin": "Maak eerst het beheerdersaccount aan.",
     "default": "standaard",
     "defaultHint": "Niet gewijzigd: dit is de standaardwaarde.",
     "saved": "opgeslagen",
@@ -211,8 +215,40 @@
       "label": "Verbergen voor zoekmachines",
       "description": "Vraag zoekmachines deze site niet op te nemen."
     },
+    "smtp_host": {
+      "label": "SMTP-server",
+      "description": "De hostnaam van de mailserver, zoals smtp.example.com."
+    },
+    "smtp_port": {
+      "label": "Poort",
+      "description": "Meestal 587 voor STARTTLS en 465 voor TLS."
+    },
+    "smtp_tls": {
+      "label": "Versleuteling",
+      "description": "Kies geen alleen voor een mailserver in je eigen netwerk.",
+      "options": {
+        "starttls": "STARTTLS (poort 587)",
+        "tls": "TLS (poort 465)",
+        "none": "Geen: onversleuteld"
+      }
+    },
+    "smtp_username": {
+      "label": "Gebruikersnaam",
+      "description": "Laat het leeg als de server niet om een aanmelding vraagt."
+    },
+    "smtp_password": {
+      "label": "Wachtwoord",
+      "description": "Wordt versleuteld opgeslagen."
+    },
+    "smtp_from": {
+      "label": "Afzenderadres",
+      "description": "Het adres waarvan mail komt, zoals status@example.com. De naam van de website staat erbij als afzender."
+    },
     "log_level": {
       "label": "Logniveau"
+    },
+    "tests": {
+      "email": "Stuur jezelf een testmail"
     }
   }
 }

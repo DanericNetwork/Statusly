@@ -80,7 +80,8 @@
     "saved": "Einstellungen gespeichert.",
     "integrationDescription": "Optional. Lass es leer, wenn du es nicht nutzt.",
     "tabDescriptions": {
-      "site": "Die Grundlagen dieses Statusly."
+      "site": "Die Grundlagen dieses Statusly.",
+      "email": "Der Mailserver, über den Statusly E-Mails sendet. Sende nach jeder Änderung eine Testmail."
     }
   },
   "Users": {
@@ -118,12 +119,14 @@
       "token": "Einrichtungscode",
       "admin": "Administratorkonto",
       "site": "Website",
+      "email": "E-Mail",
       "review": "Überprüfen"
     },
     "stepDescriptions": {
       "token": "Zeig, dass du diesen Server betreibst, und prüfe, ob er bereit ist.",
       "admin": "Das erste Konto. Es kann alles verwalten, auch andere Konten.",
       "site": "Die Grundlagen dieses Statusly. Du kannst sie später in den Einstellungen ändern.",
+      "email": "Der Mailserver, über den Statusly E-Mails sendet. Optional: überspring es und richte es später in den Einstellungen ein.",
       "review": "Prüfe jeden Schritt und schließ die Einrichtung ab."
     },
     "status": {
@@ -181,6 +184,7 @@
     "testOk": "Es funktioniert.",
     "testFailed": "Es funktioniert nicht: {error}",
     "testNotReady": "Füll diesen Schritt aus und speichere ihn, bevor du testest.",
+    "testNeedsAdmin": "Leg zuerst das Administratorkonto an.",
     "default": "Standard",
     "defaultHint": "Nicht geändert: das ist der Standardwert.",
     "saved": "gespeichert",
@@ -211,8 +215,40 @@
       "label": "Vor Suchmaschinen verbergen",
       "description": "Bittet Suchmaschinen, diese Website nicht aufzunehmen."
     },
+    "smtp_host": {
+      "label": "SMTP-Server",
+      "description": "Der Hostname des Mailservers, etwa smtp.example.com."
+    },
+    "smtp_port": {
+      "label": "Port",
+      "description": "Meist 587 für STARTTLS und 465 für TLS."
+    },
+    "smtp_tls": {
+      "label": "Verschlüsselung",
+      "description": "Wähl keine nur für einen Mailserver im eigenen Netzwerk.",
+      "options": {
+        "starttls": "STARTTLS (Port 587)",
+        "tls": "TLS (Port 465)",
+        "none": "Keine: unverschlüsselt"
+      }
+    },
+    "smtp_username": {
+      "label": "Benutzername",
+      "description": "Lass es leer, wenn der Server keine Anmeldung verlangt."
+    },
+    "smtp_password": {
+      "label": "Passwort",
+      "description": "Wird verschlüsselt gespeichert."
+    },
+    "smtp_from": {
+      "label": "Absenderadresse",
+      "description": "Die Adresse, von der Mails kommen, etwa status@example.com. Der Name der Website steht als Absender dabei."
+    },
     "log_level": {
       "label": "Log-Level"
+    },
+    "tests": {
+      "email": "Sende dir eine Testmail"
     }
   }
 }

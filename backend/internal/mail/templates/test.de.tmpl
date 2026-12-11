@@ -1,0 +1,12 @@
+{{define "subject"}}Testmail von {{.Site.Name}}{{end}}
+
+{{define "text" -}}
+Dies ist eine Testmail von {{.Site.Name}}.
+
+E-Mail funktioniert: {{.Site.Name}} kann Mails senden.
+{{- end}}
+
+{{define "html" -}}
+<p style="margin:0 0 12px">Dies ist eine Testmail von {{.Site.Name}}.</p>
+<p style="margin:0">E-Mail funktioniert: {{.Site.Name}} kann Mails senden.</p>
+{{- end}}

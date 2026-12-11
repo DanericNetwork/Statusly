@@ -69,9 +69,10 @@ func TestAdminSettingsAreClosedDuringSetup(t *testing.T) {
 }
 
 func TestAdminSettings(t *testing.T) {
+	var testedFor string
 	e := newEnv(t, withConfig(func(c *Config) {
 		c.Integrations = []Step{{Name: "chat", Settings: []string{settings.LogLevel.Name()}, Tests: []string{"chat"}}}
-		c.Tests = map[string]Test{"chat": func(context.Context) error { return nil }}
+		c.Tests = map[string]Test{"chat": func(_ context.Context, admin auth.User) error { testedFor = admin.Email; return nil }}
 	}))
 	csrf := e.finished()
 
@@ -128,8 +129,8 @@ func TestAdminSettings(t *testing.T) {
 	want(t, e.do(http.MethodPost, "/api/admin/settings/test/chat", "", nil), http.StatusForbidden)
 	a = e.do(http.MethodPost, "/api/admin/settings/test/chat", "", nil, auth.CSRFHeader, csrf)
 	want(t, a, http.StatusOK)
-	if a.body["ok"] != true {
-		t.Errorf("test %v", a.body)
+	if a.body["ok"] != true || testedFor != "admin@example.com" {
+		t.Errorf("test %v for %q", a.body, testedFor)
 	}
 	want(t, e.do(http.MethodPost, "/api/admin/settings/test/nope", "", nil, auth.CSRFHeader, csrf), http.StatusNotFound)
 }

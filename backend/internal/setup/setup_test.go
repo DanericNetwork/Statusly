@@ -516,6 +516,7 @@ func TestSiteStep(t *testing.T) {
 
 func TestOptionalSteps(t *testing.T) {
 	var pingErr error
+	var testedFor string
 	e := newEnv(t, withConfig(func(c *Config) {
 		c.Integrations = []Step{{
 			Name:     "chat",
@@ -523,8 +524,17 @@ func TestOptionalSteps(t *testing.T) {
 			Tests:    []string{"chat"},
 			Done:     func(cfg *settings.Store) bool { return settings.Get(cfg, settings.LogLevel) == "debug" },
 		}}
-		c.Tests = map[string]Test{"chat": func(context.Context) error { return pingErr }}
+		c.Tests = map[string]Test{"chat": func(_ context.Context, admin auth.User) error {
+			testedFor = admin.Email
+			return pingErr
+		}}
 	}))
+	// A test runs for an admin, so not before there is one.
+	a := e.wizard(http.MethodPost, "/api/setup/test/chat", nil)
+	want(t, a, http.StatusConflict)
+	if a.body["code"] != "admin_required" {
+		t.Errorf("test before the admin: %v", a.body)
+	}
 	e.makeAdmin()
 	e.fillSite()
 
@@ -534,7 +544,7 @@ func TestOptionalSteps(t *testing.T) {
 		t.Errorf("chat step %+v, current %s", chat, ov.CurrentStep)
 	}
 
-	a := e.wizard(http.MethodPost, "/api/setup/steps/chat/skip", nil)
+	a = e.wizard(http.MethodPost, "/api/setup/steps/chat/skip", nil)
 	want(t, a, http.StatusOK)
 	if a.body["skipped"] != true {
 		t.Errorf("skip: %v", a.body)
@@ -552,8 +562,15 @@ func TestOptionalSteps(t *testing.T) {
 
 	a = e.wizard(http.MethodPost, "/api/setup/test/chat", nil)
 	want(t, a, http.StatusOK)
-	if a.body["ok"] != true {
-		t.Errorf("test: %v", a.body)
+	if a.body["ok"] != true || testedFor != "admin@example.com" {
+		t.Errorf("test: %v for %q", a.body, testedFor)
+	}
+	// From a browser that isn't signed in, the test runs for the first admin.
+	testedFor = ""
+	jar, _ := cookiejar.New(nil)
+	a = e.doWith(&http.Client{Jar: jar}, http.MethodPost, "/api/setup/test/chat", e.token, nil)
+	if a.body["ok"] != true || testedFor != "admin@example.com" {
+		t.Errorf("test from another browser: %v for %q", a.body, testedFor)
 	}
 	pingErr = errors.New("connection refused")
 	a = e.wizard(http.MethodPost, "/api/setup/test/chat", nil)

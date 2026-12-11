@@ -14,8 +14,10 @@
 # Plain HTTP on port 80 by default. Set SITE_ADDRESS to the domain to get a
 # Let's Encrypt certificate and serve HTTPS and HTTP/3 directly.
 {$SITE_ADDRESS::80} {
-	# Server-Sent Events must not be compressed: compression buffers the
-	# stream. Every SSE route ends in /events.
+	# Server-Sent Events (GET /api/events) must not be compressed:
+	# compression buffers the stream. Every SSE route ends in /events.
+	# reverse_proxy needs no flush_interval for them: it flushes every
+	# text/event-stream answer at once.
 	@compress not path */events
 	encode @compress zstd gzip
 

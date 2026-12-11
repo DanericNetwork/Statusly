@@ -22,7 +22,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
-  hooks/               React hooks; use-mobile.ts comes from the shadcn CLI
+  hooks/               React hooks: use-live-events.ts (live updates); use-mobile.ts comes from the shadcn CLI
   i18n/                languages (config.ts) and the per-request language (request.ts)
   lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
@@ -46,6 +46,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
   internal/monitor/    monitors: data model, the /api/monitors routes, the check engine and uptime stats
+  internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
   internal/check/httpcheck/ the HTTP(S) monitor type
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
@@ -119,6 +120,7 @@ Run `make help` to list every target.
 * **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status, the body and the headers. `errorCode(err)` and `fieldErrors(err)` read its `code` and `fields`.
 * **Writes.** Send every write with `change<T>(method, url, body?)` from `lib/session.ts`. It fetches the CSRF token once, sends it in `X-CSRF-Token`, fetches a new one and retries once after a CSRF `403`, and takes the new token from sign-in, sign-up and logout answers. A `401` fires `SIGNED_OUT_EVENT`, which shows the sign-in form.
 * **API clients.** One typed client per area in `lib/<area>.ts`, with its types and zod schemas. `lib/auth.ts` is the one for accounts and sessions.
+* **Live updates.** `useLiveEvents({ check_result, monitor_state, onOpen })` from `hooks/use-live-events.ts` keeps `GET /api/events` open while the component is mounted and calls the matching handler with each event's parsed data. `onOpen` runs on every (re)connect: read the current state there, because events sent while the stream was down are not sent again. After an error it closes the stream and reconnects after 1 s, doubling up to 30 s (half of each wait is random), and starts over at 1 s once a stream opens.
 * **App shell.** Signed-in pages go in `app/(app)/`. Its layout renders `AppShell`, which reads the session in the browser with `GET /api/auth/me` (the server never renders signed-in data) and shows the sign-in form in place of the page while signed out. It checks again when the tab becomes visible, so a session ended elsewhere (for example by a password change) shows the sign-in form. Read the user with `useSession()`; wrap admin pages in `AdminOnly`. Sidebar entries live in `components/app-shell/app-sidebar.tsx`; admin entries show to admins only.
 * **Instant navigation.** Every page in `app/(app)/` exports `instant = false`: the shell renders it only once the browser knows the session, so Next.js can't validate it.
 * **Forms.** react-hook-form with `zodResolver` on the shadcn `Field` components; `TextField` in `components/form-field.tsx` does the common case. Schema messages are keys under `AuthErrors` in the message files. `applyFieldErrors()` puts the backend's `fields` on the matching fields; map known `code`s to translated messages where the UI can.
@@ -172,7 +174,7 @@ Services start in health order: `postgres`, then `backend`, then `web`, then `ca
 The `Caddyfile` serves both the dev stack and production, so it holds no dev-only settings.
 
 * `/api/*` goes to `backend:8080`, everything else to `web:3000`. Both send `X-Forwarded-For` with exactly one entry: the visitor's address.
-* Responses are compressed with zstd or gzip, except on paths ending in `/events`. Server-Sent Events routes must end in `/events`, because compression buffers the stream.
+* Responses are compressed with zstd or gzip, except on paths ending in `/events`. Server-Sent Events routes must end in `/events`, because compression buffers the stream. `reverse_proxy` flushes every `text/event-stream` answer at once, so the stream needs no `flush_interval`.
 * The site address is `{$SITE_ADDRESS::80}`: plain HTTP on port 80 when `SITE_ADDRESS` is unset. Set it to a domain to get a Let's Encrypt certificate. Leave it out rather than empty: an empty `SITE_ADDRESS` breaks the config.
 * Forwarding headers are trusted only from private networks (`trusted_proxies static private_ranges`, `trusted_proxies_strict`). The visitor's address comes from `Cf-Connecting-Ip`, else `X-Forwarded-For`.
 
@@ -448,7 +450,7 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 * **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
 * **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check.
 * **State machine.** `backend/internal/check/state` turns a location's state and its failed checks in a row into the next state for each result, with no database code, so the agent applies the same rules. One success makes a location `up` and clears its failures. A failure counts; on failure `retries + 1` in a row the location goes `down`. Until then it keeps its state, so a new monitor with `retries = 2` stays `pending` through two failures and goes down on the third.
-* **Notifications.** In the result's transaction, so listeners hear them on commit:
+* **Notifications.** In the result's transaction, so listeners hear them on commit. Browsers get them through [live updates](#live-updates):
 
   | Channel | When | Payload |
   | -- | -- | -- |
@@ -513,6 +515,19 @@ The answer of `GET /api/monitors/{id}/stats`:
 | `series` | Oldest first: `{"at", "checks", "up", "latency_avg_ms", "latency_min_ms", "latency_max_ms", "latency_p95_ms"}`. A raw point is one result: `checks` is 1, `up` 1 or 0, and all four latencies are its own |
 
 The summary's `uptime_24h` and `uptime_30d` are computed as the stats of `24h` and `30d` compute `uptime`.
+
+## Live updates
+
+`GET /api/events` pushes changes to the browser over Server-Sent Events, so the dashboard updates the moment a check finishes, without polling. The route lives in `backend/internal/events`; the web app reads it with [`useLiveEvents()`](#web-app).
+
+* **One listener per backend.** `statusly serve` runs a hub that holds one Postgres connection and `LISTEN`s on `check_result`, `monitor_state` and `agent_state` (no sender yet; the agents will send it). It fans every notification out to the streams open on that backend. Postgres delivers a notification on commit, so a rolled-back change sends nothing, and every backend hears the changes made through the others.
+* **Messages.** Each event is named after its channel and carries the channel's payload as `data` (see [the check engine](#the-check-engine)): `event: check_result` then `data: {"monitor_id": 7, ...}`. The stream opens with a `: connected` comment and gets a `: keep-alive` comment every 25 seconds, so Caddy, a Cloudflare tunnel (which drops a connection silent for 100 seconds) and the browser keep it open.
+* **No history.** A stream only carries what happens while it is open: read the current state when it opens. When the hub loses its listener, for example while Postgres restarts, it ends every stream, because they would miss events; it refuses new ones with `503` until it listens again (every 5 seconds). A stream more than 64 events behind is ended too, so one slow browser never holds up the others. In each case the browser reconnects and reads the state again.
+* **Ending.** A stream ends when the browser closes it, on shutdown, or at the next keep-alive once the session is gone (signed out, expired or disabled).
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/events` | signed in | `200` with `Content-Type: text/event-stream`, open until one of the above; `401` when signed out, `503` while the hub isn't listening |
 
 ## Email
 

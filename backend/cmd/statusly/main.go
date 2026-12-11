@@ -31,6 +31,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
+	"github.com/DanericNetwork/statusly/backend/internal/events"
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
@@ -175,6 +176,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	checks := check.NewRegistry()
 	checks.Register(httpcheck.Type, httpcheck.New(version))
 	monitors := monitor.New(pool, checks, box, logger)
+	hub := events.New(pool, logger)
 
 	// Background work stops with ctx; serve waits for it before closing
 	// the pool.
@@ -196,6 +198,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	background.Go(func() {
 		monitors.Worker(func() int { return settings.Get(cfg, settings.CheckConcurrency) }).Run(ctx)
 	})
+	background.Go(func() { hub.Run(ctx) })
 
 	srv := server.New(server.Config{
 		Addr:    addr,
@@ -203,7 +206,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a)))
+	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), hub.Routes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

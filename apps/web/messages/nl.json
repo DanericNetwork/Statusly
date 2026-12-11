@@ -179,7 +179,9 @@
     "mountInvalid": "Vul een pad in dat met / begint, zoals /data.",
     "mountTooLong": "Gebruik hoogstens 256 tekens.",
     "mountTwice": "Vul elk koppelpunt één keer in.",
-    "tooManyDisks": "Gebruik hoogstens 32 koppelpunten."
+    "tooManyDisks": "Gebruik hoogstens 32 koppelpunten.",
+    "locationsRequired": "Kies minstens één locatie om vanaf te controleren.",
+    "tooManyLocations": "Kies hoogstens 10 locaties."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -238,7 +240,8 @@
       "down": "Storing",
       "pending": "Wachtend",
       "paused": "Gepauzeerd",
-      "maintenance": "Onderhoud"
+      "maintenance": "Onderhoud",
+      "degraded": "Verminderd"
     },
     "untagged": "Zonder label",
     "noMatch": "Geen monitoren die bij deze filters passen.",
@@ -326,8 +329,14 @@
     "attempts": "{attempts, plural, =0 {Nog niet geprobeerd} one {# poging} other {# pogingen}}",
     "actions": "Acties",
     "createIncident": "Incident aanmaken",
-    "runsFrom": "vanaf {location}",
-    "source": "Gecontroleerd vanaf"
+    "runsFrom": "vanaf {locations}",
+    "source": "Gecontroleerd vanaf",
+    "locations": "Locaties",
+    "locationNotCounted": "Niet verbonden, telt niet mee",
+    "locationNoChecks": "Nog geen controles",
+    "degradedExplanation": "Sommige locaties falen, maar niet genoeg om als storing te tellen.",
+    "allLocations": "Alle locaties",
+    "locationFilter": "Filteren op locatie"
   },
   "ServerMetrics": {
     "title": "Laatste meetwaarden",
@@ -486,14 +495,28 @@
     "channelDefault": "Standaard",
     "channelOff": "Uit",
     "location": "Controleren vanaf",
-    "locationDescription": "Deze server, of een agent die vanuit zijn eigen netwerk controleert.",
+    "locationDescription": "Deze server en agents die vanuit hun eigen netwerk controleren. Kies er een of meer.",
     "locationOffline": "{name} (niet verbonden)",
     "locationPending": "{name} (nog niet gekoppeld)",
     "locationOfflineHint": "Deze agent is niet verbonden. De monitor blijft wachten tot hij terug is.",
     "locationPendingHint": "Deze agent is nog niet gekoppeld. De monitor blijft wachten tot hij zich meldt.",
     "locationChangeHint": "De monitor begint opnieuw vanaf de nieuwe plek en wacht eerst op een controle.",
     "locationAgentOnly": "Dit type controleert de server waarop het draait, dus het draait vanaf een agent.",
-    "pushLocation": "Push-monitoren draaien op deze server."
+    "pushLocation": "Push-monitoren draaien op deze server.",
+    "locationsOfflineHint": "Een agent die niet verbonden is, controleert niet en telt niet mee tot hij terug is.",
+    "locationsPendingHint": "Een agent die nog niet gekoppeld is, controleert niet en telt niet mee tot hij zich meldt.",
+    "locationsChangeHint": "Een nieuwe locatie wacht eerst op een controle. Een verwijderde locatie controleert niet meer; haar eerdere controles blijven bewaard.",
+    "confirmation": "Storing bevestigen als",
+    "confirmations": {
+      "any": "Eén locatie faalt",
+      "quorum": "De meeste locaties falen",
+      "all": "Alle locaties falen"
+    },
+    "confirmationDescription": {
+      "any": "De eerste locatie die faalt is genoeg. Snel, maar één slecht netwerk kan een melding sturen.",
+      "quorum": "Meer dan de helft van de locaties moet falen. Agents die niet verbonden zijn, tellen niet mee.",
+      "all": "Elke locatie moet falen. Agents die niet verbonden zijn, tellen niet mee."
+    }
   },
   "HttpMonitor": {
     "url": "Te controleren URL",
@@ -716,12 +739,12 @@
     "enrollDescription": "Voer deze opdrachten uit op de server van de agent. De token wordt maar één keer getoond. Hij is 24 uur geldig, tot {expires}.",
     "tokenLabel": "Koppeltoken",
     "installMethod": "Hoe de agent draait",
+    "linux": "Linux-service",
     "docker": "Met Docker",
-    "binary": "Programma",
-    "dockerHint": "De eerste opdracht koppelt de agent, de tweede start hem op de achtergrond.",
-    "binaryHint": "De eerste opdracht koppelt de agent, de tweede start hem. Draai hem als service, zodat hij blijft draaien.",
+    "linuxHint": "Installeert de agent als systemd-service op Linux (amd64 of arm64), koppelt hem en start hem. Voer de opdracht uit als root of als gebruiker met sudo.",
+    "dockerHint": "Voer deze uit in een nieuwe map: ze halen het compose-bestand op, koppelen de agent en starten hem op de achtergrond.",
+    "linuxCommands": "Installatieopdracht",
     "dockerCommands": "Docker-opdrachten",
-    "binaryCommands": "Opdrachten voor het programma",
     "copy": "Kopiëren",
     "copyCommands": "Opdrachten kopiëren",
     "tokenCopied": "Token gekopieerd.",
@@ -1360,7 +1383,8 @@
       "down": "Storing",
       "pending": "Nog geen gegevens",
       "paused": "Gepauzeerd",
-      "maintenance": "In onderhoud"
+      "maintenance": "In onderhoud",
+      "degraded": "Verminderd"
     },
     "uptime": "{percent} beschikbaar",
     "uptimeDays": "{percent} in {days} dagen",

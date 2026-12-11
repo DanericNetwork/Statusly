@@ -286,7 +286,7 @@ func (r *runner) record(c checked) {
 		if changed {
 			r.log.Info("monitor state changed", "monitor_id", m.ID, "name", m.Name,
 				"from", loc.State, "to", next.State, "message", c.result.Message)
-			if ev, ok := monitorEvent(m, loc.State, next.State, at, c.result.Message, r.downSince[m.ID]); ok &&
+			if ev, ok := monitorEvent(m, r.agent().Name, loc.State, next.State, at, c.result.Message, r.downSince[m.ID]); ok &&
 				r.local != nil && r.local.forMonitor(m.ID) {
 				alert = &ev
 			}

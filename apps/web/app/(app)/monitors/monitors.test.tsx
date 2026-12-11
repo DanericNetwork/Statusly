@@ -23,7 +23,8 @@ function monitor(id: number, name: string, extra: Partial<Monitor> = {}): Monito
     paused: false,
     tags: [],
     channel_ids: [],
-    location: "master",
+    locations: ["master"],
+    confirmation: "quorum",
     status: "up",
     status_since: "2026-12-10T10:00:00Z",
     created_at: "2026-12-01T10:00:00Z",
@@ -60,6 +61,7 @@ function mockBackend(monitors: Monitor[], latencies: Record<number, number | nul
     calls.push({ method, url, body });
     const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
     if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+    if (url === "/api/agents") return json(200, { agents: [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }] });
     if (method === "GET" && url === "/api/monitors") return json(200, { monitors });
     if (method === "GET" && url === "/api/monitors/summary") {
       return json(200, { monitors: monitors.map((m) => summary(m, latencies[m.id] ?? null)) });
@@ -119,6 +121,41 @@ describe("Monitors", () => {
     expect(within(row("Blog")).getByRole("img", { name: "Paused" })).toBeInTheDocument();
   });
 
+  it("shows a degraded monitor and the locations it runs from", async () => {
+    mockBackend([monitor(1, "Website", { locations: ["master", "4"], status: "degraded" })]);
+    renderWithProviders(<Monitors />);
+
+    const website = await screen.findByRole("row", { name: /Website/ });
+    expect(within(website).getByRole("img", { name: "Degraded" })).toBeInTheDocument();
+    expect(within(website).getByText("Degraded")).toBeInTheDocument();
+    expect(await within(website).findByText("from This server and Amsterdam")).toBeInTheDocument();
+  });
+
+  it("counts a location's failed check as up while the monitor isn't down by its rule", async () => {
+    mockBackend([monitor(1, "Website", { locations: ["master", "4"] })], { 1: 123 });
+    renderWithProviders(<Monitors />);
+    await screen.findByText("123 ms");
+
+    act(() =>
+      FakeEventSource.latest().send(
+        "check_result",
+        JSON.stringify({
+          monitor_id: 1,
+          location: "4",
+          checked_at: new Date().toISOString(),
+          status: "down",
+          latency_ms: 4012,
+          message: "status 503",
+          monitor_down: false,
+        }),
+      ),
+    );
+
+    // The location's own check shows as the last one, but uptime stays whole.
+    expect(within(row("Website")).getByText("4,012 ms")).toBeInTheDocument();
+    expect(within(row("Website")).getByText("100%")).toBeInTheDocument();
+  });
+
   it("applies check results and status changes as they arrive", async () => {
     const { calls } = mockBackend([WEBSITE], { 1: 123 });
     renderWithProviders(<Monitors />);
@@ -129,7 +166,7 @@ describe("Monitors", () => {
       const source = FakeEventSource.latest();
       source.send(
         "check_result",
-        JSON.stringify({ monitor_id: 1, location: "master", checked_at: new Date().toISOString(), status: "down", latency_ms: 4012, message: "status 503" }),
+        JSON.stringify({ monitor_id: 1, location: "master", checked_at: new Date().toISOString(), status: "down", latency_ms: 4012, message: "status 503", monitor_down: true }),
       );
       source.send("monitor_state", JSON.stringify({ monitor_id: 1, from: "up", to: "down", at: new Date().toISOString(), message: "status 503" }));
     });
@@ -159,6 +196,7 @@ describe("Monitors", () => {
           latency_ms: 4012,
           message: "status 503",
           maintenance: true,
+          monitor_down: true,
         }),
       );
     });
@@ -187,7 +225,7 @@ describe("Monitors", () => {
       const source = FakeEventSource.latest();
       source.send(
         "check_result",
-        JSON.stringify({ monitor_id: 9, location: "master", checked_at: new Date().toISOString(), status: "up", latency_ms: 87, message: "status 200" }),
+        JSON.stringify({ monitor_id: 9, location: "master", checked_at: new Date().toISOString(), status: "up", latency_ms: 87, message: "status 200", monitor_down: false }),
       );
       source.send("monitor_state", JSON.stringify({ monitor_id: 9, from: "pending", to: "up", at: new Date().toISOString(), message: "status 200" }));
     });

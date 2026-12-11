@@ -40,6 +40,19 @@ type AuthToken struct {
 	CreatedAt time.Time
 }
 
+type CheckLocationRollup struct {
+	MonitorID    int64
+	Location     string
+	Period       string
+	BucketStart  time.Time
+	Checks       int32
+	LatencyCount int32
+	LatencyAvgMs *float64
+	LatencyMinMs *int32
+	LatencyMaxMs *int32
+	LatencyP95Ms *float64
+}
+
 type CheckResult struct {
 	ID          int64
 	MonitorID   int64
@@ -49,6 +62,7 @@ type CheckResult struct {
 	Message     string
 	Source      string
 	Maintenance bool
+	MonitorDown bool
 }
 
 type CheckRollup struct {
@@ -153,6 +167,7 @@ type Monitor struct {
 	UpdatedAt       time.Time
 	PushToken       *string
 	PushTokenHash   []byte
+	Confirmation    string
 }
 
 type MonitorChannel struct {

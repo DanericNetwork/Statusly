@@ -1,0 +1,5 @@
+# The image builds from backend/: leave out local builds and air's output.
+bin
+tmp
+Dockerfile*
+.air.toml

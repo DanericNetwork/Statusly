@@ -16,7 +16,7 @@ import (
 // location.
 func (b *browser) addServerMonitor(name, location string) monitor.Monitor {
 	b.e.t.Helper()
-	got := b.do(http.MethodPost, "/api/monitors", map[string]any{"name": name, "type": servercheck.Type, "location": location})
+	got := b.do(http.MethodPost, "/api/monitors", map[string]any{"name": name, "type": servercheck.Type, "locations": []string{location}})
 	want(b.e.t, got, http.StatusCreated)
 	return decode[monitor.Monitor](b.e.t, got.body["monitor"])
 }

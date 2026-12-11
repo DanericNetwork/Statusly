@@ -159,9 +159,14 @@ func (fixedSubscriptions) Expire(context.Context, int64) error { return nil }
 // monitorEvent returns the alert of a monitor's change of state, if it is
 // one: down (from up or pending) with the reason, and up again after being
 // down with how long that lasted, as the master sends them. downSince is
-// when the monitor went down.
-func monitorEvent(m agentapi.Monitor, from, to state.State, at time.Time, reason string, downSince time.Time) (notify.Event, bool) {
+// when the monitor went down. The agent knows only its own location's
+// state, so for a monitor that runs from more locations the alert names
+// agent as the only place it was seen from.
+func monitorEvent(m agentapi.Monitor, agent string, from, to state.State, at time.Time, reason string, downSince time.Time) (notify.Event, bool) {
 	ev := notify.Event{At: at, Monitor: &notify.Monitor{ID: m.ID, Name: m.Name}}
+	if m.Locations > 1 {
+		ev.SeenFrom = agent
+	}
 	switch {
 	case to == state.Down:
 		ev.Kind, ev.Reason = notify.MonitorDown, reason

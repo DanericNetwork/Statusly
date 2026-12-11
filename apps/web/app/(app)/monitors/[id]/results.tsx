@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { StatusDot } from "@/components/monitors/status-dot";
 import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useLocationName } from "@/hooks/use-agent-summaries";
@@ -17,21 +18,26 @@ import { monitorResults, type ResultsPage } from "@/lib/monitors";
 // the place it was checked from. `cursors` holds the `before` of every page
 // up to the one shown: null for the first. The first page is read again
 // each time `reload` changes while it is shown, so new checks appear at the
-// top. `agents` names the agents; null while they aren't known.
+// top. `agents` names the agents; null while they aren't known. With
+// several `locations`, the checks can be narrowed to one of them.
 export function Results({
   monitorId,
   reload,
   agents,
+  locations,
 }: {
   monitorId: number;
   reload: number;
   agents: readonly AgentSummary[] | null;
+  locations: readonly string[];
 }) {
   const t = useTranslations("Monitor");
   const tm = useTranslations("Monitors");
   const format = useFormatter();
   const locationName = useLocationName(agents);
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  // The location to show the checks of; null for all.
+  const [location, setLocation] = useState<string | null>(null);
   const [page, setPage] = useState<ResultsPage | null>(null);
   const [failed, setFailed] = useState(false);
   const before = cursors.at(-1) ?? null;
@@ -41,7 +47,7 @@ export function Results({
 
   useEffect(() => {
     let current = true;
-    monitorResults(monitorId, before).then(
+    monitorResults(monitorId, before, location).then(
       (p) => {
         if (!current) return;
         setPage(p);
@@ -52,21 +58,44 @@ export function Results({
     return () => {
       current = false;
     };
-  }, [monitorId, before, reloadKey]);
+  }, [monitorId, before, location, reloadKey]);
+
+  const filter = locations.length > 1 && (
+    <NativeSelect
+      className="w-full sm:w-56"
+      value={location ?? ""}
+      onChange={(e) => {
+        setLocation(e.target.value || null);
+        setCursors([null]);
+      }}
+      aria-label={t("locationFilter")}
+    >
+      <NativeSelectOption value="">{t("allLocations")}</NativeSelectOption>
+      {locations.map((l) => (
+        <NativeSelectOption key={l} value={l}>
+          {locationName(l)}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
 
   if (!page) {
     return failed ? <p className="text-sm text-muted-foreground">{t("historyFailed")}</p> : <Skeleton className="h-64 w-full" />;
   }
   if (page.results.length === 0 && cursors.length === 1) {
     return (
-      <p className="border border-dashed border-input bg-card/50 px-6 py-8 text-center text-sm text-muted-foreground">
-        {t("noResults")}
-      </p>
+      <div className="flex flex-col gap-3">
+        {filter}
+        <p className="border border-dashed border-input bg-card/50 px-6 py-8 text-center text-sm text-muted-foreground">
+          {t("noResults")}
+        </p>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
+      {filter}
       <div className="border bg-card shadow-node">
         <Table aria-label={t("results")}>
           <TableHeader>

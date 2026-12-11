@@ -71,15 +71,15 @@ func (q *Queries) ClaimDueChecks(ctx context.Context, arg ClaimDueChecksParams) 
 
 const createMonitor = `-- name: CreateMonitor :one
 INSERT INTO monitors (
-    name, type, config, interval_seconds, timeout_seconds, retries, tags,
+    name, type, config, interval_seconds, timeout_seconds, retries, tags, confirmation,
     push_token, push_token_hash, status_since, created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4,
-    $5, $6, $7,
-    $8, $9,
-    $10, $10, $10
+    $5, $6, $7, $8,
+    $9, $10,
+    $11, $11, $11
 )
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
 `
 
 type CreateMonitorParams struct {
@@ -90,6 +90,7 @@ type CreateMonitorParams struct {
 	TimeoutSeconds  int32
 	Retries         int32
 	Tags            []string
+	Confirmation    string
 	PushToken       *string
 	PushTokenHash   []byte
 	Now             time.Time
@@ -104,6 +105,7 @@ func (q *Queries) CreateMonitor(ctx context.Context, arg CreateMonitorParams) (M
 		arg.TimeoutSeconds,
 		arg.Retries,
 		arg.Tags,
+		arg.Confirmation,
 		arg.PushToken,
 		arg.PushTokenHash,
 		arg.Now,
@@ -125,6 +127,7 @@ func (q *Queries) CreateMonitor(ctx context.Context, arg CreateMonitorParams) (M
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }
@@ -158,17 +161,53 @@ func (q *Queries) DeleteMonitor(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const deleteMonitorLocations = `-- name: DeleteMonitorLocations :exec
-DELETE FROM monitor_locations WHERE monitor_id = $1
+const deleteMonitorLocation = `-- name: DeleteMonitorLocation :exec
+DELETE FROM monitor_locations WHERE monitor_id = $1 AND location = $2
 `
 
-func (q *Queries) DeleteMonitorLocations(ctx context.Context, monitorID int64) error {
-	_, err := q.db.Exec(ctx, deleteMonitorLocations, monitorID)
+type DeleteMonitorLocationParams struct {
+	MonitorID int64
+	Location  string
+}
+
+// Stops checking a monitor from a location. Its results stay: they name
+// the location, but don't depend on this row.
+func (q *Queries) DeleteMonitorLocation(ctx context.Context, arg DeleteMonitorLocationParams) error {
+	_, err := q.db.Exec(ctx, deleteMonitorLocation, arg.MonitorID, arg.Location)
 	return err
 }
 
+const dropSharedLocation = `-- name: DropSharedLocation :many
+DELETE FROM monitor_locations l
+WHERE l.location = $1
+  AND EXISTS (SELECT 1 FROM monitor_locations o WHERE o.monitor_id = l.monitor_id AND o.location <> l.location)
+RETURNING l.monitor_id
+`
+
+// Stops checking from a location the monitors that also run from another
+// one; they go on there.
+func (q *Queries) DropSharedLocation(ctx context.Context, location string) ([]int64, error) {
+	rows, err := q.db.Query(ctx, dropSharedLocation, location)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var monitor_id int64
+		if err := rows.Scan(&monitor_id); err != nil {
+			return nil, err
+		}
+		items = append(items, monitor_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getMonitor = `-- name: GetMonitor :one
-SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash FROM monitors WHERE id = $1
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation FROM monitors WHERE id = $1
 `
 
 func (q *Queries) GetMonitor(ctx context.Context, id int64) (Monitor, error) {
@@ -190,12 +229,13 @@ func (q *Queries) GetMonitor(ctx context.Context, id int64) (Monitor, error) {
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }
 
 const getMonitorForUpdate = `-- name: GetMonitorForUpdate :one
-SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash FROM monitors WHERE id = $1 FOR UPDATE
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation FROM monitors WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one monitor
@@ -219,6 +259,7 @@ func (q *Queries) GetMonitorForUpdate(ctx context.Context, id int64) (Monitor, e
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }
@@ -256,21 +297,9 @@ func (q *Queries) GetMonitorLocationForUpdate(ctx context.Context, arg GetMonito
 	return i, err
 }
 
-const getMonitorLocationName = `-- name: GetMonitorLocationName :one
-SELECT location FROM monitor_locations WHERE monitor_id = $1 ORDER BY location LIMIT 1
-`
-
-// Where one monitor runs from. A monitor has one location for now.
-func (q *Queries) GetMonitorLocationName(ctx context.Context, monitorID int64) (string, error) {
-	row := q.db.QueryRow(ctx, getMonitorLocationName, monitorID)
-	var location string
-	err := row.Scan(&location)
-	return location, err
-}
-
 const insertCheckResult = `-- name: InsertCheckResult :exec
-INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, message, source, maintenance, monitor_down)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertCheckResultParams struct {
@@ -281,6 +310,7 @@ type InsertCheckResultParams struct {
 	Message     string
 	Source      string
 	Maintenance bool
+	MonitorDown bool
 }
 
 func (q *Queries) InsertCheckResult(ctx context.Context, arg InsertCheckResultParams) error {
@@ -292,6 +322,7 @@ func (q *Queries) InsertCheckResult(ctx context.Context, arg InsertCheckResultPa
 		arg.Message,
 		arg.Source,
 		arg.Maintenance,
+		arg.MonitorDown,
 	)
 	return err
 }
@@ -321,7 +352,8 @@ func (q *Queries) InsertMonitorEvent(ctx context.Context, arg InsertMonitorEvent
 }
 
 const listAgentMonitors = `-- name: ListAgentMonitors :many
-SELECT m.id, m.name, m.type, m.config, m.interval_seconds, m.timeout_seconds, m.retries
+SELECT m.id, m.name, m.type, m.config, m.interval_seconds, m.timeout_seconds, m.retries,
+    (SELECT count(*) FROM monitor_locations x WHERE x.monitor_id = m.id)::integer AS locations
 FROM monitors m
 JOIN monitor_locations l ON l.monitor_id = m.id
 WHERE l.location = $1 AND NOT m.paused
@@ -336,9 +368,11 @@ type ListAgentMonitorsRow struct {
 	IntervalSeconds int32
 	TimeoutSeconds  int32
 	Retries         int32
+	Locations       int32
 }
 
-// The running monitors of a location, for an agent's config.
+// The running monitors of a location, for an agent's config, with how
+// many locations each runs from.
 func (q *Queries) ListAgentMonitors(ctx context.Context, location string) ([]ListAgentMonitorsRow, error) {
 	rows, err := q.db.Query(ctx, listAgentMonitors, location)
 	if err != nil {
@@ -356,6 +390,7 @@ func (q *Queries) ListAgentMonitors(ctx context.Context, location string) ([]Lis
 			&i.IntervalSeconds,
 			&i.TimeoutSeconds,
 			&i.Retries,
+			&i.Locations,
 		); err != nil {
 			return nil, err
 		}
@@ -471,7 +506,8 @@ func (q *Queries) ListLocationMonitorTypes(ctx context.Context, arg ListLocation
 }
 
 const listMonitorLocationNames = `-- name: ListMonitorLocationNames :many
-SELECT monitor_id, location FROM monitor_locations ORDER BY monitor_id, location
+SELECT monitor_id, location FROM monitor_locations
+ORDER BY monitor_id, location <> 'master', length(location), location
 `
 
 type ListMonitorLocationNamesRow struct {
@@ -479,7 +515,8 @@ type ListMonitorLocationNamesRow struct {
 	Location  string
 }
 
-// Where every monitor runs from, for the monitor list.
+// Where every monitor runs from, for the monitor list: master first, then
+// the agents by id.
 func (q *Queries) ListMonitorLocationNames(ctx context.Context) ([]ListMonitorLocationNamesRow, error) {
 	rows, err := q.db.Query(ctx, listMonitorLocationNames)
 	if err != nil {
@@ -500,23 +537,157 @@ func (q *Queries) ListMonitorLocationNames(ctx context.Context) ([]ListMonitorLo
 	return items, nil
 }
 
-const listMonitorLocationStates = `-- name: ListMonitorLocationStates :many
-SELECT status FROM monitor_locations WHERE monitor_id = $1 ORDER BY location
+const listMonitorLocationStatus = `-- name: ListMonitorLocationStatus :many
+SELECT
+    l.location,
+    l.status,
+    l.failures,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    r.checked_at AS last_checked_at,
+    r.status AS last_status,
+    r.latency_ms AS last_latency_ms,
+    r.message AS last_message
+FROM monitor_locations l
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = $1
+ORDER BY l.location <> 'master', length(l.location), l.location
 `
 
-func (q *Queries) ListMonitorLocationStates(ctx context.Context, monitorID int64) ([]string, error) {
-	rows, err := q.db.Query(ctx, listMonitorLocationStates, monitorID)
+type ListMonitorLocationStatusRow struct {
+	Location      string
+	Status        string
+	Failures      int32
+	Offline       bool
+	LastCheckedAt *time.Time
+	LastStatus    *string
+	LastLatencyMs *int32
+	LastMessage   *string
+}
+
+// Each location of a monitor with its state, whether it is offline, and
+// its newest result, for the monitor page. Ordered like
+// ListMonitorLocationViews.
+func (q *Queries) ListMonitorLocationStatus(ctx context.Context, monitorID int64) ([]ListMonitorLocationStatusRow, error) {
+	rows, err := q.db.Query(ctx, listMonitorLocationStatus, monitorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMonitorLocationStatusRow
+	for rows.Next() {
+		var i ListMonitorLocationStatusRow
+		if err := rows.Scan(
+			&i.Location,
+			&i.Status,
+			&i.Failures,
+			&i.Offline,
+			&i.LastCheckedAt,
+			&i.LastStatus,
+			&i.LastLatencyMs,
+			&i.LastMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMonitorLocationViews = `-- name: ListMonitorLocationViews :many
+SELECT
+    l.location,
+    l.status,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    coalesce(a.name, '')::text AS agent_name,
+    r.status AS result_status
+FROM monitor_locations l
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location AND c.checked_at <= $1
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = $2
+ORDER BY l.location <> 'master', length(l.location), l.location
+`
+
+type ListMonitorLocationViewsParams struct {
+	At        time.Time
+	MonitorID int64
+}
+
+type ListMonitorLocationViewsRow struct {
+	Location     string
+	Status       string
+	Offline      bool
+	AgentName    string
+	ResultStatus *string
+}
+
+// Each location of a monitor as its rule sees it: its state, whether it is
+// offline (an agent that isn't online doesn't count), the agent's name for
+// the alerts, and the status of its newest result checked at or before
+// at, if any. The lateral walks the (monitor_id, source, checked_at) index
+// back from at. Master first, then the agents by id.
+func (q *Queries) ListMonitorLocationViews(ctx context.Context, arg ListMonitorLocationViewsParams) ([]ListMonitorLocationViewsRow, error) {
+	rows, err := q.db.Query(ctx, listMonitorLocationViews, arg.At, arg.MonitorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMonitorLocationViewsRow
+	for rows.Next() {
+		var i ListMonitorLocationViewsRow
+		if err := rows.Scan(
+			&i.Location,
+			&i.Status,
+			&i.Offline,
+			&i.AgentName,
+			&i.ResultStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMonitorLocations = `-- name: ListMonitorLocations :many
+SELECT location FROM monitor_locations WHERE monitor_id = $1
+ORDER BY location <> 'master', length(location), location
+`
+
+// Where one monitor runs from, ordered like ListMonitorLocationNames.
+func (q *Queries) ListMonitorLocations(ctx context.Context, monitorID int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listMonitorLocations, monitorID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var status string
-		if err := rows.Scan(&status); err != nil {
+		var location string
+		if err := rows.Scan(&location); err != nil {
 			return nil, err
 		}
-		items = append(items, status)
+		items = append(items, location)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -525,7 +696,7 @@ func (q *Queries) ListMonitorLocationStates(ctx context.Context, monitorID int64
 }
 
 const listMonitors = `-- name: ListMonitors :many
-SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash FROM monitors ORDER BY lower(name), id
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation FROM monitors ORDER BY lower(name), id
 `
 
 func (q *Queries) ListMonitors(ctx context.Context) ([]Monitor, error) {
@@ -553,6 +724,7 @@ func (q *Queries) ListMonitors(ctx context.Context) ([]Monitor, error) {
 			&i.UpdatedAt,
 			&i.PushToken,
 			&i.PushTokenHash,
+			&i.Confirmation,
 		); err != nil {
 			return nil, err
 		}
@@ -659,8 +831,9 @@ type MoveLocationParams struct {
 }
 
 // Moves every monitor of one location to another, starting over there:
-// pending, with no failed checks counted, due at next_run_at. A monitor has
-// one location for now, so the new one is never taken.
+// pending, with no failed checks counted, due at next_run_at. Run it after
+// DropSharedLocation, so each monitor it moves has no other location and
+// the new one is never taken.
 func (q *Queries) MoveLocation(ctx context.Context, arg MoveLocationParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, moveLocation, arg.ToLocation, arg.NextRunAt, arg.FromLocation)
 	if err != nil {
@@ -747,7 +920,7 @@ const pauseMonitor = `-- name: PauseMonitor :one
 UPDATE monitors
 SET paused = true, status = 'paused', status_since = $1, updated_at = $1
 WHERE id = $2
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
 `
 
 type PauseMonitorParams struct {
@@ -774,6 +947,7 @@ func (q *Queries) PauseMonitor(ctx context.Context, arg PauseMonitorParams) (Mon
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }
@@ -801,7 +975,7 @@ const resumeMonitor = `-- name: ResumeMonitor :one
 UPDATE monitors
 SET paused = false, status = 'pending', status_since = $1, updated_at = $1
 WHERE id = $2
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
 `
 
 type ResumeMonitorParams struct {
@@ -828,6 +1002,7 @@ func (q *Queries) ResumeMonitor(ctx context.Context, arg ResumeMonitorParams) (M
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }
@@ -858,7 +1033,7 @@ const setMonitorPushToken = `-- name: SetMonitorPushToken :one
 UPDATE monitors
 SET push_token = $1, push_token_hash = $2, updated_at = $3
 WHERE id = $4
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
 `
 
 type SetMonitorPushTokenParams struct {
@@ -893,6 +1068,7 @@ func (q *Queries) SetMonitorPushToken(ctx context.Context, arg SetMonitorPushTok
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }
@@ -960,11 +1136,12 @@ UPDATE monitors SET
     timeout_seconds = $5,
     retries = $6,
     tags = $7,
-    push_token = $8,
-    push_token_hash = $9,
-    updated_at = $10
-WHERE id = $11
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash
+    confirmation = $8,
+    push_token = $9,
+    push_token_hash = $10,
+    updated_at = $11
+WHERE id = $12
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
 `
 
 type UpdateMonitorParams struct {
@@ -975,6 +1152,7 @@ type UpdateMonitorParams struct {
 	TimeoutSeconds  int32
 	Retries         int32
 	Tags            []string
+	Confirmation    string
 	PushToken       *string
 	PushTokenHash   []byte
 	Now             time.Time
@@ -990,6 +1168,7 @@ func (q *Queries) UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (M
 		arg.TimeoutSeconds,
 		arg.Retries,
 		arg.Tags,
+		arg.Confirmation,
 		arg.PushToken,
 		arg.PushTokenHash,
 		arg.Now,
@@ -1012,6 +1191,7 @@ func (q *Queries) UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (M
 		&i.UpdatedAt,
 		&i.PushToken,
 		&i.PushTokenHash,
+		&i.Confirmation,
 	)
 	return i, err
 }

@@ -18,7 +18,9 @@ SELECT coalesce(max(timeout_seconds), 0)::integer AS timeout_seconds FROM monito
 -- results checked at or after since, which is the start of a bucket. Each
 -- bucket is built from all of its results, so building one again is safe.
 -- Results checked during maintenance are left out, like paused time, so
--- maintenance counts toward neither uptime nor latency.
+-- maintenance counts toward neither uptime nor latency. A result counts as
+-- up unless the monitor as a whole counted as down (monitor_down), so a
+-- location that fails alone costs no uptime.
 INSERT INTO check_rollups (
     monitor_id, period, bucket_start, checks, up, latency_count,
     latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms
@@ -28,7 +30,7 @@ SELECT
     sqlc.arg(period)::text,
     date_trunc(sqlc.arg(period)::text, checked_at, 'UTC'),
     count(*),
-    count(*) FILTER (WHERE status = 'up'),
+    count(*) FILTER (WHERE NOT monitor_down),
     count(latency_ms),
     avg(latency_ms),
     min(latency_ms),
@@ -40,6 +42,35 @@ GROUP BY monitor_id, date_trunc(sqlc.arg(period)::text, checked_at, 'UTC')
 ON CONFLICT (monitor_id, period, bucket_start) DO UPDATE SET
     checks = EXCLUDED.checks,
     up = EXCLUDED.up,
+    latency_count = EXCLUDED.latency_count,
+    latency_avg_ms = EXCLUDED.latency_avg_ms,
+    latency_min_ms = EXCLUDED.latency_min_ms,
+    latency_max_ms = EXCLUDED.latency_max_ms,
+    latency_p95_ms = EXCLUDED.latency_p95_ms;
+
+-- name: BuildCheckLocationRollups :execrows
+-- (Re)builds the response times of each location of every bucket of the
+-- period from since on, like BuildCheckRollups.
+INSERT INTO check_location_rollups (
+    monitor_id, location, period, bucket_start, checks, latency_count,
+    latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms
+)
+SELECT
+    monitor_id,
+    source,
+    sqlc.arg(period)::text,
+    date_trunc(sqlc.arg(period)::text, checked_at, 'UTC'),
+    count(*),
+    count(latency_ms),
+    avg(latency_ms),
+    min(latency_ms),
+    max(latency_ms),
+    percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)
+FROM check_results
+WHERE checked_at >= sqlc.arg(since) AND NOT maintenance
+GROUP BY monitor_id, source, date_trunc(sqlc.arg(period)::text, checked_at, 'UTC')
+ON CONFLICT (monitor_id, period, bucket_start, location) DO UPDATE SET
+    checks = EXCLUDED.checks,
     latency_count = EXCLUDED.latency_count,
     latency_avg_ms = EXCLUDED.latency_avg_ms,
     latency_min_ms = EXCLUDED.latency_min_ms,
@@ -58,6 +89,9 @@ WHERE r.id IN (
 -- name: PruneCheckRollups :execrows
 DELETE FROM check_rollups WHERE bucket_start < sqlc.arg(before);
 
+-- name: PruneCheckLocationRollups :execrows
+DELETE FROM check_location_rollups WHERE bucket_start < sqlc.arg(before);
+
 -- name: ListCheckRollups :many
 -- One monitor's buckets of one period from since on: the primary key
 -- covers it.
@@ -66,8 +100,16 @@ FROM check_rollups
 WHERE monitor_id = sqlc.arg(monitor_id) AND period = sqlc.arg(period) AND bucket_start >= sqlc.arg(since)
 ORDER BY bucket_start;
 
+-- name: ListCheckLocationRollups :many
+-- One monitor's response times per location, in buckets of one period
+-- from since on: master first, then the agents by id, each oldest first.
+SELECT location, bucket_start, latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms
+FROM check_location_rollups
+WHERE monitor_id = sqlc.arg(monitor_id) AND period = sqlc.arg(period) AND bucket_start >= sqlc.arg(since)
+ORDER BY location <> 'master', length(location), location, bucket_start;
+
 -- name: ListCheckResultsSince :many
-SELECT checked_at, status, latency_ms
+SELECT checked_at, source, latency_ms, monitor_down
 FROM check_results
 WHERE monitor_id = sqlc.arg(monitor_id) AND checked_at > sqlc.arg(since)
 ORDER BY checked_at;

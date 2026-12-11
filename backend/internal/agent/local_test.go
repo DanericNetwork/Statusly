@@ -15,6 +15,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/agent/buffer"
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/state"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
 )
@@ -247,5 +248,25 @@ func TestLocalAlertsOffRemovesThem(t *testing.T) {
 	cfg, ok, err := b.Config(cred.AgentID, localAlertsKey(cred))
 	if err != nil || !ok || cfg.Revision != "r2" || cfg.LocalAlerts != nil {
 		t.Errorf("kept config %+v %v %v, want r2 without local alerts", cfg, ok, err)
+	}
+}
+
+// The agent sees only its own location: the alert of a monitor that also
+// runs from elsewhere says so, and that of a monitor it alone runs doesn't.
+func TestLocalAlertSeenFrom(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		locations int32
+		want      string
+	}{{1, ""}, {3, "agent-ams"}} {
+		m := agentapi.Monitor{ID: 7, Name: "API", Locations: tt.locations}
+		down, ok := monitorEvent(m, "agent-ams", state.Up, state.Down, at, "timeout", time.Time{})
+		if !ok || down.Kind != notify.MonitorDown || down.SeenFrom != tt.want {
+			t.Errorf("%d locations: down %+v, want seen from %q", tt.locations, down, tt.want)
+		}
+		up, ok := monitorEvent(m, "agent-ams", state.Down, state.Up, at.Add(time.Minute), "", at)
+		if !ok || up.Kind != notify.MonitorUp || up.SeenFrom != tt.want || up.DowntimeSeconds != 60 {
+			t.Errorf("%d locations: up %+v, want seen from %q", tt.locations, up, tt.want)
+		}
 	}
 }

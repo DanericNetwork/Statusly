@@ -179,7 +179,9 @@
     "mountInvalid": "Gib einen Pfad ein, der mit / beginnt, etwa /data.",
     "mountTooLong": "Verwende höchstens 256 Zeichen.",
     "mountTwice": "Gib jeden Einhängepunkt nur einmal ein.",
-    "tooManyDisks": "Verwende höchstens 32 Einhängepunkte."
+    "tooManyDisks": "Verwende höchstens 32 Einhängepunkte.",
+    "locationsRequired": "Wähle mindestens einen Standort, von dem aus geprüft wird.",
+    "tooManyLocations": "Wähle höchstens 10 Standorte."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -238,7 +240,8 @@
       "down": "Störung",
       "pending": "Ausstehend",
       "paused": "Pausiert",
-      "maintenance": "Wartung"
+      "maintenance": "Wartung",
+      "degraded": "Beeinträchtigt"
     },
     "untagged": "Ohne Tag",
     "noMatch": "Keine Monitore passen zu diesen Filtern.",
@@ -326,8 +329,14 @@
     "attempts": "{attempts, plural, =0 {Noch nicht versucht} one {# Versuch} other {# Versuche}}",
     "actions": "Aktionen",
     "createIncident": "Vorfall erstellen",
-    "runsFrom": "von {location}",
-    "source": "Geprüft von"
+    "runsFrom": "von {locations}",
+    "source": "Geprüft von",
+    "locations": "Standorte",
+    "locationNotCounted": "Offline, zählt nicht mit",
+    "locationNoChecks": "Noch keine Prüfungen",
+    "degradedExplanation": "Einige Standorte fallen aus, aber nicht genug, um als Störung zu zählen.",
+    "allLocations": "Alle Standorte",
+    "locationFilter": "Nach Standort filtern"
   },
   "ServerMetrics": {
     "title": "Neueste Messwerte",
@@ -486,14 +495,28 @@
     "channelDefault": "Standard",
     "channelOff": "Aus",
     "location": "Prüfen von",
-    "locationDescription": "Dieser Server oder ein Agent, der aus seinem eigenen Netzwerk prüft.",
+    "locationDescription": "Dieser Server und Agents, die aus ihrem eigenen Netzwerk prüfen. Wähle einen oder mehrere.",
     "locationOffline": "{name} (offline)",
     "locationPending": "{name} (noch nicht registriert)",
     "locationOfflineHint": "Dieser Agent ist offline. Der Monitor bleibt wartend, bis er zurück ist.",
     "locationPendingHint": "Dieser Agent ist noch nicht registriert. Der Monitor bleibt wartend, bis er sich meldet.",
     "locationChangeHint": "Der Monitor beginnt am neuen Ort von vorn und wartet zunächst auf eine Prüfung.",
     "locationAgentOnly": "Dieser Typ prüft den Server, auf dem er läuft, also läuft er von einem Agent aus.",
-    "pushLocation": "Push-Monitore laufen auf diesem Server."
+    "pushLocation": "Push-Monitore laufen auf diesem Server.",
+    "locationsOfflineHint": "Ein Agent, der offline ist, prüft nicht und zählt nicht mit, bis er zurück ist.",
+    "locationsPendingHint": "Ein Agent, der noch nicht registriert ist, prüft nicht und zählt nicht mit, bis er sich meldet.",
+    "locationsChangeHint": "Ein neuer Standort wartet zunächst auf eine Prüfung. Ein entfernter Standort prüft nicht mehr; seine bisherigen Prüfungen bleiben erhalten.",
+    "confirmation": "Störung bestätigen, wenn",
+    "confirmations": {
+      "any": "Ein Standort ausfällt",
+      "quorum": "Die meisten Standorte ausfallen",
+      "all": "Alle Standorte ausfallen"
+    },
+    "confirmationDescription": {
+      "any": "Der erste Standort, der ausfällt, reicht. Schnell, aber ein schlechtes Netzwerk kann einen Alarm senden.",
+      "quorum": "Mehr als die Hälfte der Standorte muss ausfallen. Offline-Agents zählen nicht mit.",
+      "all": "Jeder Standort muss ausfallen. Offline-Agents zählen nicht mit."
+    }
   },
   "HttpMonitor": {
     "url": "Zu prüfende URL",
@@ -716,12 +739,12 @@
     "enrollDescription": "Führe diese Befehle auf dem Server des Agenten aus. Das Token wird nur einmal angezeigt. Es gilt 24 Stunden, bis {expires}.",
     "tokenLabel": "Registrierungstoken",
     "installMethod": "Wie der Agent läuft",
+    "linux": "Linux-Dienst",
     "docker": "Docker",
-    "binary": "Programmdatei",
-    "dockerHint": "Der erste Befehl registriert den Agenten, der zweite startet ihn im Hintergrund.",
-    "binaryHint": "Der erste Befehl registriert den Agenten, der zweite startet ihn. Richte ihn als Dienst ein, damit er weiterläuft.",
+    "linuxHint": "Installiert den Agenten als systemd-Dienst unter Linux (amd64 oder arm64), registriert ihn und startet ihn. Führe den Befehl als root oder als Benutzer mit sudo aus.",
+    "dockerHint": "Führe sie in einem neuen Verzeichnis aus: Sie laden die Compose-Datei herunter, registrieren den Agenten und starten ihn im Hintergrund.",
+    "linuxCommands": "Installationsbefehl",
     "dockerCommands": "Docker-Befehle",
-    "binaryCommands": "Befehle für die Programmdatei",
     "copy": "Kopieren",
     "copyCommands": "Befehle kopieren",
     "tokenCopied": "Token kopiert.",
@@ -1360,7 +1383,8 @@
       "down": "Störung",
       "pending": "Noch keine Daten",
       "paused": "Pausiert",
-      "maintenance": "In Wartung"
+      "maintenance": "In Wartung",
+      "degraded": "Beeinträchtigt"
     },
     "uptime": "{percent} verfügbar",
     "uptimeDays": "{percent} in {days} Tagen",

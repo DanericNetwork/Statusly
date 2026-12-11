@@ -401,13 +401,13 @@ func TestAgentOnlyMonitor(t *testing.T) {
 	body["type"] = "host"
 	got := e.do(http.MethodPost, "/api/monitors", body)
 	want(t, got, http.StatusUnprocessableEntity)
-	if fields, _ := got.body["fields"].(map[string]any); fields["location"] == nil {
-		t.Errorf("on the master: fields %v, want location", got.body["fields"])
+	if fields, _ := got.body["fields"].(map[string]any); fields["locations"] == nil {
+		t.Errorf("on the master: fields %v, want locations", got.body["fields"])
 	}
 
-	body["location"] = AgentLocation(agentID)
+	body["locations"] = []string{AgentLocation(agentID)}
 	m := e.create(body)
-	got = e.do(http.MethodPatch, path(m, ""), map[string]any{"location": LocationMaster})
+	got = e.do(http.MethodPatch, path(m, ""), map[string]any{"locations": []string{LocationMaster}})
 	want(t, got, http.StatusUnprocessableEntity)
 
 	if err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {

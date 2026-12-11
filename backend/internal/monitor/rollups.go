@@ -69,8 +69,8 @@ func rollupSince(ctx context.Context, q *store.Queries, now time.Time) (time.Tim
 
 // BuildRollups rebuilds the hourly and daily rollups that new results may
 // have changed, the current hour and day included, and those of results an
-// agent delivered late (check_rollup_backfill), with the server metric
-// rollups of the same buckets. A server sample is stored in the
+// agent delivered late (check_rollup_backfill), with the response times
+// per location and the server metric rollups of the same buckets. A server sample is stored in the
 // transaction of its check result, so whatever covers the results covers
 // the samples too. The build_rollups housekeeping job runs it.
 func (s *Service) BuildRollups(ctx context.Context) error {
@@ -96,6 +96,14 @@ func (s *Service) BuildRollups(ctx context.Context) error {
 		days, err := q.BuildCheckRollups(ctx, store.BuildCheckRollupsParams{Period: PeriodDay, Since: since.Truncate(day)})
 		if err != nil {
 			return fmt.Errorf("build daily rollups: %w", err)
+		}
+		_, err = q.BuildCheckLocationRollups(ctx, store.BuildCheckLocationRollupsParams{Period: PeriodHour, Since: since.Truncate(time.Hour)})
+		if err != nil {
+			return fmt.Errorf("build hourly location rollups: %w", err)
+		}
+		_, err = q.BuildCheckLocationRollups(ctx, store.BuildCheckLocationRollupsParams{Period: PeriodDay, Since: since.Truncate(day)})
+		if err != nil {
+			return fmt.Errorf("build daily location rollups: %w", err)
 		}
 		serverHours, err := q.BuildServerMetricRollups(ctx, store.BuildServerMetricRollupsParams{Period: PeriodHour, Since: since.Truncate(time.Hour)})
 		if err != nil {
@@ -169,8 +177,9 @@ func pruneInBatches(ctx context.Context, del func() (int64, error)) (int64, erro
 	}
 }
 
-// PruneRollups deletes hourly and daily rollups, of checks and of server
-// metrics, that start before the UTC day retentionDays ago. The
+// PruneRollups deletes hourly and daily rollups, of checks, of response
+// times per location and of server metrics (with their mounts and
+// interfaces), that start before the UTC day retentionDays ago. The
 // prune_check_rollups housekeeping job runs it.
 func (s *Service) PruneRollups(ctx context.Context, retentionDays int) error {
 	before := s.now().Add(-time.Duration(retentionDays) * day).Truncate(day)
@@ -179,6 +188,7 @@ func (s *Service) PruneRollups(ctx context.Context, retentionDays int) error {
 		prune func(context.Context, time.Time) (int64, error)
 	}{
 		{"check rollups", s.q.PruneCheckRollups},
+		{"check location rollups", s.q.PruneCheckLocationRollups},
 		{"server metric rollups", s.q.PruneServerMetricRollups},
 		{"server disk rollups", s.q.PruneServerDiskRollups},
 		{"server interface rollups", s.q.PruneServerInterfaceRollups},

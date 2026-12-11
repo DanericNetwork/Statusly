@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,20 +56,41 @@ type Point struct {
 	LatencyP95Ms *float64  `json:"latency_p95_ms"`
 }
 
-// Stats is the answer to GET /api/monitors/{id}/stats. Uptime is a
-// percentage of the checks that were up; it and the average latency are
-// null without checks. Paused time has no checks, so it counts as neither
-// up nor down.
-type Stats struct {
-	Range        string    `json:"range"`
-	From         time.Time `json:"from"`
-	To           time.Time `json:"to"`
-	Resolution   string    `json:"resolution"`
-	Checks       int64     `json:"checks"`
-	Up           int64     `json:"up"`
-	Uptime       *float64  `json:"uptime"`
+// LatencyPoint is one bucket of a location's response times, or one result
+// in a raw series. Latencies are null when no check in the bucket measured
+// one.
+type LatencyPoint struct {
+	At           time.Time `json:"at"`
 	LatencyAvgMs *float64  `json:"latency_avg_ms"`
-	Series       []Point   `json:"series"`
+	LatencyMinMs *int32    `json:"latency_min_ms"`
+	LatencyMaxMs *int32    `json:"latency_max_ms"`
+	LatencyP95Ms *float64  `json:"latency_p95_ms"`
+}
+
+// LocationSeries is the response times one location measured.
+type LocationSeries struct {
+	Location string         `json:"location"`
+	Series   []LatencyPoint `json:"series"`
+}
+
+// Stats is the answer to GET /api/monitors/{id}/stats. Uptime is a
+// percentage of the checks at which the monitor as a whole was not down by
+// its rule, so a location that fails alone costs none; it and the average
+// latency are null without checks. Paused time has no checks, so it counts
+// as neither up nor down. Locations has the response times of each
+// location with checks in the range, past ones included: master first,
+// then the agents by id.
+type Stats struct {
+	Range        string           `json:"range"`
+	From         time.Time        `json:"from"`
+	To           time.Time        `json:"to"`
+	Resolution   string           `json:"resolution"`
+	Checks       int64            `json:"checks"`
+	Up           int64            `json:"up"`
+	Uptime       *float64         `json:"uptime"`
+	LatencyAvgMs *float64         `json:"latency_avg_ms"`
+	Series       []Point          `json:"series"`
+	Locations    []LocationSeries `json:"locations"`
 }
 
 // uptime is up as a percentage of checks, or nil without checks.
@@ -88,7 +111,7 @@ func pointFromRollup(r store.ListCheckRollupsRow) Point {
 
 func pointFromResult(r store.ListCheckResultsSinceRow) Point {
 	p := Point{At: r.CheckedAt.UTC(), Checks: 1, LatencyMinMs: r.LatencyMs, LatencyMaxMs: r.LatencyMs}
-	if r.Status == StatusUp {
+	if !r.MonitorDown {
 		p.Up = 1
 	}
 	if r.LatencyMs != nil {
@@ -96,6 +119,17 @@ func pointFromResult(r store.ListCheckResultsSinceRow) Point {
 		p.LatencyAvgMs, p.LatencyP95Ms = &ms, &ms
 	}
 	return p
+}
+
+// appendLatency adds p to the series of location, which is the last one or
+// a new one: the rows come grouped by location.
+func appendLatency(series []LocationSeries, location string, p LatencyPoint) []LocationSeries {
+	if n := len(series); n == 0 || series[n-1].Location != location {
+		series = append(series, LocationSeries{Location: location, Series: []LatencyPoint{}})
+	}
+	last := &series[len(series)-1]
+	last.Series = append(last.Series, p)
+	return series
 }
 
 // stats reads one monitor's stats over rng, ending now.
@@ -124,16 +158,37 @@ func (s *Service) stats(ctx context.Context, id int64, name string, rng statsRan
 		st.LatencyAvgMs = &avg
 	}
 
-	if rng.raw {
-		results, err := s.q.ListCheckResultsSince(ctx, store.ListCheckResultsSinceParams{MonitorID: id, Since: now.Add(-rng.length)})
+	st.Locations = []LocationSeries{}
+	if !rng.raw {
+		rows, err := s.q.ListCheckLocationRollups(ctx, store.ListCheckLocationRollupsParams{MonitorID: id, Period: rng.period, Since: from})
 		if err != nil {
-			return Stats{}, fmt.Errorf("list results: %w", err)
+			return Stats{}, fmt.Errorf("list location rollups: %w", err)
 		}
-		st.Resolution = "raw"
-		st.Series = make([]Point, len(results))
-		for i, res := range results {
-			st.Series[i] = pointFromResult(res)
+		for _, row := range rows {
+			st.Locations = appendLatency(st.Locations, row.Location, LatencyPoint{
+				At: row.BucketStart.UTC(), LatencyAvgMs: row.LatencyAvgMs, LatencyMinMs: row.LatencyMinMs,
+				LatencyMaxMs: row.LatencyMaxMs, LatencyP95Ms: row.LatencyP95Ms,
+			})
 		}
+		return st, nil
+	}
+
+	results, err := s.q.ListCheckResultsSince(ctx, store.ListCheckResultsSinceParams{MonitorID: id, Since: now.Add(-rng.length)})
+	if err != nil {
+		return Stats{}, fmt.Errorf("list results: %w", err)
+	}
+	st.Resolution = "raw"
+	st.Series = make([]Point, len(results))
+	bySource := map[string][]LatencyPoint{}
+	for i, res := range results {
+		p := pointFromResult(res)
+		st.Series[i] = p
+		bySource[res.Source] = append(bySource[res.Source], LatencyPoint{
+			At: p.At, LatencyAvgMs: p.LatencyAvgMs, LatencyMinMs: p.LatencyMinMs, LatencyMaxMs: p.LatencyMaxMs, LatencyP95Ms: p.LatencyP95Ms,
+		})
+	}
+	for _, source := range slices.SortedFunc(maps.Keys(bySource), compareLocations) {
+		st.Locations = append(st.Locations, LocationSeries{Location: source, Series: bySource[source]})
 	}
 	return st, nil
 }

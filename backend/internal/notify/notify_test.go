@@ -17,6 +17,12 @@ func TestRenderText(t *testing.T) {
 	work := &Maintenance{ID: 3, Title: "Database upgrade"}
 	started := Event{Kind: MaintenanceStarted, At: at, Maintenance: work}
 	ended := Event{Kind: MaintenanceEnded, At: at, Maintenance: work}
+	from := &Locations{Down: []string{"master", "agent-ams"}, Total: 3}
+	downFrom := Event{Kind: MonitorDown, At: at, Monitor: api, Locations: from}
+	downFromReason := Event{Kind: MonitorDown, At: at, Monitor: api, Locations: from, Reason: "status 500"}
+	seen := Event{Kind: MonitorDown, At: at, Monitor: api, SeenFrom: "agent-ams"}
+	seenReason := Event{Kind: MonitorDown, At: at, Monitor: api, SeenFrom: "agent-ams", Reason: "status 500"}
+	upSeen := Event{Kind: MonitorUp, At: at, Monitor: api, SeenFrom: "agent-ams", DowntimeSeconds: 300}
 
 	tests := []struct {
 		language string
@@ -44,6 +50,15 @@ func TestRenderText(t *testing.T) {
 		{"de", ended, "", "Wartung beendet: Database upgrade."},
 		{"fr", downReason, "down", "API is down: status 500"},
 		{"", up, "up", "API is up again. It was down for 2 hours 5 minutes."},
+		{"en", downFrom, "down", "API is down from 2 of 3 locations: master, agent-ams."},
+		{"en", downFromReason, "down", "API is down from 2 of 3 locations (master, agent-ams): status 500"},
+		{"en", seen, "down", "API is down, seen from agent-ams only."},
+		{"en", seenReason, "down", "API is down, seen from agent-ams only: status 500"},
+		{"en", upSeen, "up", "API is up again, seen from agent-ams only. It was down for 5 minutes."},
+		{"nl", downFromReason, "down", "API heeft een storing vanaf 2 van 3 locaties (master, agent-ams): status 500"},
+		{"nl", seenReason, "down", "API heeft een storing, alleen gezien vanaf agent-ams: status 500"},
+		{"de", downFrom, "down", "API hat eine Störung von 2 von 3 Standorten aus: master, agent-ams."},
+		{"de", upSeen, "up", "API ist wieder erreichbar, nur von agent-ams aus gesehen. Die Störung dauerte 5 Minuten."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.language+"/"+string(tt.ev.Kind), func(t *testing.T) {

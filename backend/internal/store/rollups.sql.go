@@ -21,6 +21,49 @@ func (q *Queries) AddRollupBackfill(ctx context.Context, since time.Time) error 
 	return err
 }
 
+const buildCheckLocationRollups = `-- name: BuildCheckLocationRollups :execrows
+INSERT INTO check_location_rollups (
+    monitor_id, location, period, bucket_start, checks, latency_count,
+    latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms
+)
+SELECT
+    monitor_id,
+    source,
+    $1::text,
+    date_trunc($1::text, checked_at, 'UTC'),
+    count(*),
+    count(latency_ms),
+    avg(latency_ms),
+    min(latency_ms),
+    max(latency_ms),
+    percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)
+FROM check_results
+WHERE checked_at >= $2 AND NOT maintenance
+GROUP BY monitor_id, source, date_trunc($1::text, checked_at, 'UTC')
+ON CONFLICT (monitor_id, period, bucket_start, location) DO UPDATE SET
+    checks = EXCLUDED.checks,
+    latency_count = EXCLUDED.latency_count,
+    latency_avg_ms = EXCLUDED.latency_avg_ms,
+    latency_min_ms = EXCLUDED.latency_min_ms,
+    latency_max_ms = EXCLUDED.latency_max_ms,
+    latency_p95_ms = EXCLUDED.latency_p95_ms
+`
+
+type BuildCheckLocationRollupsParams struct {
+	Period string
+	Since  time.Time
+}
+
+// (Re)builds the response times of each location of every bucket of the
+// period from since on, like BuildCheckRollups.
+func (q *Queries) BuildCheckLocationRollups(ctx context.Context, arg BuildCheckLocationRollupsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, buildCheckLocationRollups, arg.Period, arg.Since)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const buildCheckRollups = `-- name: BuildCheckRollups :execrows
 INSERT INTO check_rollups (
     monitor_id, period, bucket_start, checks, up, latency_count,
@@ -31,7 +74,7 @@ SELECT
     $1::text,
     date_trunc($1::text, checked_at, 'UTC'),
     count(*),
-    count(*) FILTER (WHERE status = 'up'),
+    count(*) FILTER (WHERE NOT monitor_down),
     count(latency_ms),
     avg(latency_ms),
     min(latency_ms),
@@ -59,7 +102,9 @@ type BuildCheckRollupsParams struct {
 // results checked at or after since, which is the start of a bucket. Each
 // bucket is built from all of its results, so building one again is safe.
 // Results checked during maintenance are left out, like paused time, so
-// maintenance counts toward neither uptime nor latency.
+// maintenance counts toward neither uptime nor latency. A result counts as
+// up unless the monitor as a whole counted as down (monitor_down), so a
+// location that fails alone costs no uptime.
 func (q *Queries) BuildCheckRollups(ctx context.Context, arg BuildCheckRollupsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, buildCheckRollups, arg.Period, arg.Since)
 	if err != nil {
@@ -68,8 +113,59 @@ func (q *Queries) BuildCheckRollups(ctx context.Context, arg BuildCheckRollupsPa
 	return result.RowsAffected(), nil
 }
 
+const listCheckLocationRollups = `-- name: ListCheckLocationRollups :many
+SELECT location, bucket_start, latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms
+FROM check_location_rollups
+WHERE monitor_id = $1 AND period = $2 AND bucket_start >= $3
+ORDER BY location <> 'master', length(location), location, bucket_start
+`
+
+type ListCheckLocationRollupsParams struct {
+	MonitorID int64
+	Period    string
+	Since     time.Time
+}
+
+type ListCheckLocationRollupsRow struct {
+	Location     string
+	BucketStart  time.Time
+	LatencyAvgMs *float64
+	LatencyMinMs *int32
+	LatencyMaxMs *int32
+	LatencyP95Ms *float64
+}
+
+// One monitor's response times per location, in buckets of one period
+// from since on: master first, then the agents by id, each oldest first.
+func (q *Queries) ListCheckLocationRollups(ctx context.Context, arg ListCheckLocationRollupsParams) ([]ListCheckLocationRollupsRow, error) {
+	rows, err := q.db.Query(ctx, listCheckLocationRollups, arg.MonitorID, arg.Period, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCheckLocationRollupsRow
+	for rows.Next() {
+		var i ListCheckLocationRollupsRow
+		if err := rows.Scan(
+			&i.Location,
+			&i.BucketStart,
+			&i.LatencyAvgMs,
+			&i.LatencyMinMs,
+			&i.LatencyMaxMs,
+			&i.LatencyP95Ms,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckResultsSince = `-- name: ListCheckResultsSince :many
-SELECT checked_at, status, latency_ms
+SELECT checked_at, source, latency_ms, monitor_down
 FROM check_results
 WHERE monitor_id = $1 AND checked_at > $2
 ORDER BY checked_at
@@ -81,9 +177,10 @@ type ListCheckResultsSinceParams struct {
 }
 
 type ListCheckResultsSinceRow struct {
-	CheckedAt time.Time
-	Status    string
-	LatencyMs *int32
+	CheckedAt   time.Time
+	Source      string
+	LatencyMs   *int32
+	MonitorDown bool
 }
 
 func (q *Queries) ListCheckResultsSince(ctx context.Context, arg ListCheckResultsSinceParams) ([]ListCheckResultsSinceRow, error) {
@@ -95,7 +192,12 @@ func (q *Queries) ListCheckResultsSince(ctx context.Context, arg ListCheckResult
 	var items []ListCheckResultsSinceRow
 	for rows.Next() {
 		var i ListCheckResultsSinceRow
-		if err := rows.Scan(&i.CheckedAt, &i.Status, &i.LatencyMs); err != nil {
+		if err := rows.Scan(
+			&i.CheckedAt,
+			&i.Source,
+			&i.LatencyMs,
+			&i.MonitorDown,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -336,6 +438,18 @@ func (q *Queries) OldestCheckResult(ctx context.Context) (time.Time, error) {
 	var checked_at time.Time
 	err := row.Scan(&checked_at)
 	return checked_at, err
+}
+
+const pruneCheckLocationRollups = `-- name: PruneCheckLocationRollups :execrows
+DELETE FROM check_location_rollups WHERE bucket_start < $1
+`
+
+func (q *Queries) PruneCheckLocationRollups(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneCheckLocationRollups, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const pruneCheckResults = `-- name: PruneCheckResults :execrows

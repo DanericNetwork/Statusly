@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentSummary } from "@/lib/agents";
-import type { CheckResult, Monitor, Outage, ServerPoint, ServerSnapshot, Stats, StatsRange } from "@/lib/monitors";
+import type { CheckResult, LocationState, Monitor, Outage, ServerPoint, ServerSnapshot, Stats, StatsRange } from "@/lib/monitors";
 import type { Delivery } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -26,7 +26,8 @@ const WEBSITE: Monitor = {
   paused: false,
   tags: ["prod"],
   channel_ids: [],
-  location: "master",
+  locations: ["master"],
+  confirmation: "quorum",
   status: "up",
   status_since: "2026-12-10T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",
@@ -38,6 +39,7 @@ const UPTIME: Record<StatsRange, number | null> = { "24h": 100, "7d": 99.5, "30d
 // Stats with no checks in 24h, and checks in the other ranges.
 function stats(range: StatsRange): Stats {
   const raw = range === "24h";
+  const latency = { latency_avg_ms: 123, latency_min_ms: 100, latency_max_ms: 150, latency_p95_ms: 140 };
   return {
     range,
     from: "2026-12-01T00:00:00Z",
@@ -60,6 +62,7 @@ function stats(range: StatsRange): Stats {
             latency_p95_ms: 140,
           },
         ],
+    locations: raw ? [] : [{ location: "master", series: [{ at: "2026-12-01T00:00:00Z", ...latency }] }],
   };
 }
 
@@ -91,7 +94,7 @@ function delivery(id: number, extra: Partial<Delivery> = {}): Delivery {
   };
 }
 
-const SERVER: Monitor = { ...WEBSITE, name: "Web server", type: "server", config: { cpu_percent: 90 }, location: "4" };
+const SERVER: Monitor = { ...WEBSITE, name: "Web server", type: "server", config: { cpu_percent: 90 }, locations: ["4"] };
 
 const SNAPSHOT: ServerSnapshot = {
   checked_at: "2026-12-01T10:00:00Z",
@@ -138,6 +141,15 @@ function mockBackend(monitor: Monitor | null = WEBSITE) {
     notifications: [delivery(1)],
     agents: [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" }] as AgentSummary[],
     serverLatest: SNAPSHOT as ServerSnapshot | null,
+    locations: [
+      {
+        location: "master",
+        status: "up",
+        failures: 0,
+        counts: true,
+        last_check: { checked_at: "2026-12-01T10:00:00Z", status: "up", latency_ms: 101, message: "status 200" },
+      },
+    ] as LocationState[],
   };
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
@@ -162,6 +174,7 @@ function mockBackend(monitor: Monitor | null = WEBSITE) {
       });
     }
     if (url === "/api/monitors/1/outages") return json(200, { outages: data.outages, next: null });
+    if (url === "/api/monitors/1/locations") return json(200, { locations: data.locations });
     if (url === "/api/monitors/1/notifications") return json(200, { notifications: data.notifications, next: null });
     if (url.startsWith("/api/monitors/1/results")) {
       const start = url.endsWith("before=c2") ? 2 : 0;
@@ -223,7 +236,7 @@ describe("MonitorDetail", () => {
   });
 
   it("names the agent it runs from and the place each check came from", async () => {
-    const { data } = mockBackend({ ...WEBSITE, location: "4" });
+    const { data } = mockBackend({ ...WEBSITE, locations: ["4"] });
     data.results = [result(3, { source: "4" }), result(2, { source: "9" })];
     renderWithProviders(<MonitorDetail id="1" />);
 
@@ -232,6 +245,73 @@ describe("MonitorDetail", () => {
     await waitFor(() => expect(within(results).getAllByRole("row")[1]).toHaveTextContent("Amsterdam"));
     // An agent the list doesn't have, such as one revoked since.
     expect(within(results).getAllByRole("row")[2]).toHaveTextContent("Agent #9");
+  });
+
+  it("shows each location's status, and explains a degraded monitor", async () => {
+    const { calls, data } = mockBackend({ ...WEBSITE, locations: ["master", "4", "5"], status: "degraded" });
+    data.locations = [
+      {
+        location: "master",
+        status: "up",
+        failures: 0,
+        counts: true,
+        last_check: { checked_at: "2026-12-01T10:00:00Z", status: "up", latency_ms: 87, message: "status 200" },
+      },
+      {
+        location: "4",
+        status: "down",
+        failures: 3,
+        counts: true,
+        last_check: { checked_at: "2026-12-01T10:00:00Z", status: "down", latency_ms: null, message: "connection refused" },
+      },
+      { location: "5", status: "pending", failures: 0, counts: false, last_check: null },
+    ];
+    renderWithProviders(<MonitorDetail id="1" />);
+
+    await screen.findByRole("heading", { name: /Website/ });
+    expect(within(header()).getByText("Some locations fail, but not enough to count as down.")).toBeInTheDocument();
+    expect(within(header()).getAllByText("Degraded")).not.toHaveLength(0);
+    await waitFor(() => expect(within(header()).getByText("from This server, Amsterdam, and Agent #5")).toBeInTheDocument());
+
+    const table = await screen.findByRole("table", { name: "Locations" });
+    const [, master, amsterdam, offline] = within(table).getAllByRole("row");
+    expect(master).toHaveTextContent("This server");
+    expect(master).toHaveTextContent("Up");
+    expect(master).toHaveTextContent("87 ms");
+    await waitFor(() => expect(amsterdam).toHaveTextContent("Amsterdam"));
+    expect(amsterdam).toHaveTextContent("Down");
+    expect(amsterdam).toHaveTextContent("connection refused");
+    expect(offline).toHaveTextContent("Offline, doesn't count");
+    expect(offline).toHaveTextContent("No checks yet");
+
+    // A check from one of them reads the states again.
+    const before = count(calls, "/api/monitors/1/locations");
+    act(() =>
+      FakeEventSource.latest().send(
+        "check_result",
+        JSON.stringify({ monitor_id: 1, location: "4", checked_at: new Date().toISOString(), status: "up", latency_ms: 90, message: "" }),
+      ),
+    );
+    await waitFor(() => expect(count(calls, "/api/monitors/1/locations")).toBe(before + 1));
+  });
+
+  it("narrows the checks to one location, from the first page", async () => {
+    const { calls, data } = mockBackend({ ...WEBSITE, locations: ["master", "4"] });
+    const { user } = renderWithProviders(<MonitorDetail id="1" />);
+    const table = await screen.findByRole("table", { name: "Latest checks" });
+
+    await user.click(screen.getByRole("button", { name: "Older" }));
+    await waitFor(() => expect(screen.getByText("Page 2")).toBeInTheDocument());
+
+    const filter = screen.getByRole("combobox", { name: "Filter by location" });
+    await within(filter).findByRole("option", { name: "Amsterdam" });
+    expect(within(filter).getAllByRole("option").map((o) => o.textContent)).toEqual(["All locations", "This server", "Amsterdam"]);
+    data.results = [result(7, { source: "4", latency_ms: 77 })];
+    await user.selectOptions(filter, "Amsterdam");
+
+    await waitFor(() => expect(within(table).getByText("77 ms")).toBeInTheDocument());
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
+    expect(calls.map((c) => c.url)).toContain("/api/monitors/1/results?location=4");
   });
 
   it("shows checks from this server as such", async () => {
@@ -350,10 +430,11 @@ describe("MonitorDetail", () => {
     expect(screen.getByRole("button", { name: "Older" })).toBeDisabled();
 
     // A check on a later page leaves it as it is.
-    const before = calls.length;
+    const results = () => calls.filter((c) => c.url.startsWith("/api/monitors/1/results")).length;
+    const before = results();
     const check = { monitor_id: 1, location: "master", checked_at: new Date().toISOString(), status: "up", latency_ms: 104, message: "status 200" };
     act(() => FakeEventSource.latest().send("check_result", JSON.stringify(check)));
-    expect(calls.length).toBe(before);
+    expect(results()).toBe(before);
 
     await user.click(screen.getByRole("button", { name: "Newer" }));
     data.results = [result(4), ...data.results];

@@ -46,7 +46,7 @@ func TestServers(t *testing.T) {
 	web := e.addAgent("web")
 	nas := e.addAgent("nas")
 	m := e.create(map[string]any{
-		"name": "NAS health", "type": servercheck.Type, "location": nas,
+		"name": "NAS health", "type": servercheck.Type, "locations": []string{nas},
 		"config": map[string]any{"cpu_percent": 50, "memory_percent": 0, "load": 1, "disks": []map[string]any{
 			{"mount": "/data", "percent": 20}, {"mount": "/boot", "percent": 0},
 		}},

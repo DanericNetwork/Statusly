@@ -12,12 +12,17 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   app/                 routes, root layout and the PWA manifest
     (app)/             signed-in pages, inside the app shell
     signup/            the sign-up page
+    setup/             the first-run setup wizard
   components/          app components; components/ui/ comes from the shadcn CLI
     app-shell/         sidebar, top bar, user menu and the session context
     auth/              the sign-in form and the frame around signed-out pages
+    settings/          the settings form, shared by the setup wizard and the admin settings page
+    setup/             the setup wizard's steps
   hooks/               React hooks; use-mobile.ts comes from the shadcn CLI
   i18n/                languages (config.ts) and the per-request language (request.ts)
-  lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client) and utils
+  lib/                 api.ts (fetch helper), session.ts (writes), auth.ts (accounts client),
+                       setup.ts (setup wizard client), settings.ts (settings to form values and back)
+  proxy.ts             sends every page to /setup until setup is finished, then 404s /setup
   messages/            UI copy in nl.json, en.json and de.json
   test/                vitest setup and render helper
   public/icons/        app icons
@@ -316,6 +321,17 @@ A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `membe
 | `POST /api/setup/finish` | yes | `{"completed": true}`; `409` with `"code": "setup_incomplete"` and `steps` while a step is red |
 
 The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a cross-site form can't send.
+
+### The setup wizard
+
+`/setup` in the web app (`components/setup/`) walks through the steps above. To set up a fresh dev stack, run `make dev-reset && make dev`, open http://localhost and paste the token from `docker compose -f compose.dev.yml logs backend | grep setup_token`.
+
+* **Every page goes to `/setup` until setup is finished.** `apps/web/proxy.ts` asks `GET /api/setup/status` (at `BACKEND_URL`) on each page request and redirects to `/setup`. Once the answer is `completed` it remembers that, and `/setup` answers `404`. When the backend can't answer, pages load as usual and the backend's own gate decides.
+* **The token** is kept in `sessionStorage` (`statusly.setup_token`) and sent in `X-Setup-Token`, so it ends with the tab. A wrong token, a token that stopped working (`401`) and the lockout (`429`, with the minutes from `Retry-After`) each have their own message.
+* **A reload resumes at `current_step`.** Each step saves on its own and then moves on to the next one; the stepper on top shows every step's light and opens any step.
+* **Settings steps** use `SettingsForm` (`components/settings/settings-form.tsx`), which the admin settings page uses too. The input follows the setting: a switch for booleans, a select for `options`, a password field for secrets (empty keeps the stored one), else a text field. Settings set in `.env` are read-only with a "from .env" badge. Saving sends only what changed, `null` for an emptied setting with a default, and an empty setting with no default, so the backend says it is needed. A `422` puts each `fields` message on its input. Test buttons save first, then show the result. Labels and descriptions come from `SettingFields.<key>` in `messages/*.json`; a setting without one shows its key.
+* **Integrations** show Skip, and their test buttons. A step name or test without a translation under `Setup.steps` or `SettingFields.tests` shows its id.
+* **Finishing** sends the admin, already signed in by the admin step, to the dashboard.
 
 ## Housekeeping
 

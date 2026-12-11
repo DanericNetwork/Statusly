@@ -96,5 +96,111 @@
     "changePassword": "Wachtwoord wijzigen",
     "passwordChanged": "Wachtwoord gewijzigd. Andere browsers zijn uitgelogd.",
     "passwordFailed": "Het wachtwoord wijzigen is niet gelukt. Probeer het opnieuw."
+  },
+  "Setup": {
+    "title": "Statusly instellen",
+    "description": "Een paar stappen om deze Statusly klaar te maken. Elke stap wordt apart opgeslagen, dus je kunt stoppen en later verdergaan.",
+    "stepsLabel": "Stappen",
+    "continue": "Verder",
+    "saveAndContinue": "Opslaan en verder",
+    "skip": "Nu overslaan",
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "integrationDescription": "Optioneel. Stel het nu in, of sla het over en doe het later in de instellingen.",
+    "steps": {
+      "token": "Installatiecode",
+      "admin": "Beheerdersaccount",
+      "site": "Website",
+      "review": "Controleren"
+    },
+    "stepDescriptions": {
+      "token": "Laat zien dat jij deze server beheert, en controleer of hij klaar is.",
+      "admin": "Het eerste account. Het kan alles beheren, ook andere accounts.",
+      "site": "De basis van deze Statusly. Je kunt dit later in de instellingen wijzigen.",
+      "review": "Controleer elke stap en rond de installatie af."
+    },
+    "status": {
+      "green": "Klaar",
+      "amber": "Niet ingesteld",
+      "red": "Vraagt aandacht",
+      "skipped": "Overgeslagen"
+    },
+    "token": {
+      "label": "Installatiecode",
+      "hint": "De backend logt hem bij elke start tot de installatie klaar is. Je vindt hem met <code>docker compose logs backend | grep setup_token</code>.",
+      "hintEnv": "Gebruik de <code>SETUP_TOKEN</code> uit je .env-bestand.",
+      "submit": "Code controleren",
+      "required": "Vul de installatiecode in.",
+      "invalid": "Deze code klopt niet.",
+      "expired": "De installatiecode werkt niet meer. Vul hem opnieuw in.",
+      "failed": "Het controleren van de code is niet gelukt. Probeer het opnieuw.",
+      "locked": "Te vaak een verkeerde code. Probeer het over {minutes, plural, one {# minuut} other {# minuten}} opnieuw.",
+      "tryAgain": "Opnieuw proberen",
+      "version": "Versie",
+      "database": "Database bereikbaar",
+      "migrations": "Database bijgewerkt",
+      "ok": "Ja",
+      "notOk": "Nee",
+      "checksFailed": "De backend kan zijn database nog niet gebruiken. Bekijk de logs van de backend en laad deze pagina daarna opnieuw.",
+      "continue": "Verder"
+    },
+    "admin": {
+      "email": "E-mailadres",
+      "password": "Wachtwoord",
+      "passwordConfirm": "Wachtwoord nogmaals",
+      "passwordHint": "Minstens {min} tekens.",
+      "submit": "Beheerdersaccount maken",
+      "failed": "Het account maken is niet gelukt. Probeer het opnieuw.",
+      "done": "Het beheerdersaccount is gemaakt en deze browser is ermee ingelogd."
+    },
+    "review": {
+      "editShort": "Wijzigen",
+      "edit": "{step} wijzigen",
+      "blocked": "Rond eerst deze stappen af: {steps}.",
+      "optionalOpen": "Een paar optionele stappen zijn niet ingesteld. Je kunt nu afronden en ze later in de instellingen instellen.",
+      "ready": "Alles is ingesteld.",
+      "finish": "Installatie afronden",
+      "incomplete": "Een paar stappen vragen nog aandacht."
+    }
+  },
+  "SettingsForm": {
+    "save": "Opslaan",
+    "failed": "Opslaan is niet gelukt. Probeer het opnieuw.",
+    "fromEnv": "uit .env",
+    "fromEnvHint": "Ingesteld met {env} in .env. Wijzig het daar.",
+    "secretKept": "Opgeslagen: {mask}. Laat leeg om te bewaren.",
+    "test": "{name} testen",
+    "testing": "Bezig met testen…",
+    "testOk": "Het werkt.",
+    "testFailed": "Het werkt niet: {error}",
+    "testNotReady": "Vul deze stap in en sla hem op voordat je test."
+  },
+  "SettingFields": {
+    "site_name": {
+      "label": "Sitenaam",
+      "description": "Staat in de titelbalk en op de statuspagina."
+    },
+    "public_url": {
+      "label": "Openbare URL",
+      "description": "Het adres waarop mensen deze Statusly bereiken, zoals https://status.example.com."
+    },
+    "default_language": {
+      "label": "Standaardtaal",
+      "description": "Voor bezoekers van wie de browser om geen taal vraagt die Statusly heeft."
+    },
+    "time_zone": {
+      "label": "Tijdzone",
+      "description": "Een IANA-tijdzone, zoals Europe/Amsterdam."
+    },
+    "signup_open": {
+      "label": "Open registratie",
+      "description": "Iedereen die deze site kan bereiken mag een account maken."
+    },
+    "noindex": {
+      "label": "Verbergen voor zoekmachines",
+      "description": "Vraag zoekmachines deze site niet op te nemen."
+    },
+    "log_level": {
+      "label": "Logniveau"
+    }
   }
 }

@@ -1,0 +1,108 @@
+"use client";
+
+import { CheckCircle2Icon, XCircleIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useId, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import type { Checks } from "@/lib/setup";
+
+type TokenFormProps = {
+  tokenFromEnv: boolean;
+  // Checks the token. Resolves with an error message when it's not taken.
+  onSubmit: (token: string) => Promise<string | undefined>;
+  // Shown before anything is typed, such as after a stored token stopped working.
+  error?: string;
+};
+
+// Asks for the setup token the backend logs on start.
+export function TokenForm({ tokenFromEnv, onSubmit, error: startError }: TokenFormProps) {
+  const t = useTranslations("Setup.token");
+  const id = useId();
+  const [token, setToken] = useState("");
+  const [error, setError] = useState(startError);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const value = token.trim();
+    if (!value) {
+      setError(t("required"));
+      return;
+    }
+    setBusy(true);
+    setError(await onSubmit(value));
+    setBusy(false);
+  }
+
+  const command = (chunks: React.ReactNode) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{chunks}</code>;
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <FieldGroup>
+        <Field data-invalid={error ? true : undefined}>
+          <FieldLabel htmlFor={id}>{t("label")}</FieldLabel>
+          <Input
+            id={id}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+          />
+          <FieldDescription id={`${id}-hint`}>
+            {tokenFromEnv ? t.rich("hintEnv", { code: command }) : t.rich("hint", { code: command })}
+          </FieldDescription>
+          {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+        </Field>
+        <Button type="submit" className="self-start" disabled={busy}>
+          {t("submit")}
+        </Button>
+      </FieldGroup>
+    </form>
+  );
+}
+
+// What the token step checked: the version, the database and its migrations.
+export function TokenChecks({ checks, onContinue }: { checks: Checks; onContinue: () => void }) {
+  const t = useTranslations("Setup.token");
+  const ok = checks.database && checks.migrations;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <ul className="flex flex-col gap-2 text-sm">
+        <li className="flex items-center justify-between gap-4">
+          <span>{t("version")}</span>
+          <span className="font-mono text-muted-foreground">{checks.version || "?"}</span>
+        </li>
+        <CheckRow label={t("database")} ok={checks.database} />
+        <CheckRow label={t("migrations")} ok={checks.migrations} />
+      </ul>
+      {!ok && <p className="text-sm text-destructive">{t("checksFailed")}</p>}
+      <Button className="self-start" disabled={!ok} onClick={onContinue}>
+        {t("continue")}
+      </Button>
+    </div>
+  );
+}
+
+function CheckRow({ label, ok }: { label: string; ok: boolean }) {
+  const t = useTranslations("Setup.token");
+  return (
+    <li className="flex items-center justify-between gap-4">
+      <span>{label}</span>
+      <span className="flex items-center gap-1.5">
+        {ok ? (
+          <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+        ) : (
+          <XCircleIcon className="size-4 text-destructive" aria-hidden />
+        )}
+        {ok ? t("ok") : t("notOk")}
+      </span>
+    </li>
+  );
+}

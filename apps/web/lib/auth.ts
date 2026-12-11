@@ -25,14 +25,14 @@ export const MIN_PASSWORD_LENGTH = 10;
 export const MAX_PASSWORD_LENGTH = 1024;
 const MAX_EMAIL_LENGTH = 254;
 
-const email = z
+export const email = z
   .string()
   .trim()
   .min(1, "emailRequired")
   .max(MAX_EMAIL_LENGTH, "emailTooLong")
   .pipe(z.email("emailInvalid"));
 
-const newPassword = z
+export const newPassword = z
   .string()
   .min(MIN_PASSWORD_LENGTH, "passwordTooShort")
   .max(MAX_PASSWORD_LENGTH, "passwordTooLong");

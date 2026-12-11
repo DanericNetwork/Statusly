@@ -69,6 +69,10 @@ func TestFromEnv(t *testing.T) {
 		{"check concurrency", CheckConcurrency, "64", 64, false},
 		{"check concurrency zero", CheckConcurrency, "0", nil, true},
 		{"check concurrency too high", CheckConcurrency, "1001", nil, true},
+		{"raw retention", RetentionRawDays, "30", 30, false},
+		{"raw retention too short", RetentionRawDays, "2", nil, true},
+		{"rollup retention", RetentionRollupDays, "90", 90, false},
+		{"rollup retention too short", RetentionRollupDays, "89", nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

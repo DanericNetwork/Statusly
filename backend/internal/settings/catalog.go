@@ -2,6 +2,7 @@ package settings
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/mail"
 	"net/url"
@@ -58,6 +59,17 @@ var (
 	// CheckConcurrency is how many checks one backend runs at once. Checks
 	// mostly wait on the network, so this is well above the CPU count.
 	CheckConcurrency = define(spec[int]{Name: "check_concurrency", Env: "CHECK_CONCURRENCY", Default: 32, Check: checkConcurrency})
+)
+
+// Data retention. Housekeeping jobs prune what is older.
+var (
+	// RetentionRawDays is how long every single check result is kept. The
+	// 24-hour stats need a day of them; the minimum of 3 days leaves room
+	// for results that are recorded late to be rolled up.
+	RetentionRawDays = define(spec[int]{Name: "retention_raw_days", Env: "RETENTION_RAW_DAYS", Default: 14, Check: daysBetween(3, 365)})
+	// RetentionRollupDays is how long the hourly and daily rollups are
+	// kept. The 90-day stats need at least 90 days of them.
+	RetentionRollupDays = define(spec[int]{Name: "retention_rollup_days", Env: "RETENTION_ROLLUP_DAYS", Default: 400, Check: daysBetween(90, 3650)})
 )
 
 func siteName(s string) error {
@@ -132,4 +144,13 @@ func emailAddress(s string) error {
 		return errors.New("must be an email address such as status@example.com, without a name")
 	}
 	return nil
+}
+
+func daysBetween(lo, hi int) func(int) error {
+	return func(n int) error {
+		if n < lo || n > hi {
+			return fmt.Errorf("must be between %d and %d days", lo, hi)
+		}
+		return nil
+	}
 }

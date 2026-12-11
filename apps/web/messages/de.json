@@ -333,6 +333,14 @@
       "label": "Gleichzeitige Prüfungen",
       "description": "Wie viele Prüfungen jedes Backend gleichzeitig ausführt."
     },
+    "retention_raw_days": {
+      "label": "Prüfergebnisse aufbewahren (Tage)",
+      "description": "Wie lange jedes einzelne Prüfergebnis aufbewahrt wird. Der Uptime-Verlauf behält die Summen pro Stunde und pro Tag."
+    },
+    "retention_rollup_days": {
+      "label": "Uptime-Verlauf aufbewahren (Tage)",
+      "description": "Wie lange die Uptime-Summen pro Stunde und pro Tag aufbewahrt werden."
+    },
     "tests": {
       "email": "Sende dir eine Testmail"
     }

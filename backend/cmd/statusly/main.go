@@ -183,6 +183,13 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	hk := housekeeping.New(pool, logger,
 		housekeeping.Job{Name: "prune_login_attempts", Every: time.Hour, Run: a.PruneLoginAttempts},
 		housekeeping.Job{Name: "prune_auth_tokens", Every: time.Hour, Run: a.PruneAuthTokens},
+		housekeeping.Job{Name: "build_rollups", Every: monitor.RollupEvery, Run: monitors.BuildRollups},
+		housekeeping.Job{Name: "prune_check_results", Every: time.Hour, Run: func(ctx context.Context) error {
+			return monitors.PruneResults(ctx, settings.Get(cfg, settings.RetentionRawDays))
+		}},
+		housekeeping.Job{Name: "prune_check_rollups", Every: time.Hour, Run: func(ctx context.Context) error {
+			return monitors.PruneRollups(ctx, settings.Get(cfg, settings.RetentionRollupDays))
+		}},
 	)
 	background.Go(func() { hk.Run(ctx) })
 	background.Go(func() { mailer.Worker().Run(ctx) })

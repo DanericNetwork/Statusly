@@ -333,6 +333,14 @@
       "label": "Checks at once",
       "description": "How many checks each backend runs at the same time."
     },
+    "retention_raw_days": {
+      "label": "Keep check results (days)",
+      "description": "How long every single check result is kept. The uptime history keeps its hourly and daily totals."
+    },
+    "retention_rollup_days": {
+      "label": "Keep uptime history (days)",
+      "description": "How long the hourly and daily uptime totals are kept."
+    },
     "tests": {
       "email": "Send a test mail to yourself"
     }

@@ -87,7 +87,7 @@ func (*Checker) OnePerAgent() {}
 
 // Validate checks a server monitor's config; see Config for the settings.
 func (*Checker) Validate(config json.RawMessage) error {
-	_, err := parse(config)
+	_, err := ParseConfig(config)
 	return err
 }
 
@@ -97,7 +97,7 @@ func (c *Checker) Check(ctx context.Context, config json.RawMessage) check.Resul
 	if c.goos != "linux" {
 		return down("Server monitors need Linux; this agent runs on " + c.goos + ".")
 	}
-	cfg, err := parse(config)
+	cfg, err := ParseConfig(config)
 	if err != nil {
 		return down(err.Error())
 	}
@@ -176,27 +176,64 @@ func combine(prev, cur sample) Metrics {
 	return m
 }
 
-// evaluate compares metrics with the thresholds: down with a sentence per
-// breach, or up with a summary. A value is breached when it is above its
-// threshold; a threshold of 0 is off.
-func evaluate(cfg Config, m Metrics) (check.Status, string) {
-	var breaches []string
+// What a Breach is about.
+const (
+	MetricCPU    = "cpu"
+	MetricMemory = "memory"
+	MetricLoad   = "load"
+	MetricDisk   = "disk"
+)
+
+// Breach is a value of a sample past its threshold: a percentage for CPU,
+// memory and disk (Mount names which), the 1-minute load average for load.
+type Breach struct {
+	Metric    string  `json:"metric"`
+	Mount     string  `json:"mount,omitempty"`
+	Value     float64 `json:"value"`
+	Threshold float64 `json:"threshold"`
+}
+
+// Breaches lists the values of m past their thresholds in cfg, disks in
+// m's order. A value is breached when it is above its threshold; a
+// threshold of 0 is off. The check and the server pages both use it, so
+// they agree on what is breached.
+func Breaches(cfg Config, m Metrics) []Breach {
+	out := []Breach{}
 	if t := *cfg.CPUPercent; t > 0 && m.CPUPercent > t {
-		breaches = append(breaches, fmt.Sprintf("CPU is at %s (threshold %s).", percent(m.CPUPercent), number(t)+"%"))
+		out = append(out, Breach{Metric: MetricCPU, Value: m.CPUPercent, Threshold: t})
 	}
 	if t := *cfg.MemoryPercent; t > 0 && m.MemoryPercent() > t {
-		breaches = append(breaches, fmt.Sprintf("Memory is at %s (threshold %s).", percent(m.MemoryPercent()), number(t)+"%"))
+		out = append(out, Breach{Metric: MetricMemory, Value: m.MemoryPercent(), Threshold: t})
 	}
 	if t := *cfg.Load; t > 0 && m.Load1 > t {
-		breaches = append(breaches, fmt.Sprintf("Load is %.2f (threshold %s).", m.Load1, number(t)))
+		out = append(out, Breach{Metric: MetricLoad, Value: m.Load1, Threshold: t})
 	}
 	for _, d := range m.Disks {
-		if t := cfg.diskThreshold(d.Mount); t > 0 && d.UsedPercent() > t {
-			breaches = append(breaches, fmt.Sprintf("Disk %s is %s full (threshold %s).", d.Mount, percent(d.UsedPercent()), number(t)+"%"))
+		if t := cfg.MountPercent(d.Mount); t > 0 && d.UsedPercent() > t {
+			out = append(out, Breach{Metric: MetricDisk, Mount: d.Mount, Value: d.UsedPercent(), Threshold: t})
 		}
 	}
-	if len(breaches) > 0 {
-		return check.Down, strings.Join(breaches, " ")
+	return out
+}
+
+// evaluate compares metrics with the thresholds: down with a sentence per
+// breach, or up with a summary.
+func evaluate(cfg Config, m Metrics) (check.Status, string) {
+	if breaches := Breaches(cfg, m); len(breaches) > 0 {
+		sentences := make([]string, len(breaches))
+		for i, b := range breaches {
+			switch b.Metric {
+			case MetricCPU:
+				sentences[i] = fmt.Sprintf("CPU is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
+			case MetricMemory:
+				sentences[i] = fmt.Sprintf("Memory is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
+			case MetricLoad:
+				sentences[i] = fmt.Sprintf("Load is %.2f (threshold %s).", b.Value, number(b.Threshold))
+			case MetricDisk:
+				sentences[i] = fmt.Sprintf("Disk %s is %s full (threshold %s).", b.Mount, percent(b.Value), number(b.Threshold)+"%")
+			}
+		}
+		return check.Down, strings.Join(sentences, " ")
 	}
 
 	summary := fmt.Sprintf("CPU %s, memory %s, load %.2f", percent(m.CPUPercent), percent(m.MemoryPercent()), m.Load1)

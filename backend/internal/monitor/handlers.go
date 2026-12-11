@@ -13,8 +13,9 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
-// Routes returns the /api/monitors routes, signed in with CSRF on writes,
-// and the push route, which needs neither: its token is the key.
+// Routes returns the /api/monitors and /api/servers routes, signed in with
+// CSRF on writes, and the push route, which needs neither: its token is
+// the key.
 func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 	member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handler {
 		return a.RequireUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
@@ -40,6 +41,9 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		"POST /api/monitors/{id}/push-token":    member(s.change(s.regeneratePushToken)),
 		"GET /api/push/{token}":                 http.HandlerFunc(s.servePush),
 		"POST /api/push/{token}":                http.HandlerFunc(s.servePush),
+		"GET /api/servers":                      member(s.serveServers),
+		"GET /api/servers/{id}":                 member(s.serveServer),
+		"GET /api/servers/{id}/metrics":         member(s.serveServerHistory),
 	}
 }
 

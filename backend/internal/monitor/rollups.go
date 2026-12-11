@@ -113,8 +113,17 @@ func (s *Service) BuildRollups(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("build daily server metric rollups: %w", err)
 		}
+		// Only the server pages read mounts and interfaces, per hour.
+		diskHours, err := q.BuildServerDiskRollups(ctx, since.Truncate(time.Hour))
+		if err != nil {
+			return fmt.Errorf("build hourly server disk rollups: %w", err)
+		}
+		interfaceHours, err := q.BuildServerInterfaceRollups(ctx, since.Truncate(time.Hour))
+		if err != nil {
+			return fmt.Errorf("build hourly server interface rollups: %w", err)
+		}
 		s.log.DebugContext(ctx, "built rollups", "since", since, "hours", hours, "days", days,
-			"server_hours", serverHours, "server_days", serverDays)
+			"server_hours", serverHours, "server_days", serverDays, "disk_hours", diskHours, "interface_hours", interfaceHours)
 		return nil
 	})
 }
@@ -169,30 +178,28 @@ func pruneInBatches(ctx context.Context, del func() (int64, error)) (int64, erro
 }
 
 // PruneRollups deletes hourly and daily rollups, of checks, of response
-// times per location and of server metrics, that start before the UTC day
-// retentionDays ago. The prune_check_rollups housekeeping job runs it.
+// times per location and of server metrics (with their mounts and
+// interfaces), that start before the UTC day retentionDays ago. The
+// prune_check_rollups housekeeping job runs it.
 func (s *Service) PruneRollups(ctx context.Context, retentionDays int) error {
 	before := s.now().Add(-time.Duration(retentionDays) * day).Truncate(day)
-	n, err := s.q.PruneCheckRollups(ctx, before)
-	if err != nil {
-		return fmt.Errorf("prune check rollups: %w", err)
-	}
-	if n > 0 {
-		s.log.InfoContext(ctx, "pruned check rollups", "rows", n, "before", before)
-	}
-	n, err = s.q.PruneCheckLocationRollups(ctx, before)
-	if err != nil {
-		return fmt.Errorf("prune check location rollups: %w", err)
-	}
-	if n > 0 {
-		s.log.InfoContext(ctx, "pruned check location rollups", "rows", n, "before", before)
-	}
-	n, err = s.q.PruneServerMetricRollups(ctx, before)
-	if err != nil {
-		return fmt.Errorf("prune server metric rollups: %w", err)
-	}
-	if n > 0 {
-		s.log.InfoContext(ctx, "pruned server metric rollups", "rows", n, "before", before)
+	for _, p := range []struct {
+		what  string
+		prune func(context.Context, time.Time) (int64, error)
+	}{
+		{"check rollups", s.q.PruneCheckRollups},
+		{"check location rollups", s.q.PruneCheckLocationRollups},
+		{"server metric rollups", s.q.PruneServerMetricRollups},
+		{"server disk rollups", s.q.PruneServerDiskRollups},
+		{"server interface rollups", s.q.PruneServerInterfaceRollups},
+	} {
+		n, err := p.prune(ctx, before)
+		if err != nil {
+			return fmt.Errorf("prune %s: %w", p.what, err)
+		}
+		if n > 0 {
+			s.log.InfoContext(ctx, "pruned "+p.what, "rows", n, "before", before)
+		}
 	}
 	return nil
 }

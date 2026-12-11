@@ -245,6 +245,24 @@ type SecretKeyCheck struct {
 	CreatedAt  time.Time
 }
 
+type ServerDiskRollup struct {
+	MonitorID      int64
+	BucketStart    time.Time
+	Mount          string
+	Samples        int32
+	UsedPercentAvg float64
+	UsedPercentMax float64
+}
+
+type ServerInterfaceRollup struct {
+	MonitorID   int64
+	BucketStart time.Time
+	Name        string
+	Samples     int32
+	RxAvg       float64
+	TxAvg       float64
+}
+
 type ServerMetric struct {
 	MonitorID           int64
 	CheckedAt           time.Time
@@ -281,6 +299,8 @@ type ServerMetricRollup struct {
 	DiskUsedPercentMax *float64
 	NetRxAvg           float64
 	NetTxAvg           float64
+	Load5Avg           *float64
+	Load15Avg          *float64
 }
 
 type Session struct {

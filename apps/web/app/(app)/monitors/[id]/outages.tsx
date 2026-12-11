@@ -9,32 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useDuration } from "@/hooks/use-duration";
 import { monitorOutages, type OutagesPage } from "@/lib/monitors";
-
-const UNITS = [
-  [86_400, "day"],
-  [3_600, "hour"],
-  [60, "minute"],
-  [1, "second"],
-] as const;
-
-// A length of time as its two largest units, such as "2h 5m".
-export function useDuration(): (ms: number) => string {
-  const format = useFormatter();
-  return (ms) => {
-    let left = Math.max(0, Math.round(ms / 1000));
-    const parts: string[] = [];
-    for (const [seconds, unit] of UNITS) {
-      const n = Math.floor(left / seconds);
-      if (parts.length > 0 || n > 0 || seconds === 1) {
-        parts.push(format.number(n, { style: "unit", unit, unitDisplay: "narrow" }));
-        left -= n * seconds;
-      }
-      if (parts.length === 2) break;
-    }
-    return parts.join(" ");
-  };
-}
 
 // Puts a fresh first page in front of the pages already shown. Only the
 // newest outages change (a new one, or the end of the ongoing one), and

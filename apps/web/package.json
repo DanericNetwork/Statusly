@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@dnd-kit/react": "^0.5.3",
     "@hookform/resolvers": "^7.0.13",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

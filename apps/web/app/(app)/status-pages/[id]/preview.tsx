@@ -1,0 +1,120 @@
+"use client";
+
+import { useNow, useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+
+import { StatusPageView } from "@/components/public-status/status-page-view";
+import { Badge } from "@/components/ui/badge";
+import { barUptime, dayBar, monitorStats, type MonitorSummary, type StatsPoint } from "@/lib/monitors";
+import { overallStatus, type PublicMonitor, type PublicStatusPage } from "@/lib/public-status";
+import { publicPath, type StatusPageValues } from "@/lib/status-pages";
+
+import type { Layout } from "./layout-state";
+
+// The average response time of the points from `from` on, weighted by
+// their checks; null when none measured one.
+function averageLatency(series: StatsPoint[], from: number): number | null {
+  let total = 0;
+  let checks = 0;
+  for (const p of series) {
+    if (p.latency_avg_ms === null || Date.parse(p.at) < from) continue;
+    total += p.latency_avg_ms * p.checks;
+    checks += p.checks;
+  }
+  return checks === 0 ? null : total / checks;
+}
+
+// The public data of a page as it would be with the editor's values and
+// layout: what the public page will show once saved, from the monitors'
+// current status and their daily history (as far as it has loaded).
+export function previewPage(
+  values: StatusPageValues,
+  layout: Layout,
+  monitors: ReadonlyMap<number, MonitorSummary>,
+  history: ReadonlyMap<number, StatsPoint[]>,
+  logoUrl: string | null,
+  now: Date,
+): PublicStatusPage {
+  const groups = layout.map((g) => ({
+    name: g.name.trim(),
+    monitors: g.monitors.map((m): PublicMonitor => {
+      const series = history.get(m.monitor_id) ?? [];
+      const days = dayBar(series, now).slice(-values.history_days);
+      return {
+        name: m.display_name.trim() || monitors.get(m.monitor_id)?.name || m.monitor_name,
+        status: monitors.get(m.monitor_id)?.status ?? "pending",
+        uptime: barUptime(days),
+        latency_ms: days.length > 0 ? averageLatency(series, Date.parse(days[0].at)) : null,
+        days,
+      };
+    }),
+  }));
+  return {
+    title: values.title.trim(),
+    description: values.description.trim(),
+    footer_text: values.footer_text.trim(),
+    style: values.style,
+    theme: values.theme,
+    accent_color: /^#[0-9a-fA-F]{6}$/.test(values.accent_color) ? values.accent_color.toLowerCase() : null,
+    show_uptime: values.show_uptime,
+    show_response_times: values.show_response_times,
+    history_days: values.history_days,
+    logo_url: logoUrl,
+    status: overallStatus(groups.flatMap((g) => g.monitors.map((m) => m.status))),
+    groups,
+  };
+}
+
+// Loads the 90-day history of each monitor once, as it shows up in ids.
+function useHistory(ids: readonly number[]): ReadonlyMap<number, StatsPoint[]> {
+  const [history, setHistory] = useState<ReadonlyMap<number, StatsPoint[]>>(new Map());
+  const requested = useRef(new Set<number>());
+  const key = ids.join(",");
+
+  useEffect(() => {
+    if (key === "") return;
+    for (const id of key.split(",").map(Number)) {
+      if (requested.current.has(id)) continue;
+      requested.current.add(id);
+      monitorStats(id, "90d").then(
+        (stats) => setHistory((h) => new Map(h).set(id, stats.series)),
+        // The bar stays empty; a later preview tries again.
+        () => requested.current.delete(id),
+      );
+    }
+  }, [key]);
+
+  return history;
+}
+
+// The public page as it will look, rendered by the same component with the
+// editor's unsaved values, next to the form.
+export function Preview({
+  values,
+  layout,
+  monitors,
+  logoUrl,
+}: {
+  values: StatusPageValues;
+  layout: Layout;
+  monitors: ReadonlyMap<number, MonitorSummary>;
+  logoUrl: string | null;
+}) {
+  const t = useTranslations("StatusPageEditor");
+  const now = useNow({ updateInterval: 60_000 });
+  const history = useHistory(layout.flatMap((g) => g.monitors.map((m) => m.monitor_id)));
+  const page = previewPage(values, layout, monitors, history, logoUrl, now);
+
+  return (
+    <section aria-label={t("preview")} className="flex min-h-0 w-full min-w-0 flex-col border bg-card shadow-node">
+      <div className="flex items-center gap-2 border-b px-3 py-2">
+        <span className="label-caps">{t("preview")}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{publicPath(values.slug.trim() || "…")}</span>
+        {!values.published && <Badge variant="outline">{t("draft")}</Badge>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <StatusPageView page={page} className="min-h-full" />
+      </div>
+    </section>
+  );
+}

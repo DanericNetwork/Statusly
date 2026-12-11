@@ -1,0 +1,194 @@
+// The status pages API (internal/statuspage): the typed client, its types,
+// and the form schemas of the editor. Schema messages are keys under
+// "FormErrors" in the message files.
+
+import { z } from "zod";
+
+import { request } from "./api";
+import { change } from "./session";
+
+// The backend's statuspage.Styles, the default first. The web app shows a
+// style only once it has a component for it (components/public-status).
+export const STYLES = ["bars", "list", "cards"] as const;
+export type StatusPageStyle = (typeof STYLES)[number];
+
+// light and dark are fixed; auto follows the visitor's system setting.
+export const THEMES = ["auto", "light", "dark"] as const;
+export type StatusPageTheme = (typeof THEMES)[number];
+
+export const HISTORY_DAYS = [30, 60, 90] as const;
+
+// Matches the backend's limits in internal/statuspage.
+export const MAX_SLUG_LENGTH = 64;
+export const MAX_TITLE_LENGTH = 100;
+export const MAX_DESCRIPTION_LENGTH = 1000;
+export const MAX_FOOTER_LENGTH = 500;
+export const MAX_GROUPS = 50;
+export const MAX_PAGE_MONITORS = 200;
+export const MAX_GROUP_NAME_LENGTH = 100;
+export const MAX_DISPLAY_NAME_LENGTH = 100;
+export const MAX_IMAGE_SIZE = 512 * 1024;
+
+// The image types the backend accepts, for the file picker.
+export const IMAGE_TYPES = "image/png,image/svg+xml,image/webp";
+
+export type ImageKind = "logo" | "favicon";
+
+// A page's logo or favicon. url serves it to signed-in users; its ?v=
+// changes with every upload.
+export type StatusPageImage = { url: string; content_type: string; size: number; updated_at: string };
+
+export type StatusPage = {
+  id: number;
+  slug: string;
+  title: string;
+  description: string;
+  style: string;
+  /** #rrggbb, or null for the theme's own colour. */
+  accent_color: string | null;
+  theme: StatusPageTheme;
+  show_uptime: boolean;
+  show_response_times: boolean;
+  history_days: number;
+  footer_text: string;
+  published: boolean;
+  noindex: boolean;
+  logo: StatusPageImage | null;
+  favicon: StatusPageImage | null;
+  created_at: string;
+  updated_at: string;
+};
+
+// A monitor on a page. display_name, when set, replaces the monitor's own
+// name, monitor_name, on the page.
+export type PageMonitor = { monitor_id: number; display_name: string | null; monitor_name: string };
+
+// A section of a page with its monitors in order. An empty name shows them
+// without a heading.
+export type PageGroup = { name: string; monitors: PageMonitor[] };
+
+// A POST or PATCH body. A field left out keeps its value (PATCH) or gets
+// its default (POST). An empty accent_color removes it.
+export type StatusPageInput = Partial<{
+  slug: string;
+  title: string;
+  description: string;
+  style: string;
+  accent_color: string;
+  theme: StatusPageTheme;
+  show_uptime: boolean;
+  show_response_times: boolean;
+  history_days: number;
+  footer_text: string;
+  published: boolean;
+  noindex: boolean;
+}>;
+
+// The body of PUT …/layout: every group with its monitors, in order.
+export type LayoutInput = { name: string; monitors: { monitor_id: number; display_name: string | null }[] }[];
+
+const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+
+const slug = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "slugRequired")
+  .max(MAX_SLUG_LENGTH, "slugTooLong")
+  .regex(SLUG_PATTERN, "slugInvalid");
+
+const title = z.string().trim().min(1, "titleRequired").max(MAX_TITLE_LENGTH, "titleTooLong");
+
+// A new page: only what it needs to exist. The rest has defaults and is set
+// in the editor.
+export const newStatusPageSchema = z.object({ title, slug });
+
+// Every setting the editor's form holds. The layout and the images are
+// saved apart from it.
+export const statusPageSchema = z.object({
+  title,
+  slug,
+  description: z.string().trim().max(MAX_DESCRIPTION_LENGTH, "descriptionTooLong"),
+  footer_text: z.string().trim().max(MAX_FOOTER_LENGTH, "footerTooLong"),
+  style: z.string(),
+  theme: z.enum(THEMES),
+  accent_color: z.union([z.literal(""), z.string().regex(/^#[0-9a-fA-F]{6}$/, "accentInvalid")]),
+  show_uptime: z.boolean(),
+  show_response_times: z.boolean(),
+  history_days: z.number().refine((n) => (HISTORY_DAYS as readonly number[]).includes(n)),
+  published: z.boolean(),
+  noindex: z.boolean(),
+});
+
+export type StatusPageValues = z.infer<typeof statusPageSchema>;
+
+export function valuesFrom(page: StatusPage): StatusPageValues {
+  return {
+    title: page.title,
+    slug: page.slug,
+    description: page.description,
+    footer_text: page.footer_text,
+    style: page.style,
+    theme: page.theme,
+    accent_color: page.accent_color ?? "",
+    show_uptime: page.show_uptime,
+    show_response_times: page.show_response_times,
+    history_days: page.history_days,
+    published: page.published,
+    noindex: page.noindex,
+  };
+}
+
+// A slug made from a title: lower case, accents dropped, anything else
+// between letters and digits a single hyphen.
+export function slugify(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_SLUG_LENGTH)
+    .replace(/-+$/, "");
+}
+
+// Where the page is public once published (served by the web app).
+export function publicPath(slugValue: string): string {
+  return `/status/${slugValue}`;
+}
+
+export async function listStatusPages(): Promise<StatusPage[]> {
+  return (await request<{ status_pages: StatusPage[] }>("GET", "/api/status-pages")).status_pages;
+}
+
+export async function getStatusPage(id: number): Promise<{ status_page: StatusPage; groups: PageGroup[] }> {
+  return request<{ status_page: StatusPage; groups: PageGroup[] }>("GET", `/api/status-pages/${id}`);
+}
+
+// A 422 has `fields`, such as fields.slug for an address another page uses.
+export async function createStatusPage(input: StatusPageInput): Promise<StatusPage> {
+  return (await change<{ status_page: StatusPage }>("POST", "/api/status-pages", input)).status_page;
+}
+
+export async function updateStatusPage(id: number, input: StatusPageInput): Promise<StatusPage> {
+  return (await change<{ status_page: StatusPage }>("PATCH", `/api/status-pages/${id}`, input)).status_page;
+}
+
+export async function deleteStatusPage(id: number): Promise<void> {
+  await change<null>("DELETE", `/api/status-pages/${id}`);
+}
+
+// Replaces the whole layout. A 422 names problems by place, such as
+// "groups.1.monitors.0.monitor_id".
+export async function saveLayout(id: number, groups: LayoutInput): Promise<PageGroup[]> {
+  return (await change<{ groups: PageGroup[] }>("PUT", `/api/status-pages/${id}/layout`, { groups })).groups;
+}
+
+// Uploads the file as the page's logo or favicon. A 422 has fields.<kind>.
+export async function setStatusPageImage(id: number, kind: ImageKind, file: Blob): Promise<StatusPage> {
+  return (await change<{ status_page: StatusPage }>("PUT", `/api/status-pages/${id}/${kind}`, file)).status_page;
+}
+
+export async function removeStatusPageImage(id: number, kind: ImageKind): Promise<StatusPage> {
+  return (await change<{ status_page: StatusPage }>("DELETE", `/api/status-pages/${id}/${kind}`)).status_page;
+}

@@ -15,11 +15,19 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/agent"
 	"github.com/DanericNetwork/statusly/backend/internal/agent/buffer"
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/dnscheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pingcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/tcpcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/discord"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/gotify"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/ntfy"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/slack"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/telegram"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
 )
 
 const agentUsage = `Usage: statusly agent <command>
@@ -36,6 +44,10 @@ Settings (environment):
   STATUSLY_AGENT_BUFFER_DAYS keep results at most this many days while the
                              master is unreachable (default 7)
   STATUSLY_AGENT_BUFFER_MB   keep at most this many MB of results (default 200)
+  STATUSLY_AGENT_MASTER_GRACE
+                             how long the master may be unreachable before
+                             the agent sends its alerts itself, when an
+                             admin allows it (default 2m, at least 90s)
   LOG_LEVEL                  debug, info, warn or error (default info)
 `
 
@@ -55,6 +67,21 @@ func checkTypes() *check.Registry {
 	checks.Register(pingcheck.Type, pingcheck.New())
 	checks.Register(dnscheck.Type, dnscheck.New())
 	return checks
+}
+
+// alertTypes holds the notification channel types that need nothing but
+// a channel's config, so the master and agents send them alike. serve adds
+// email and webpush, which need the site's settings; an agent sets those
+// up from the copy in its config.
+func alertTypes() *notify.Registry {
+	notifiers := notify.NewRegistry()
+	notifiers.Register(webhook.Type, webhook.New(version))
+	notifiers.Register(discord.Type, discord.New(version))
+	notifiers.Register(slack.Type, slack.New(version))
+	notifiers.Register(telegram.Type, telegram.New(version))
+	notifiers.Register(ntfy.Type, ntfy.New(version))
+	notifiers.Register(gotify.Type, gotify.New(version))
+	return notifiers
 }
 
 // agentCommand runs "statusly agent <command>".
@@ -77,10 +104,15 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 		if err != nil {
 			return err
 		}
+		grace, err := masterGrace(getenv)
+		if err != nil {
+			return err
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		return agent.Run(ctx, agent.Options{
 			StateDir: dir, Version: version, Checks: checkTypes(), Limits: limits, Logger: logger,
+			Notifiers: alertTypes(), MasterGrace: grace,
 		})
 	case "healthcheck":
 		return agent.Healthcheck(dir, time.Now())
@@ -126,6 +158,25 @@ func bufferLimits(getenv func(string) string) (buffer.Limits, error) {
 		return buffer.Limits{}, err
 	}
 	return buffer.Limits{MaxAge: time.Duration(days) * 24 * time.Hour, MaxBytes: int64(mb) << 20}, nil
+}
+
+// minMasterGrace is the shortest grace period: a config poll that waits
+// for a change, as it does while nothing changes, answers only after
+// agentapi.PollInterval, so a shorter grace would take a quiet master for
+// an unreachable one.
+const minMasterGrace = agentapi.PollInterval + 30*time.Second
+
+// masterGrace reads STATUSLY_AGENT_MASTER_GRACE, a Go duration such as 2m.
+func masterGrace(getenv func(string) string) (time.Duration, error) {
+	raw := getenv("STATUSLY_AGENT_MASTER_GRACE")
+	if raw == "" {
+		return agent.DefaultMasterGrace, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < minMasterGrace {
+		return 0, &usageError{msg: fmt.Sprintf("STATUSLY_AGENT_MASTER_GRACE %q: use a duration such as 2m, of at least %s", raw, minMasterGrace)}
+	}
+	return d, nil
 }
 
 func positiveInt(getenv func(string) string, name string, def int) (int, error) {

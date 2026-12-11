@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { KeyRoundIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, ServerIcon, Trash2Icon } from "lucide-react";
+import { BellRingIcon, KeyRoundIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, ServerIcon, Trash2Icon } from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -42,6 +42,7 @@ import {
 
 import { AgentNameDialog } from "./agent-name-dialog";
 import { EnrollmentDialog } from "./enrollment-dialog";
+import { LocalAlertsDialog } from "./local-alerts-dialog";
 
 type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; agents: Agent[] };
 
@@ -64,6 +65,9 @@ export function Agents() {
   // The agent being renamed stays while the dialog animates out.
   const [renaming, setRenaming] = useState<Agent | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
+  // The agent whose local alerts are set stays while the dialog animates out.
+  const [alerting, setAlerting] = useState<Agent | null>(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   // The last action asked about stays while the dialog animates out.
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -192,6 +196,16 @@ export function Agents() {
         onSave={rename}
       />
 
+      <LocalAlertsDialog
+        open={alertsOpen}
+        onOpenChange={setAlertsOpen}
+        agent={alerting}
+        onSaved={(agent) => {
+          put(agent);
+          setAlertsOpen(false);
+        }}
+      />
+
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           {confirm && (
@@ -276,6 +290,10 @@ export function Agents() {
                   setRenaming(agent);
                   setRenameOpen(true);
                 }}
+                onLocalAlerts={() => {
+                  setAlerting(agent);
+                  setAlertsOpen(true);
+                }}
                 onRevoke={() => ask({ kind: "revoke", agent })}
               />
             ))}
@@ -292,6 +310,7 @@ type AgentActionsProps = {
   agent: Agent;
   onNewToken: () => void;
   onRename: () => void;
+  onLocalAlerts: () => void;
   onRevoke: () => void;
 };
 
@@ -307,7 +326,11 @@ function AgentRow({ agent, ...actions }: AgentActionsProps) {
     <TableRow>
       <TableCell>
         <div className="flex min-w-0 flex-col">
-          <span className="truncate">{agent.name}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate">{agent.name}</span>
+            {/* The agent holds copies of channel secrets. */}
+            {agent.allow_local_alerts && <Badge variant="secondary">{t("localAlerts")}</Badge>}
+          </div>
           {agent.status === "pending" && (
             <span className="text-xs text-muted-foreground">
               {expires && expires > now
@@ -349,7 +372,7 @@ function AgentRow({ agent, ...actions }: AgentActionsProps) {
   );
 }
 
-function AgentActions({ agent, onNewToken, onRename, onRevoke }: AgentActionsProps) {
+function AgentActions({ agent, onNewToken, onRename, onLocalAlerts, onRevoke }: AgentActionsProps) {
   const t = useTranslations("Agents");
 
   // Not modal, so the dialog an item opens gets the focus and the pointer
@@ -369,6 +392,10 @@ function AgentActions({ agent, onNewToken, onRename, onRevoke }: AgentActionsPro
         <DropdownMenuItem onSelect={onRename}>
           <PencilIcon />
           {t("rename")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onLocalAlerts}>
+          <BellRingIcon />
+          {t("localAlerts")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onRevoke}>

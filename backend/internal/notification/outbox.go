@@ -36,26 +36,36 @@ const (
 	retryLimit = time.Hour
 )
 
+// SentLocally says that an agent already sent a monitor's alert itself,
+// while it couldn't reach the master: By is the agent's location, and
+// Channels are the channels it alerts through (its local alert channels).
+type SentLocally struct {
+	By       string
+	Channels []int64
+}
+
 // QueueMonitorEvent queues ev for every enabled channel linked to a
 // monitor. Pass the Queries of the transaction that changes the monitor's
-// status, so the alerts go out if and only if the change commits. A
-// non-empty sentBy is the agent that already sent the alert itself, while
-// it couldn't reach the master: the notifications are logged as sent by it
-// and not sent again.
-func QueueMonitorEvent(ctx context.Context, q *store.Queries, monitorID int64, ev notify.Event, sentBy string) error {
+// status, so the alerts go out if and only if the change commits. With
+// sent set, the notifications to sent.Channels are logged as sent by the
+// agent and not sent again; the other channels get theirs as usual.
+func QueueMonitorEvent(ctx context.Context, q *store.Queries, monitorID int64, ev notify.Event, sent *SentLocally) error {
 	payload, err := json.Marshal(ev)
 	if err != nil {
 		return err
 	}
-	params := store.QueueMonitorNotificationsParams{MonitorID: monitorID, Event: string(ev.Kind), Payload: payload, Now: ev.At}
-	if sentBy != "" {
-		params.SentBy = &sentBy
+	params := store.QueueMonitorNotificationsParams{MonitorID: monitorID, Event: string(ev.Kind), Payload: payload, Now: ev.At, SentTo: []int64{}}
+	if sent != nil {
+		params.SentBy = &sent.By
+		if sent.Channels != nil {
+			params.SentTo = sent.Channels
+		}
 	}
-	n, err := q.QueueMonitorNotifications(ctx, params)
+	toSend, err := q.QueueMonitorNotifications(ctx, params)
 	if err != nil {
 		return fmt.Errorf("queue notifications: %w", err)
 	}
-	if n == 0 || sentBy != "" {
+	if toSend == 0 {
 		return nil
 	}
 	return q.NotifyNotifications(ctx)

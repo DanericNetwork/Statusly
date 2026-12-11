@@ -91,20 +91,35 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// config reads an agent's monitors and their revision: a hash of them, so
-// it changes exactly when anything the agent needs changes, and needs no
-// counter to keep in step.
-func (s *Service) config(ctx context.Context, agentID int64) (agentapi.Config, error) {
+// config reads an agent's config and its revision: a hash of it, so it
+// changes exactly when anything the agent needs changes, and needs no
+// counter to keep in step. overTLS says the config travels over TLS,
+// which local alerts need.
+func (s *Service) config(ctx context.Context, agentID int64, overTLS bool) (agentapi.Config, error) {
 	monitors, err := s.monitors.AgentMonitors(ctx, agentID)
 	if err != nil {
 		return agentapi.Config{}, fmt.Errorf("read agent monitors: %w", err)
 	}
-	raw, err := json.Marshal(monitors)
+	ids := make([]int64, len(monitors))
+	for i, m := range monitors {
+		ids[i] = m.ID
+	}
+	cfg := agentapi.Config{Monitors: monitors, Maintenance: []agentapi.MaintenanceWindow{}}
+	if s.windows != nil {
+		if cfg.Maintenance, err = s.windows.AgentWindows(ctx, ids); err != nil {
+			return agentapi.Config{}, fmt.Errorf("read maintenance windows: %w", err)
+		}
+	}
+	if cfg.LocalAlerts, cfg.LocalAlertsWithheld, err = s.localAlerts(ctx, agentID, ids, overTLS); err != nil {
+		return agentapi.Config{}, fmt.Errorf("read local alerts: %w", err)
+	}
+	raw, err := json.Marshal(cfg)
 	if err != nil {
 		return agentapi.Config{}, err
 	}
 	sum := sha256.Sum256(raw)
-	return agentapi.Config{Revision: hex.EncodeToString(sum[:16]), Monitors: monitors}, nil
+	cfg.Revision = hex.EncodeToString(sum[:16])
+	return cfg, nil
 }
 
 // serveConfig answers an agent's monitors with their revision as the ETag.
@@ -123,11 +138,16 @@ func (s *Service) serveConfig(w http.ResponseWriter, r *http.Request, a agentapi
 	}
 	known := etagRevision(r.Header.Get("If-None-Match"))
 	ctx := r.Context()
+	overTLS := secure(r)
 	timeout := time.NewTimer(wait)
 	defer timeout.Stop()
 	for {
 		changed := s.configs.next()
-		cfg, err := s.config(ctx, a.ID)
+		cfg, err := s.config(ctx, a.ID, overTLS)
+		if errors.Is(err, errNotFound) {
+			writeUnauthorized(w, "This agent credential is unknown or revoked.")
+			return
+		}
 		if err != nil {
 			s.internalError(w, r, err)
 			return
@@ -255,15 +275,19 @@ func (s *Service) storeBatch(ctx context.Context, agentID, seq int64, results []
 		q := s.q.WithTx(tx)
 		// Locking the agent makes a second copy of the batch wait for the
 		// first, and then find it stored.
-		stored, err := q.LockAgentResults(ctx, agentID)
+		lock, err := q.LockAgentResults(ctx, agentID)
 		if err != nil {
 			return notFound(err)
 		}
-		if seq <= stored {
-			acked, recorded = stored, -1
+		if seq <= lock.AckedSeq {
+			acked, recorded = lock.AckedSeq, -1
 			return nil
 		}
-		if recorded, err = s.monitors.RecordAgentResults(ctx, q, agentID, results, now); err != nil {
+		var localChannels []int64
+		if lock.AllowLocalAlerts {
+			localChannels = lock.LocalAlertChannelIds
+		}
+		if recorded, err = s.monitors.RecordAgentResults(ctx, q, agentID, localChannels, results, now); err != nil {
 			return fmt.Errorf("record results: %w", err)
 		}
 		acked = seq

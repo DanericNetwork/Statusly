@@ -589,7 +589,21 @@
     "tokenCopied": "Token gekopieerd.",
     "commandsCopied": "Opdrachten gekopieerd.",
     "copyFailed": "Kopiëren lukte niet. Selecteer de tekst en kopieer hem zelf.",
-    "done": "Klaar"
+    "done": "Klaar",
+    "localAlerts": "Lokale meldingen",
+    "localAlertsTitle": "Lokale meldingen voor {name}",
+    "localAlertsDescription": "Laat de agent zelf meldingen sturen zolang hij deze Statusly-server niet kan bereiken.",
+    "localAlertsWarningTitle": "Geheimen worden naar de server van de agent gekopieerd",
+    "localAlertsWarning": "De agent krijgt de instellingen van de kanalen die je kiest, inclusief geheimen: webhook-URL's, bottokens, het SMTP-wachtwoord voor e-mail, en de pushsleutel en apparaten voor webpush. Ze gaan alleen over HTTPS en de agent bewaart ze versleuteld op schijf. Zet dit alleen aan voor een server die je vertrouwt.",
+    "localAlertsEnabled": "Meldingen vanaf de agent sturen",
+    "localAlertsEnabledDescription": "Kan de agent de server een tijd niet bereiken (standaard 2 minuten), dan meldt hij dat op deze kanalen. Daarna stuurt hij zelf de storings- en herstelmeldingen van zijn monitoren, elk naar de gekozen kanalen die die monitor gebruikt. Bereikt hij de server weer, dan meldt hij dat ook. De server stuurt die meldingen niet nog eens. Zet je dit uit, dan verwijdert de agent de kopie bij de volgende synchronisatie.",
+    "localAlertChannels": "Kanalen",
+    "localAlertChannelsDescription": "Waar de agent meldingen naartoe stuurt. Kies alleen de kanalen die hij nodig heeft.",
+    "localAlertChannelOff": "Uit",
+    "localAlertChannelsFailed": "De kanalen konden niet worden geladen. Bij opslaan blijven de kanalen van de agent zoals ze zijn.",
+    "localAlertNoChannels": "Nog geen kanalen. <link>Voeg er eerst een toe</link>.",
+    "localAlertsChannelsRequired": "Kies minstens één kanaal, of zet lokale meldingen uit.",
+    "localAlertsSaved": "Lokale meldingen voor {name} zijn opgeslagen."
   },
   "Locations": {
     "thisServer": "Deze server",

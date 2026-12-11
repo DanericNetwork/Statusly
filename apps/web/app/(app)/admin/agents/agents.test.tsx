@@ -49,6 +49,12 @@ const CORK: Agent = { ...PENDING, id: 3, name: "Cork", enrollment_expires_at: "2
 
 const ENROLLMENT = { token: "tok_secret-123", expires_at: "2099-01-01T10:00:00Z", master_url: "https://status.example.com" };
 
+const CHANNELS = [
+  { id: 1, name: "Ops mail", type: "email", config: {}, is_default: true, enabled: true },
+  { id: 2, name: "Pager", type: "telegram", config: {}, is_default: false, enabled: true },
+  { id: 3, name: "Old hook", type: "webhook", config: {}, is_default: false, enabled: false },
+].map((c) => ({ ...c, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z" }));
+
 type Call = { method: string; url: string; body: unknown; headers: Record<string, string> };
 
 function mockBackend(load: { status: number; body: unknown } = { status: 200, body: { agents: [AMSTERDAM, BERLIN, CORK] } }) {
@@ -69,6 +75,15 @@ function mockBackend(load: { status: number; body: unknown } = { status: 200, bo
       return json(200, { agent: { ...AMSTERDAM, enrollment_expires_at: ENROLLMENT.expires_at }, enrollment: ENROLLMENT });
     }
     if (method === "DELETE" && url === "/api/admin/agents/2") return new Response(null, { status: 204 });
+    if (method === "GET" && url === "/api/notifications/channels") return json(200, { channels: CHANNELS });
+    if (method === "PATCH" && url === "/api/admin/agents/2") {
+      const patch = body as Partial<Agent>;
+      // Channel 3 stands for one deleted meanwhile.
+      if (patch.local_alert_channel_ids?.includes(3)) {
+        return json(422, { error: "Invalid input.", fields: { local_alert_channel_ids: "Channel 3 doesn't exist." } });
+      }
+      return json(200, { agent: { ...BERLIN, ...patch } });
+    }
     return json(404, { error: "Not found." });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -197,6 +212,61 @@ describe("Agents", () => {
     await waitFor(() => expect(screen.queryByText("Berlin")).not.toBeInTheDocument());
     expect(calls.find((c) => c.method === "DELETE")?.url).toBe("/api/admin/agents/2");
     expect(toastSuccess).toHaveBeenCalledWith("Berlin is revoked.");
+  });
+
+  it("turns on local alerts with the channels picked", async () => {
+    const { calls } = mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Berlin" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Local alerts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Local alerts for Berlin" });
+    expect(within(dialog).getByText("Secrets are copied to the agent's server")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /^Old hook.*Off/ })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("switch", { name: "Send alerts from the agent" }));
+    await user.click(await within(dialog).findByRole("checkbox", { name: /^Pager/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /^Ops mail/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.url).toBe("/api/admin/agents/2");
+    expect(patch?.body).toEqual({ allow_local_alerts: true, local_alert_channel_ids: [2, 1] });
+    expect(toastSuccess).toHaveBeenCalledWith("Local alerts for Berlin are saved.");
+    expect(within(row("Berlin")).getByText("Local alerts")).toBeInTheDocument();
+    expect(within(row("Amsterdam")).queryByText("Local alerts")).not.toBeInTheDocument();
+  });
+
+  it("won't turn on local alerts without a channel", async () => {
+    const { calls } = mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Berlin" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Local alerts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Local alerts for Berlin" });
+    await within(dialog).findByRole("checkbox", { name: /^Pager/ });
+    await user.click(within(dialog).getByRole("switch", { name: "Send alerts from the agent" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await within(dialog).findByText("Pick at least one channel, or turn local alerts off.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("shows a refused channel on the channel list", async () => {
+    mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Berlin" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Local alerts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Local alerts for Berlin" });
+    await user.click(within(dialog).getByRole("switch", { name: "Send alerts from the agent" }));
+    await user.click(await within(dialog).findByRole("checkbox", { name: /^Old hook/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await within(dialog).findByText("Channel 3 doesn't exist.")).toBeInTheDocument();
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it("invites to add the first agent", async () => {

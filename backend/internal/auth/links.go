@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/DanericNetwork/statusly/backend/internal/mail"
+	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -92,7 +92,7 @@ func (a *Auth) serveLinkRequest(w http.ResponseWriter, r *http.Request, kind lin
 		return
 	}
 	err := a.sendLink(r.Context(), email, kind)
-	if errors.Is(err, mail.ErrNotConfigured) {
+	if errors.Is(err, smtpmail.ErrNotConfigured) {
 		// Email was switched off since the check above.
 		writeEmailLinksOff(w)
 		return

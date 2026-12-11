@@ -1,4 +1,4 @@
-package mail
+package smtpmail
 
 import (
 	"bytes"

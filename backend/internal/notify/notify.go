@@ -7,8 +7,8 @@
 // An Event is what happened; Render turns it into a Message in the site's
 // language, which a Notifier sends. The package imports no database code,
 // so the agent binary can send alerts with the same code when it can't
-// reach the master. (The email type is the exception for now: it sends
-// through the site's SMTP settings, which only the master has.)
+// reach the master. The email type sends through the SMTP settings it is
+// given: the master's, or the copy an agent gets from the master.
 package notify
 
 import (
@@ -41,6 +41,11 @@ const (
 	AgentOffline Kind = "agent_offline"
 	// AgentOnline: an offline agent called the master again.
 	AgentOnline Kind = "agent_online"
+	// MasterUnreachable: an agent that may alert itself lost the master;
+	// it sends this itself, and the alerts of its monitors after it.
+	MasterUnreachable Kind = "master_unreachable"
+	// MasterReachable: such an agent reaches the master again.
+	MasterReachable Kind = "master_reachable"
 )
 
 // Event is what happened. It is stored in the notifications outbox as
@@ -155,14 +160,15 @@ func Render(ev Event, site Site) Message {
 			text = t.maintenanceEnded
 		}
 		msg.Text = fmt.Sprintf(text, title)
-	case AgentOffline, AgentOnline:
-		name, text := "", t.agentOffline
+	case AgentOffline, AgentOnline, MasterUnreachable, MasterReachable:
+		name := ""
 		if ev.Agent != nil {
 			name = ev.Agent.Name
 		}
-		if ev.Kind == AgentOnline {
-			text = t.agentOnline
-		}
+		text := map[Kind]string{
+			AgentOffline: t.agentOffline, AgentOnline: t.agentOnline,
+			MasterUnreachable: t.masterUnreachable, MasterReachable: t.masterReachable,
+		}[ev.Kind]
 		msg.Text = fmt.Sprintf(text, name)
 	default:
 		msg.Text = string(ev.Kind)

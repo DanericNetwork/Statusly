@@ -89,8 +89,14 @@ SELECT id, name, status, last_seen_at FROM agents ORDER BY lower(name), id;
 -- name: LockAgentResults :one
 -- Locks an agent while a batch of its results is stored, so two copies of
 -- one batch can't both pass the acked_seq check. FOR NO KEY UPDATE doesn't
--- block a monitor being assigned to the agent (FOR KEY SHARE).
-SELECT acked_seq FROM agents WHERE id = $1 FOR NO KEY UPDATE;
+-- block a monitor being assigned to the agent (FOR KEY SHARE). The local
+-- alert settings say which alerts the agent may have sent itself.
+SELECT acked_seq, allow_local_alerts, local_alert_channel_ids FROM agents WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: NotifyAgentLocalAlertsChanged :exec
+-- Sent inside a change to an agent's local alerts, so its long poll of
+-- GET /api/agent/v1/config answers on commit.
+SELECT pg_notify('agent_config_changed', sqlc.arg(agent_id)::bigint::text);
 
 -- name: SetAgentAckedSeq :exec
 UPDATE agents SET acked_seq = sqlc.arg(acked_seq) WHERE id = sqlc.arg(id);

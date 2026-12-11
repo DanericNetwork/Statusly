@@ -284,9 +284,9 @@ type outcome struct {
 	status  check.Status
 	message string
 	latency *int32
-	// sentBy is the agent that already sent the alert of the change this
-	// result makes, while it couldn't reach the master; "" queues it.
-	sentBy string
+	// sent says that the agent already sent the alert of the change this
+	// result makes, while it couldn't reach the master; nil queues it.
+	sent *notification.SentLocally
 }
 
 // apply writes one result of a locked monitor's locked location, in q's
@@ -321,7 +321,7 @@ func (s *Service) apply(ctx context.Context, q *store.Queries, m store.Monitor, 
 	if maintenance {
 		return nil
 	}
-	return settle(ctx, q, m, r.at, r.message, r.sentBy)
+	return settle(ctx, q, m, r.at, r.message, r.sent)
 }
 
 // setLocationState stores a location's state.
@@ -335,10 +335,11 @@ func setLocationState(ctx context.Context, q *store.Queries, id int64, location 
 // settle derives a locked monitor's status from its locations, in q's
 // transaction, and when that differs from m's records the change and
 // queues its alerts. message says why, such as the last check's message;
-// sentBy is the agent that already sent the alerts, or "" to queue them.
-// The change happens at at, but never before the monitor's last change, so
-// the events stay in order when an agent delivers results it held back.
-func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time, message, sentBy string) error {
+// sent says which alerts an agent already sent itself, or nil to queue
+// them all. The change happens at at, but never before the monitor's last
+// change, so the events stay in order when an agent delivers results it
+// held back.
+func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time, message string, sent *notification.SentLocally) error {
 	locations, err := q.ListMonitorLocationStates(ctx, m.ID)
 	if err != nil {
 		return err
@@ -360,7 +361,7 @@ func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time
 	if err := recordChange(ctx, q, m.ID, m.Status, overall, at, message); err != nil {
 		return err
 	}
-	return queueAlert(ctx, q, m, overall, at, message, sentBy)
+	return queueAlert(ctx, q, m, overall, at, message, sent)
 }
 
 // queueAlert queues the alerts for a change of a monitor's status, in q's
@@ -368,7 +369,7 @@ func settle(ctx context.Context, q *store.Queries, m store.Monitor, at time.Time
 // after being down with how long that lasted. A first success (pending to
 // up) is no news. The monitor's retries already keep a flapping target
 // from alerting on every failed check.
-func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to string, at time.Time, reason, sentBy string) error {
+func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to string, at time.Time, reason string, sent *notification.SentLocally) error {
 	ev := notify.Event{At: at, Monitor: &notify.Monitor{ID: m.ID, Name: m.Name}}
 	switch {
 	case to == StatusDown:
@@ -379,7 +380,7 @@ func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to strin
 	default:
 		return nil
 	}
-	return notification.QueueMonitorEvent(ctx, q, m.ID, ev, sentBy)
+	return notification.QueueMonitorEvent(ctx, q, m.ID, ev, sent)
 }
 
 // recordChange writes a change of a monitor's status to monitor_events and

@@ -53,6 +53,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
+	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
 )
 
 // version is set at build time with -ldflags "-X main.version=${VERSION}".
@@ -223,6 +224,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:    logger,
 	})
 	hub := events.New(pool, logger)
+	pages := statuspage.New(pool, logger)
 
 	// Background work stops with ctx; serve waits for it before closing
 	// the pool.
@@ -256,7 +258,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a), hub.Routes(a)))
+	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
+		hub.Routes(a), pages.Routes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

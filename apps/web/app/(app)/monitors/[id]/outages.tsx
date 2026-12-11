@@ -1,8 +1,10 @@
 "use client";
 
+import { SirenIcon } from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { CreateIncidentDialog, type IncidentPrefill } from "@/components/incidents/create-incident-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,6 +47,7 @@ function merge(shown: OutagesPage | null, first: OutagesPage): OutagesPage {
 
 // The monitor's outages, newest first: when each started and ended, how long
 // it lasted and why. The first page is read again each time `reload` changes.
+// Each can open an incident about this monitor from when it started.
 export function Outages({ monitorId, reload }: { monitorId: number; reload: number }) {
   const t = useTranslations("Monitor");
   const format = useFormatter();
@@ -53,6 +56,8 @@ export function Outages({ monitorId, reload }: { monitorId: number; reload: numb
   const [page, setPage] = useState<OutagesPage | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [incidentOpen, setIncidentOpen] = useState(false);
+  const [prefill, setPrefill] = useState<IncidentPrefill>({});
 
   useEffect(() => {
     let current = true;
@@ -105,6 +110,9 @@ export function Outages({ monitorId, reload }: { monitorId: number; reload: numb
               <TableHead>{t("ended")}</TableHead>
               <TableHead className="text-right">{t("duration")}</TableHead>
               <TableHead>{t("message")}</TableHead>
+              <TableHead className="w-12">
+                <span className="sr-only">{t("actions")}</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -120,6 +128,19 @@ export function Outages({ monitorId, reload }: { monitorId: number; reload: numb
                 <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground" title={o.message}>
                   {o.message || "—"}
                 </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setPrefill({ monitorIds: [monitorId], startedAt: o.started_at });
+                      setIncidentOpen(true);
+                    }}
+                  >
+                    <SirenIcon />
+                    {t("createIncident")}
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -131,6 +152,7 @@ export function Outages({ monitorId, reload }: { monitorId: number; reload: numb
           {t("showMore")}
         </Button>
       )}
+      <CreateIncidentDialog open={incidentOpen} onOpenChange={setIncidentOpen} initial={prefill} />
     </div>
   );
 }

@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
+	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 )
@@ -146,13 +148,24 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:     logger,
 	})
 
+	// Background work stops with ctx; serve waits for it before closing
+	// the pool.
+	var background sync.WaitGroup
+	defer background.Wait()
+	hk := housekeeping.New(pool, logger,
+		housekeeping.Job{Name: "prune_login_attempts", Every: time.Hour, Run: a.PruneLoginAttempts},
+	)
+	background.Go(func() { hk.Run(ctx) })
+
 	srv := server.New(server.Config{
 		Addr:    addr,
 		Version: version,
 		Logger:  logger,
 		Ready:   pool.Ping,
 	}, mergeRoutes(a.Routes()))
-	return srv.Run(ctx)
+	err = srv.Run(ctx)
+	stop() // if the server failed on its own, stop the background work too
+	return err
 }
 
 // loadSettings opens the settings and makes the log level follow log_level.

@@ -73,6 +73,8 @@ type browser struct {
 	e    *env
 	c    *http.Client
 	csrf string
+	// ip, when set, is sent as X-Forwarded-For, as Caddy would.
+	ip string
 }
 
 func (e *env) browser() *browser {
@@ -106,6 +108,9 @@ func (b *browser) do(method, path string, body any) answer {
 	req, _ := http.NewRequestWithContext(b.e.t.Context(), method, baseURL.String()+path, r)
 	if b.csrf != "" {
 		req.Header.Set(CSRFHeader, b.csrf)
+	}
+	if b.ip != "" {
+		req.Header.Set("X-Forwarded-For", b.ip)
 	}
 	resp, err := b.c.Do(req)
 	if err != nil {

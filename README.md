@@ -30,6 +30,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
+  internal/setup/      first-run setup: the setup token, the gate and the wizard API
   internal/clientip/   the visitor's address behind Caddy, for rate limits
   internal/housekeeping/ scheduled jobs, once across all backends
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
@@ -294,6 +295,28 @@ member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handl
 
 A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `member`.
 
+## First-run setup
+
+`backend/internal/setup` keeps the API closed until the first-run setup is finished, and serves the setup wizard's API.
+
+* **The gate.** Until setup is finished, every route answers `503 {"error": "setup is not finished", "setup_url": "/setup"}`, and a browser (`Accept: text/html`) is redirected to `/setup`. Open: `/healthz`, `/readyz`, everything under `/api/setup` (the test buttons included), `/api/auth/csrf`, `/api/auth/me` and `/api/auth/logout`. Once setup is finished, the gate costs nothing.
+* **The setup token.** On first start `serve` generates a token, stores it encrypted in `setup_state`, and logs it on every start until setup is done: `docker compose logs backend | grep setup_token`. `SETUP_TOKEN` in `.env` (16 characters or more) overrides it and is never logged. Every wizard call sends it in `X-Setup-Token`: no token or a wrong one gets `401` (`setup_token_required`, `setup_token_invalid`). The tenth wrong token in 15 minutes locks the wizard for 15 minutes: every call, with any token, then gets `429` (`too_many_attempts`) with `Retry-After`. The count lives in Postgres, so it holds across restarts and backends.
+* **Steps**, in order: `token` (the version, whether the database answers and whether every migration ran), `admin` (the first admin account), `site` (name, public URL, default language, time zone, sign-up, noindex), the optional integrations, and `review`. Each step is `green`, `amber` (an optional step not filled in) or `red`. `site` stays red until there is a public URL. An integration is a `setup.Step` in `setup.Config.Integrations`, with its test buttons in `setup.Config.Tests`; the email ticket adds the first one.
+* **Each step saves as it goes**, so a reload resumes at `current_step`: the first step that is neither green nor skipped. A setting set in `.env` comes back with `"source": "env", "locked": true`, so the wizard can show it read-only with a "from .env" badge.
+* **Finishing** sets `setup_state.setup_completed_at` and deletes the stored token. The wizard's routes then answer `404`; only `GET /api/setup/status` stays.
+
+| Route | Token | What it does |
+| -- | -- | -- |
+| `GET /api/setup/status` | | `{"completed", "token_from_env"}`, at any time |
+| `GET /api/setup` | yes | `{"current_step", "steps"}`; a step is `{"name", "status", "optional", "skipped"}` plus `settings` (as `Describe` gives them), `tests`, or for `token` its `checks` (`{"version", "database", "migrations"}`) |
+| `PUT /api/setup/steps/admin` | yes | `{"email", "password", "password_confirm"}` → `201 {"user", "csrf_token"}`, signed in at once; `422` with `fields`; `409` with `"code": "admin_exists"` once an admin exists |
+| `PUT /api/setup/steps/{step}` | yes | `{"settings": {"key": value}}`, `null` resets to the default → the step. Valid values are saved even when others are not; those come back with `422` and `fields` |
+| `POST /api/setup/steps/{step}/skip` | yes | Optional steps only → the step; `409` with `"code": "step_required"`. Saving the step later takes the skip back |
+| `POST /api/setup/test/{thing}` | yes | `{"ok": true}` or `{"ok": false, "error"}`; `409` with `"code": "test_not_ready"` when the test can't run yet |
+| `POST /api/setup/finish` | yes | `{"completed": true}`; `409` with `"code": "setup_incomplete"` and `steps` while a step is red |
+
+The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a cross-site form can't send.
+
 ## Housekeeping
 
 `statusly serve` runs scheduled jobs from a ticker (`backend/internal/housekeeping`) that looks for due jobs at start and every minute. Every backend runs the ticker, but a job runs once per interval across all of them: the backend takes `pg_try_advisory_lock` for the job (the others skip it rather than wait), checks the job's last start in `housekeeping_runs`, then runs it and records when it finished and any error. A panic in a job is recovered, logged and recorded like an error. On shutdown a running job sees the cancellation, and `serve` waits for it.
@@ -310,7 +333,7 @@ The backend is one binary, `statusly`:
 
 | Command | What it does |
 | -- | -- |
-| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, then runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
+| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
 | `statusly migrate` | Applies pending migrations and exits. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |

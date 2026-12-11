@@ -37,3 +37,11 @@ DELETE FROM sessions WHERE user_id = $1;
 
 -- name: DeleteExpiredUserSessions :exec
 DELETE FROM sessions WHERE user_id = $1 AND expires_at <= sqlc.arg(now)::timestamptz;
+
+-- name: AdminExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin');
+
+-- name: LockFirstAdmin :exec
+-- Held until the transaction ends, so two first-admin requests can't both
+-- find no admin and both make one.
+SELECT pg_advisory_xact_lock(7106283401);

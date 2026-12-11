@@ -45,6 +45,17 @@ type Setting struct {
 	UpdatedAt time.Time
 }
 
+type SetupState struct {
+	ID               bool
+	TokenCiphertext  *string
+	SkippedSteps     []string
+	TokenFailures    int32
+	TokenFailedAt    *time.Time
+	TokenLockedUntil *time.Time
+	SetupCompletedAt *time.Time
+	CreatedAt        time.Time
+}
+
 type User struct {
 	ID           int64
 	Email        string

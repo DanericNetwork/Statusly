@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import type { PublicDay, PublicStatusPage } from "@/lib/public-status";
+import type { PublicDay, PublicIncident, PublicStatusPage } from "@/lib/public-status";
 import { renderWithProviders } from "@/test/render";
 
 import { StatusPageView } from "./status-page-view";
@@ -9,11 +9,21 @@ import { AVAILABLE_STYLES } from "./styles";
 
 // 90 days ending 2026-12-11; day(i) gives the checks, up and response time
 // of day i (0 is the oldest).
-function history(day: (i: number) => Omit<PublicDay, "at">): PublicDay[] {
-  return Array.from({ length: 90 }, (_, i) => ({ at: new Date(Date.UTC(2026, 8, 13 + i)).toISOString(), ...day(i) }));
+function history(day: (i: number) => Omit<PublicDay, "at" | "incidents">): PublicDay[] {
+  return Array.from({ length: 90 }, (_, i) => ({ at: new Date(Date.UTC(2026, 8, 13 + i)).toISOString(), incidents: [], ...day(i) }));
 }
 
 const none = { checks: 0, up: 0, latency_ms: null };
+
+const INCIDENT: PublicIncident = {
+  title: "Slow API responses",
+  impact: "major",
+  status: "identified",
+  started_at: "2026-12-11T08:00:00Z",
+  resolved_at: null,
+  monitors: ["API"],
+  updates: [{ status: "identified", message: "A **database** index is missing.", created_at: "2026-12-11T08:30:00Z" }],
+};
 
 const PAGE: PublicStatusPage = {
   title: "Acme Cloud",
@@ -27,6 +37,17 @@ const PAGE: PublicStatusPage = {
   history_days: 90,
   logo_url: null,
   status: "partial_outage",
+  incidents: [INCIDENT],
+  maintenance: [
+    {
+      title: "Database upgrade",
+      description: "The portal may be slow.",
+      starts_at: "2026-12-13T01:00:00Z",
+      ends_at: "2026-12-13T03:00:00Z",
+      active: false,
+      monitors: ["Customer portal", "API"],
+    },
+  ],
   groups: [
     {
       name: "Websites",
@@ -36,6 +57,7 @@ const PAGE: PublicStatusPage = {
           // response times on day 85.
           name: "Customer portal",
           status: "up",
+          incident_impact: null,
           uptime: 97.5,
           latency_ms: 120,
           days: history((i) =>
@@ -45,13 +67,17 @@ const PAGE: PublicStatusPage = {
         {
           name: "API",
           status: "down",
+          incident_impact: "major",
           uptime: 50,
           latency_ms: 300,
           days: history((i) => (i < 88 ? none : { checks: 4, up: i === 89 ? 0 : 4, latency_ms: 300 })),
         },
       ],
     },
-    { name: "", monitors: [{ name: "Legacy", status: "paused", uptime: null, latency_ms: null, days: history(() => none) }] },
+    {
+      name: "",
+      monitors: [{ name: "Legacy", status: "maintenance", incident_impact: null, uptime: null, latency_ms: null, days: history(() => none) }],
+    },
   ],
 };
 
@@ -71,6 +97,62 @@ describe("StatusPageView", () => {
       expect(screen.queryByText(/uptime|in 30 days/)).not.toBeInTheDocument();
       expect(screen.queryByText(/avg\./)).not.toBeInTheDocument();
     });
+
+    it("shows the incidents and maintenance above the monitors, and marks the monitors they affect", () => {
+      renderWithProviders(<StatusPageView page={{ ...PAGE, style }} />);
+      const notices = screen.getByRole("region", { name: "Incidents and maintenance" });
+      const [incident, maintenance] = within(notices).getAllByRole("article");
+      expect(within(incident).getByRole("heading", { name: "Slow API responses" })).toBeInTheDocument();
+      expect(incident).toHaveTextContent("Major impact · Identified");
+      expect(within(incident).getByText("database").tagName).toBe("STRONG");
+      expect(incident).toHaveTextContent("Affects API");
+      expect(within(maintenance).getByRole("heading", { name: "Database upgrade" })).toBeInTheDocument();
+      expect(maintenance).toHaveTextContent("Scheduled maintenance");
+      expect(maintenance).toHaveTextContent("Affects Customer portal and API");
+      // The notices come before the monitors.
+      expect(notices.compareDocumentPosition(screen.getByText("Customer portal", { selector: ":not(article *)" }))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      // Only the affected monitor is marked; the one in maintenance says so.
+      expect(screen.getAllByText("Ongoing incident")).toHaveLength(1);
+      expect(screen.getAllByText("Under maintenance").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("shows maintenance times in the visitor's time zone, not the site's", () => {
+    const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...resolved.call(this), timeZone: "America/New_York" };
+    });
+    try {
+      renderWithProviders(<StatusPageView page={PAGE} />);
+      const maintenance = screen.getAllByRole("article")[1];
+      // 01:00 to 03:00 UTC is the evening before in New York.
+      expect(maintenance.textContent?.replace(/\s+/g, " ")).toContain("Dec 12, 8:00 PM – 10:00 PM EST");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("shows an open incident's latest update, with the earlier ones folded away", () => {
+    const updates: PublicIncident["updates"] = [
+      { status: "monitoring", message: "A fix is out.", created_at: "2026-12-11T10:00:00Z" },
+      { status: "identified", message: "Found it.", created_at: "2026-12-11T09:00:00Z" },
+      { status: "investigating", message: "Looking into it.", created_at: "2026-12-11T08:00:00Z" },
+    ];
+    renderWithProviders(<StatusPageView page={{ ...PAGE, maintenance: [], incidents: [{ ...INCIDENT, status: "monitoring", updates }] }} />);
+    const incident = screen.getByRole("article");
+    expect(incident).toHaveTextContent("A fix is out.");
+    const earlier = within(incident).getByText("2 earlier updates").closest("details")!;
+    expect(earlier).not.toHaveAttribute("open");
+    expect(earlier).toHaveTextContent("Found it.");
+    expect(earlier).toHaveTextContent("Looking into it.");
+  });
+
+  it("shows no notices without incidents or maintenance", () => {
+    renderWithProviders(<StatusPageView page={{ ...PAGE, status: "degraded", incidents: [], maintenance: [] }} />);
+    expect(screen.queryByRole("region", { name: "Incidents and maintenance" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Some systems have problems");
   });
 
   it("shows the list's uptime over the last 30 days, whatever the page's history", () => {
@@ -84,12 +166,13 @@ describe("StatusPageView", () => {
             {
               name: "Portal",
               status: "up",
+              incident_impact: null,
               uptime: 50,
               latency_ms: null,
               // All down for 60 days, then all up.
               days: history((i) => ({ checks: 10, up: i < 60 ? 0 : 10, latency_ms: null })),
             },
-            { name: "Legacy", status: "paused", uptime: null, latency_ms: null, days: history(() => none) },
+            { name: "Legacy", status: "paused", incident_impact: null, uptime: null, latency_ms: null, days: history(() => none) },
           ],
         },
       ],
@@ -105,9 +188,9 @@ describe("StatusPageView", () => {
     const [portal, api, legacy] = screen.getAllByRole("listitem");
     expect(within(portal).getByText("avg. 120 ms")).toBeInTheDocument();
     // Days 80 to 84, then 86 to 89: two pieces of line.
-    expect(portal.querySelector("path")?.getAttribute("d")?.match(/M/g)).toHaveLength(2);
+    expect(portal.querySelector("svg:not(.lucide) path")?.getAttribute("d")?.match(/M/g)).toHaveLength(2);
     // All days alike: a flat line through the middle.
-    expect(api.querySelector("path")?.getAttribute("d")).toBe("M98.88 16L98.88 16L100 16");
+    expect(api.querySelector("svg:not(.lucide) path")?.getAttribute("d")).toBe("M98.88 16L98.88 16L100 16");
     expect(legacy.querySelector("svg")).toBeNull();
   });
 });

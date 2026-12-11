@@ -7,9 +7,10 @@ import { publicStatusUrl } from "@/lib/public-status";
 // answers 404. The backend's GET /api/setup/status says which. Setup never
 // opens again once finished, so a finished answer is kept.
 //
-// A public status page (/status/<slug>) answers 404 when the backend has no
-// published page there. The page streams, and a stream has sent its 200
-// before the page knows, so the check happens here, before rendering.
+// A public status page (/status/<slug>, and its /history) answers 404 when
+// the backend has no published page there. The page streams, and a stream
+// has sent its 200 before the page knows, so the check happens here,
+// before rendering.
 
 const STATUS_TIMEOUT_MS = 2000;
 
@@ -69,7 +70,7 @@ export async function proxy(request: NextRequest) {
   if (done === false && !isSetupPath(pathname)) {
     return NextResponse.redirect(new URL("/setup", request.url));
   }
-  const slug = /^\/status\/([^/]+)\/?$/.exec(pathname)?.[1];
+  const slug = /^\/status\/([^/]+)(?:\/history)?\/?$/.exec(pathname)?.[1];
   if (slug !== undefined && (await statusPagePublished(slug, request)) === false) {
     // As with /setup: no page lives at the rewritten path.
     return NextResponse.rewrite(new URL("/_status-page-not-found", request.url));

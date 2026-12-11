@@ -9,7 +9,8 @@ import { bucketShade } from "@/components/monitors/uptime-bar";
 import type { PublicDay, PublicMonitor } from "@/lib/public-status";
 
 import type { StyleProps } from ".";
-import { Groups, useUptimeFormat } from "./shared";
+import { IMPACT_TONES } from "../impact";
+import { Groups, IncidentMark, MaintenanceMark, useUptimeFormat } from "./shared";
 
 // The default style: the groups one under the other, each monitor a row
 // with its status, uptime and a bar per day of history.
@@ -52,7 +53,10 @@ function MonitorRow({
     <li className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-3">
         <StatusDot status={monitor.status} label={t(`monitor.${monitor.status}`)} />
-        <span className="min-w-0 flex-1 truncate font-medium">{monitor.name}</span>
+        <span className="min-w-0 truncate font-medium">{monitor.name}</span>
+        <IncidentMark monitor={monitor} />
+        <MaintenanceMark monitor={monitor} />
+        <span className="flex-1" />
         <span className="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums">
           {showLatency && monitor.latency_ms !== null && (
             <span>{t("latency", { ms: format.number(Math.round(monitor.latency_ms)) })}</span>
@@ -73,9 +77,10 @@ function MonitorRow({
 }
 
 // One bar per day, oldest on the left. Pointing at a day (or tapping it)
-// shows its date and checks above it; screen readers get the summary in
-// label. The tooltip slides from the bar's left edge to its right as the
-// day does, so it never sticks out of the page.
+// shows its date, checks and the incidents that affected the monitor that
+// day above it; screen readers get the summary in label. The tooltip
+// slides from the bar's left edge to its right as the day does, so it
+// never sticks out of the page.
 function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
   const t = useTranslations("PublicStatus");
   const format = useFormatter();
@@ -118,7 +123,7 @@ function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
       {day && active !== null && (
         <div
           aria-hidden
-          className="pointer-events-none absolute bottom-full z-10 mb-2 border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-node"
+          className="pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-64 border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-node"
           style={{
             left: `${((active + 0.5) / days.length) * 100}%`,
             transform: `translateX(-${days.length > 1 ? (active / (days.length - 1)) * 100 : 50}%)`,
@@ -128,6 +133,16 @@ function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
           <p className="text-muted-foreground">
             {day.checks === 0 ? t("dayNoChecks") : t("dayChecks", { up: day.up, checks: day.checks })}
           </p>
+          {day.incidents.length > 0 && (
+            <ul className="mt-1 flex flex-col gap-0.5 border-t pt-1">
+              {day.incidents.map((incident, i) => (
+                <li key={i} className="flex items-baseline gap-1.5">
+                  <span className={cn("size-2 shrink-0 translate-y-px rounded-full", IMPACT_TONES[incident.impact].dot)} />
+                  {incident.title}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>

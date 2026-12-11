@@ -1124,6 +1124,7 @@
   "PublicStatus": {
     "overall": {
       "operational": "Alle Systeme funktionieren",
+      "degraded": "Einige Systeme haben Probleme",
       "partial_outage": "Einige Systeme sind gestört",
       "major_outage": "Alle Systeme sind gestört",
       "unknown": "Noch kein Status"
@@ -1146,7 +1147,33 @@
     "today": "Heute",
     "empty": "Noch keine Monitore auf dieser Seite.",
     "updated": "Aktualisiert um {time}",
-    "metaDescription": "Der aktuelle Status und die Verfügbarkeit von {title}."
+    "metaDescription": "Der aktuelle Status und die Verfügbarkeit von {title}.",
+    "notices": "Vorfälle und Wartung",
+    "impact": {
+      "none": "Keine Auswirkung",
+      "minor": "Geringe Auswirkung",
+      "major": "Große Auswirkung",
+      "critical": "Kritische Auswirkung"
+    },
+    "affects": "Betrifft {monitors}",
+    "timeRange": "{from} bis {to}",
+    "earlierUpdates": "{count, plural, one {# früheres Update} other {# frühere Updates}}",
+    "maintenance": {
+      "active": "Wartung läuft",
+      "scheduled": "Geplante Wartung",
+      "done": "Wartung abgeschlossen"
+    },
+    "incidentMark": "Laufender Vorfall",
+    "historyLink": "Frühere Vorfälle und Wartungen",
+    "historyTitle": "Verlauf",
+    "historyMetaTitle": "Verlauf · {title}",
+    "historyDescription": "Vorfälle und Wartungen der letzten 90 Tage.",
+    "historyEmpty": "Keine Vorfälle oder Wartungen in den letzten 90 Tagen.",
+    "historyBack": "Aktueller Status",
+    "historyPages": "Seiten des Verlaufs",
+    "historyNewer": "Neuer",
+    "historyOlder": "Älter",
+    "historyPage": "Seite {page} von {pages}"
   },
   "Maintenance": {
     "title": "Wartung",

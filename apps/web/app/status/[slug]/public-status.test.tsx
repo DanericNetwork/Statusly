@@ -10,13 +10,14 @@ const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // 30 days ending 2026-12-11, with checks on the last two: all up, then one
-// down of four.
+// down of four, during an incident.
 function days(): PublicDay[] {
   return Array.from({ length: 30 }, (_, i) => ({
     at: new Date(Date.UTC(2026, 10, 12 + i)).toISOString(),
     checks: i === 28 ? 2 : i === 29 ? 4 : 0,
     up: i === 28 ? 2 : i === 29 ? 3 : 0,
     latency_ms: null,
+    incidents: i === 29 ? [{ title: "Slow logins", impact: "minor" as const }] : [],
   }));
 }
 
@@ -34,12 +35,21 @@ const PAGE: PublishedStatusPage = {
   logo_url: null,
   favicon_url: null,
   status: "operational",
+  incidents: [],
+  maintenance: [],
   groups: [
     {
       name: "Websites",
       monitors: [
-        { name: "Customer portal", status: "up", uptime: 83.333, latency_ms: null, days: days() },
-        { name: "Docs", status: "up", uptime: null, latency_ms: null, days: days().map((d) => ({ ...d, checks: 0, up: 0 })) },
+        { name: "Customer portal", status: "up", incident_impact: null, uptime: 83.333, latency_ms: null, days: days() },
+        {
+          name: "Docs",
+          status: "up",
+          incident_impact: null,
+          uptime: null,
+          latency_ms: null,
+          days: days().map((d) => ({ ...d, checks: 0, up: 0, incidents: [] })),
+        },
       ],
     },
   ],
@@ -86,9 +96,10 @@ describe("PublicStatus", () => {
     expect(screen.getByText("Questions? Mail us.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Language" })).toBeInTheDocument();
     expect(screen.getByText(/^Updated /)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Past incidents and maintenance" })).toHaveAttribute("href", "/status/acme/history");
   });
 
-  it("shows a day's checks while pointing at it", () => {
+  it("shows a day's checks and incidents while pointing at it", () => {
     mockBackend(() => json(200, { status_page: PAGE }));
     renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
 
@@ -98,10 +109,12 @@ describe("PublicStatus", () => {
     fireEvent.pointerMove(bar, { clientX: 295, pointerType: "mouse" });
     expect(screen.getByText("Dec 11, 2026")).toBeInTheDocument();
     expect(screen.getByText("3 of 4 checks up")).toBeInTheDocument();
+    expect(screen.getByText("Slow logins")).toBeInTheDocument();
 
     fireEvent.pointerMove(bar, { clientX: 5, pointerType: "mouse" });
     expect(screen.getByText("Nov 12, 2026")).toBeInTheDocument();
     expect(screen.getByText("No checks")).toBeInTheDocument();
+    expect(screen.queryByText("Slow logins")).not.toBeInTheDocument();
 
     fireEvent.pointerLeave(bar, { pointerType: "mouse" });
     expect(screen.queryByText("Nov 12, 2026")).not.toBeInTheDocument();

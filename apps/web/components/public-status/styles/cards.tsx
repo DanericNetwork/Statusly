@@ -6,7 +6,7 @@ import { StatusDot } from "@/components/monitors/status-dot";
 import type { PublicDay, PublicMonitor } from "@/lib/public-status";
 
 import type { StyleProps } from ".";
-import { Groups, useUptimeFormat } from "./shared";
+import { Groups, IncidentMark, useUptimeFormat } from "./shared";
 
 // A grid of tiles, one per monitor: its status, uptime and, when the page
 // shows response times, a sparkline of the daily average. The grid follows
@@ -58,6 +58,7 @@ function MonitorCard({
           <StatusDot status={monitor.status} />
           {t(`monitor.${monitor.status}`)}
         </span>
+        <IncidentMark monitor={monitor} />
       </div>
       {showUptime && (
         <p className="font-mono text-sm tabular-nums">{percent === null ? t("historyNone", { days }) : t("uptime", { percent })}</p>

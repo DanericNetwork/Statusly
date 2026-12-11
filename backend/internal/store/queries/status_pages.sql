@@ -139,3 +139,32 @@ SELECT i.content_type, i.data, i.updated_at
 FROM status_page_images i
 JOIN status_pages p ON p.id = i.status_page_id
 WHERE p.slug = $1 AND p.published AND i.kind = $2;
+
+-- name: ListStatusPageIncidents :many
+-- The incidents a page shows that are open, or were resolved at or after
+-- since: open ones first, the latest to start on top, then resolved ones,
+-- the latest to be resolved on top.
+SELECT i.*
+FROM incidents i
+JOIN incident_status_pages isp ON isp.incident_id = i.id
+WHERE isp.status_page_id = sqlc.arg(status_page_id)
+    AND (i.resolved_at IS NULL OR i.resolved_at >= sqlc.arg(since)::timestamptz)
+ORDER BY i.resolved_at IS NOT NULL, coalesce(i.resolved_at, i.started_at) DESC, i.id DESC;
+
+-- name: ListStatusPageIncidentMonitors :many
+-- Which of a page's monitors each incident in incident_ids affects, in
+-- the page's order. Affected monitors that aren't on the page don't show.
+SELECT im.incident_id, im.monitor_id
+FROM incident_monitors im
+JOIN status_page_monitors spm ON spm.monitor_id = im.monitor_id AND spm.status_page_id = sqlc.arg(status_page_id)
+JOIN status_page_groups g ON g.id = spm.group_id
+WHERE im.incident_id = ANY(sqlc.arg(incident_ids)::bigint[])
+ORDER BY im.incident_id, g.position, spm.position;
+
+-- name: ListPublicIncidentUpdates :many
+-- The timelines of the incidents in incident_ids, newest first, without
+-- their authors: a status page doesn't say who wrote an update.
+SELECT incident_id, status, message, created_at
+FROM incident_updates
+WHERE incident_id = ANY(sqlc.arg(incident_ids)::bigint[])
+ORDER BY incident_id, created_at DESC, id DESC;

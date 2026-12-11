@@ -62,11 +62,19 @@ type Me struct {
 }
 
 // Config is the answer of GET /api/agent/v1/config: the monitors an agent
-// runs. Revision changes exactly when the monitors do; it is also the
-// ETag.
+// runs, the maintenance windows that cover them and, when the agent may
+// send alerts itself, what it needs for that. Revision changes exactly when
+// any of it does; it is also the ETag.
 type Config struct {
-	Revision string    `json:"revision"`
-	Monitors []Monitor `json:"monitors"`
+	Revision    string              `json:"revision"`
+	Monitors    []Monitor           `json:"monitors"`
+	Maintenance []MaintenanceWindow `json:"maintenance"`
+	// LocalAlerts is nil unless an admin turned local alerts on for this
+	// agent and the config travels over TLS.
+	LocalAlerts *LocalAlerts `json:"local_alerts"`
+	// LocalAlertsWithheld says why LocalAlerts is nil although local
+	// alerts are on, such as a call over plain http; "" otherwise.
+	LocalAlertsWithheld string `json:"local_alerts_withheld,omitempty"`
 }
 
 // Monitor is a monitor as an agent gets it: what to check and how, with
@@ -79,6 +87,94 @@ type Monitor struct {
 	IntervalSeconds int32           `json:"interval_seconds"`
 	TimeoutSeconds  int32           `json:"timeout_seconds"`
 	Retries         int32           `json:"retries"`
+}
+
+// MaintenanceWindow is an enabled maintenance window, in effect or still
+// to come, that covers some of the agent's monitors: its rule, which the
+// agent applies with internal/maintenance/schedule, as the master does.
+type MaintenanceWindow struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	// Recurrence is "once", "daily", "weekly" or "monthly".
+	Recurrence string `json:"recurrence"`
+	// StartsAt is a wall-clock time in TimeZone, as 2006-01-02T15:04:05.
+	StartsAt        string `json:"starts_at"`
+	DurationMinutes int32  `json:"duration_minutes"`
+	// Weekdays (0 is Sunday) are the days a weekly window runs on.
+	Weekdays []int32 `json:"weekdays"`
+	// DayOfMonth is the day a monthly window runs on, else 0.
+	DayOfMonth int32  `json:"day_of_month"`
+	TimeZone   string `json:"time_zone"`
+	// EndedOccurrence is the start of an occurrence ended early, which no
+	// longer counts, or nil.
+	EndedOccurrence *time.Time `json:"ended_occurrence"`
+	// MonitorIDs are the agent's monitors the window covers.
+	MonitorIDs []int64 `json:"monitor_ids"`
+}
+
+// LocalAlerts is what an agent needs to send alerts itself while it can't
+// reach the master: the channels an admin picked for it, with their
+// secrets in the clear, and the settings their types need. The agent keeps
+// it encrypted (see internal/agent).
+type LocalAlerts struct {
+	// Agent is the agent as its alerts name it, kept up to date when an
+	// admin renames it.
+	Agent    Agent     `json:"agent"`
+	Site     Site      `json:"site"`
+	Channels []Channel `json:"channels"`
+	// SMTP is set only when one of the channels is an email channel.
+	SMTP *SMTP `json:"smtp,omitempty"`
+	// WebPush is set only when one of the channels is a webpush channel.
+	WebPush *WebPush `json:"webpush,omitempty"`
+}
+
+// Site is what rendering a message needs to know about the site.
+type Site struct {
+	Name string `json:"name"`
+	// Language is the site's default language: "nl", "en" or "de".
+	Language  string `json:"language"`
+	PublicURL string `json:"public_url"`
+	// TimeZone is the site's time zone, such as "Europe/Amsterdam".
+	TimeZone string `json:"time_zone"`
+}
+
+// Channel is an enabled notification channel the agent may alert through.
+// Config is the channel type's config with its secrets in the clear.
+type Channel struct {
+	ID     int64           `json:"id"`
+	Name   string          `json:"name"`
+	Type   string          `json:"type"`
+	Config json.RawMessage `json:"config"`
+	// MonitorIDs are the agent's monitors whose alerts go to this
+	// channel.
+	MonitorIDs []int64 `json:"monitor_ids"`
+	// Subscriptions are the devices a webpush channel sends to.
+	Subscriptions []PushSubscription `json:"subscriptions,omitempty"`
+}
+
+// SMTP is the site's mail server, for email channels.
+type SMTP struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	From     string `json:"from"`
+	// Security is "starttls", "tls" or "none".
+	Security string `json:"security"`
+}
+
+// WebPush is the site's VAPID key pair, for webpush channels.
+type WebPush struct {
+	PrivateKey string `json:"private_key"`
+	Subject    string `json:"subject"`
+}
+
+// PushSubscription is one device a webpush channel sends to.
+type PushSubscription struct {
+	ID       int64  `json:"id"`
+	Endpoint string `json:"endpoint"`
+	P256dh   string `json:"p256dh"`
+	Auth     string `json:"auth"`
 }
 
 // Batch is the body of POST /api/agent/v1/results.

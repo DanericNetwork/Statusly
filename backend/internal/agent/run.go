@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/DanericNetwork/statusly/backend/internal/agent/buffer"
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/state"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
 )
 
 // Backoff while the master is unreachable: from minBackoff, doubling up
@@ -34,6 +36,14 @@ type Options struct {
 	// Limits bound the results kept while the master is unreachable.
 	Limits buffer.Limits
 	Logger *slog.Logger
+	// Notifiers holds the channel types the agent sends local alerts
+	// through, other than email and webpush, which it sets up from its
+	// config.
+	Notifiers *notify.Registry
+	// MasterGrace is how long the master may be unreachable before the
+	// agent alerts itself; zero means DefaultMasterGrace. It must be
+	// longer than a config poll waits.
+	MasterGrace time.Duration
 	// HTTPClient calls the master; nil means a default one.
 	HTTPClient *http.Client
 	// PollWait is how long a config poll waits for a change; zero means
@@ -72,44 +82,90 @@ func Run(ctx context.Context, opts Options) error {
 	if httpClient == nil {
 		httpClient = newHTTPClient()
 	}
+	notifiers := opts.Notifiers
+	if notifiers == nil {
+		notifiers = notify.NewRegistry()
+	}
 	r := &runner{
 		dir:        opts.StateDir,
 		cred:       cred,
+		key:        localAlertsKey(cred),
 		buf:        buf,
 		checks:     opts.Checks,
 		containers: opts.Containers,
+		notifiers:  notifiers,
+		version:    opts.Version,
 		log:        log.With("agent_id", cred.AgentID),
 		client:     &client{http: httpClient, master: cred.Master, bearer: cred.Credential, userAgent: agentapi.UserAgent(opts.Version)},
 		pollWait:   opts.PollWait,
+		grace:      opts.MasterGrace,
 		states:     map[int64]state.Location{},
+		downSince:  map[int64]time.Time{},
 		monitors:   map[int64]agentapi.Monitor{},
 		wake:       make(chan struct{}, 1),
 	}
 	if r.pollWait <= 0 {
 		r.pollWait = agentapi.PollInterval
 	}
+	if r.grace <= 0 {
+		r.grace = DefaultMasterGrace
+	}
+	// Counting from the start, an agent that starts while the master is
+	// down alerts after the grace period too.
+	r.contact.Store(time.Now().UnixNano())
 	r.log.Info("agent starting", "name", cred.AgentName, "master", cred.Master, "version", opts.Version)
 	return r.run(ctx)
 }
 
 // runner is one Run.
 type runner struct {
-	dir        string
+	dir string
+	// key seals the local alerts kept in the buffer.
+	key        []byte
 	cred       credential
 	buf        *buffer.Buffer
 	checks     *check.Registry
 	containers func(ctx context.Context) ([]string, error)
+	notifiers  *notify.Registry
+	version    string
 	log        *slog.Logger
 	client     *client
 	pollWait   time.Duration
+	grace      time.Duration
 
-	// states and monitors belong to the run loop: each monitor's state in
-	// the shared state machine, and its settings.
-	states   map[int64]state.Location
-	monitors map[int64]agentapi.Monitor
+	// contact is when a call to the master last succeeded, in Unix
+	// nanoseconds. The poller and the sender set it.
+	contact atomic.Int64
+
+	// The rest belongs to the run loop. states and monitors are each
+	// monitor's state in the shared state machine and its settings;
+	// downSince is when a monitor went down, for the downtime in its up
+	// alert.
+	states    map[int64]state.Location
+	downSince map[int64]time.Time
+	monitors  map[int64]agentapi.Monitor
+	// local is the config's local alerts (nil when off), windows its
+	// maintenance windows.
+	local   *localConfig
+	windows []window
+	// unreachable says the master hasn't answered for the grace period,
+	// since unreachableSince: the agent sends its alerts itself.
+	unreachable      bool
+	unreachableSince time.Time
+	// pending are the alerts of changes the master may not have yet:
+	// should the master turn out unreachable, the agent sends those of
+	// them still in the buffer itself.
+	pending []pendingAlert
+	outbox  *outbox
 
 	// wake tells the sender there are results.
 	wake chan struct{}
+}
+
+// pendingAlert is the alert of a buffered result.
+type pendingAlert struct {
+	id uint64
+	ev notify.Event
 }
 
 // run is the run loop: it owns the scheduler and the states, records every
@@ -121,15 +177,17 @@ func (r *runner) run(ctx context.Context) error {
 
 	results := make(chan checked, 64)
 	sched := newScheduler(ctx, r.checks, results, r.log)
+	r.outbox = newOutbox(ctx, r.log.With("area", "local_alerts"))
 	revision := ""
-	cfg, ok, err := r.buf.Config(r.cred.AgentID)
+	cfg, ok, err := r.buf.Config(r.cred.AgentID, r.key)
 	if err != nil {
 		r.log.Error("reading the kept config failed", "error", err)
 	}
 	if ok {
 		revision = cfg.Revision
 		r.apply(sched, cfg)
-		r.log.Info("checking from the kept config until the master answers", "monitors", len(cfg.Monitors))
+		r.log.Info("checking from the kept config until the master answers", "monitors", len(cfg.Monitors),
+			"local_alerts", r.local != nil)
 	}
 	if stats, err := r.buf.Stats(); err == nil && stats.Results > 0 {
 		r.log.Info("results are waiting to be sent", "results", stats.Results)
@@ -144,6 +202,8 @@ func (r *runner) run(ctx context.Context) error {
 	r.heartbeat()
 	beat := time.NewTicker(heartbeatEvery)
 	defer beat.Stop()
+	watch := time.NewTicker(min(max(r.grace/8, 10*time.Millisecond), 5*time.Second))
+	defer watch.Stop()
 	var runErr error
 loop:
 	for {
@@ -154,6 +214,8 @@ loop:
 			r.apply(sched, cfg)
 		case <-beat.C:
 			r.heartbeat()
+		case now := <-watch.C:
+			r.watchMaster(now)
 		case runErr = <-fatal:
 			break loop
 		case <-ctx.Done():
@@ -162,21 +224,22 @@ loop:
 	}
 
 	// Stop the checks, keeping what they hand over, then wait for the
-	// poller and the sender. Every result recorded stays in the buffer
-	// for the next run. Only the jobs send on results, so it can be closed
-	// once they stopped.
+	// poller, the sender and the local alerts under way. Every result
+	// recorded stays in the buffer for the next run. Only the jobs send on
+	// results, so it can be closed once they stopped.
 	cancel()
 	go func() { sched.stop(); close(results) }()
 	for c := range results {
 		r.record(c)
 	}
 	background.Wait()
+	r.outbox.wait()
 	r.log.Info("agent stopped")
 	return runErr
 }
 
-// apply starts checking cfg's monitors, and forgets the state of the ones
-// that left.
+// apply starts checking cfg's monitors, forgets the state of the ones
+// that left, and takes its maintenance windows and local alerts.
 func (r *runner) apply(sched *scheduler, cfg agentapi.Config) {
 	monitors := make(map[int64]agentapi.Monitor, len(cfg.Monitors))
 	for _, m := range cfg.Monitors {
@@ -185,16 +248,29 @@ func (r *runner) apply(sched *scheduler, cfg agentapi.Config) {
 	for id := range r.states {
 		if _, ok := monitors[id]; !ok {
 			delete(r.states, id)
+			delete(r.downSince, id)
 		}
 	}
 	r.monitors = monitors
+	r.windows = parseWindows(cfg.Maintenance, r.log)
+	r.local = buildLocal(cfg.LocalAlerts, r.notifiers, r.version, r.log)
+	if r.local == nil {
+		r.pending = nil
+	}
+	if cfg.LocalAlertsWithheld != "" {
+		r.log.Warn("the master withheld this agent's local alerts", "reason", cfg.LocalAlertsWithheld)
+	}
 	sched.apply(cfg.Monitors)
 }
 
 // record runs a result through the state machine, logs a change of state,
-// and buffers the result for the sender.
+// and buffers the result for the sender. A change that alerts is sent
+// from here while the master is unreachable, and kept as pending
+// otherwise. A monitor in a maintenance window stays pending, so it starts
+// over when the window ends, and sends nothing.
 func (r *runner) record(c checked) {
 	m := c.monitor
+	var alert *notify.Event
 	if current, ok := r.monitors[m.ID]; ok {
 		m = current // the result may come from just before the monitor changed
 		loc, seen := r.states[m.ID]
@@ -202,17 +278,136 @@ func (r *runner) record(c checked) {
 			loc = state.Location{State: state.Pending}
 		}
 		next, changed := state.Next(loc, int(m.Retries), check.Status(c.result.Status))
+		at := c.result.CheckedAt
+		if inMaintenance(r.windows, m.ID, at) {
+			next, changed = state.Location{State: state.Pending}, false
+		}
 		r.states[m.ID] = next
 		if changed {
 			r.log.Info("monitor state changed", "monitor_id", m.ID, "name", m.Name,
 				"from", loc.State, "to", next.State, "message", c.result.Message)
+			if ev, ok := monitorEvent(m, loc.State, next.State, at, c.result.Message, r.downSince[m.ID]); ok &&
+				r.local != nil && r.local.forMonitor(m.ID) {
+				alert = &ev
+			}
+			if next.State == state.Down {
+				r.downSince[m.ID] = at
+			} else {
+				delete(r.downSince, m.ID)
+			}
 		}
 	}
-	if err := r.buf.Add(c.result); err != nil {
+	if alert != nil && r.unreachable {
+		c.result.NotifiedLocally = true
+		r.alert(*alert)
+	}
+	ids, err := r.buf.Add(c.result)
+	if err != nil {
 		r.log.Error("buffering a result failed; it is lost", "monitor_id", m.ID, "error", err)
 		return
 	}
+	if alert != nil && !r.unreachable {
+		r.pending = append(r.pending, pendingAlert{id: ids[0], ev: *alert})
+	}
 	signal(r.wake)
+}
+
+// watchMaster notices the master going unreachable, and coming back. After
+// the grace period without a successful call the agent sends "master
+// unreachable" to its local alert channels, then the pending alerts the
+// master doesn't have yet; once a call succeeds again, "master
+// reachable". While the master answers, pending alerts it acked are
+// forgotten.
+func (r *runner) watchMaster(now time.Time) {
+	last := time.Unix(0, r.contact.Load())
+	switch {
+	case !r.unreachable && now.Sub(last) > r.grace:
+		r.unreachable, r.unreachableSince = true, now
+		if r.local == nil {
+			r.log.Warn("the master has been unreachable for the grace period; local alerts are off, so the master sends the alerts once it is back",
+				"grace", r.grace.String())
+			return
+		}
+		r.log.Warn("the master has been unreachable for the grace period; this agent sends the alerts of its monitors itself",
+			"grace", r.grace.String())
+		r.alert(notify.Event{Kind: notify.MasterUnreachable, At: now, Agent: r.agent()})
+		r.sendPending()
+	case r.unreachable && last.After(r.unreachableSince):
+		r.unreachable = false
+		if r.local == nil {
+			return
+		}
+		r.log.Info("the master is reachable again; it sends the alerts again")
+		r.alert(notify.Event{Kind: notify.MasterReachable, At: now, Agent: r.agent()})
+	case !r.unreachable && len(r.pending) > 0:
+		r.forgetAcked()
+	}
+}
+
+// agent names this agent in its own alerts: as the master named it last.
+func (r *runner) agent() *notify.Agent {
+	if r.local != nil && r.local.agent.Name != "" {
+		return &notify.Agent{ID: r.local.agent.ID, Name: r.local.agent.Name}
+	}
+	return &notify.Agent{ID: r.cred.AgentID, Name: r.cred.AgentName}
+}
+
+// alert queues ev for each local alert channel that takes it: every one
+// for an event about no monitor, else those the monitor uses.
+func (r *runner) alert(ev notify.Event) {
+	msg := notify.Render(ev, r.local.site)
+	for _, c := range r.local.channels {
+		if ev.Monitor == nil || c.monitors[ev.Monitor.ID] {
+			r.outbox.add(delivery{channel: c, msg: msg})
+		}
+	}
+}
+
+// sendPending sends the pending alerts whose results the master doesn't
+// have yet, and marks those results notified_locally. The others reached
+// the master, which sends their alerts.
+func (r *runner) sendPending() {
+	pending := r.pending
+	r.pending = nil
+	if len(pending) == 0 {
+		return
+	}
+	ids := make([]uint64, len(pending))
+	for i, p := range pending {
+		ids[i] = p.id
+	}
+	marked, err := r.buf.MarkNotified(ids)
+	if err != nil {
+		r.log.Error("marking results notified failed; the master sends their alerts", "error", err)
+		return
+	}
+	held := make(map[uint64]bool, len(marked))
+	for _, id := range marked {
+		held[id] = true
+	}
+	for _, p := range pending {
+		if held[p.id] {
+			r.alert(p.ev)
+		}
+	}
+}
+
+// forgetAcked drops the pending alerts whose results the master acked.
+func (r *runner) forgetAcked() {
+	ids := make([]uint64, len(r.pending))
+	for i, p := range r.pending {
+		ids[i] = p.id
+	}
+	stored, err := r.buf.Stored(ids)
+	if err != nil {
+		r.log.Error("reading the buffer failed", "error", err)
+		return
+	}
+	keep := make(map[uint64]bool, len(stored))
+	for _, id := range stored {
+		keep[id] = true
+	}
+	r.pending = slices.DeleteFunc(r.pending, func(p pendingAlert) bool { return !keep[p.id] })
 }
 
 func (r *runner) heartbeat() {
@@ -243,12 +438,13 @@ func (r *runner) poll(ctx context.Context, revision string, configs chan<- agent
 			sleep(ctx, bo.next())
 			continue
 		}
+		r.contact.Store(time.Now().UnixNano())
 		reach.ok()
 		bo = backoff{}
 		if !changed {
 			continue
 		}
-		if err := r.buf.SaveConfig(r.cred.AgentID, cfg); err != nil {
+		if err := r.buf.SaveConfig(r.cred.AgentID, cfg, r.key); err != nil {
 			r.log.Error("keeping the config failed", "error", err)
 		}
 		revision = cfg.Revision
@@ -332,6 +528,7 @@ func (r *runner) send(ctx context.Context, fatal chan<- error) {
 			sleep(ctx, bo.next())
 			continue
 		}
+		r.contact.Store(time.Now().UnixNano())
 		reach.ok()
 		bo = backoff{}
 		if err := r.buf.Ack(batch.Seq, acked); err != nil {

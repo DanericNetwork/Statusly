@@ -1,6 +1,7 @@
-// Package email sends notifications as mail, through the SMTP settings from
-// setup. Each alert is one mail to every address in the channel's config,
-// rendered from the "alert" templates of internal/mail (a text and an HTML
+// Package email sends notifications as mail, through the SMTP settings it is
+// given: the master's from setup, or the copy an agent gets from the master.
+// Each alert is one mail to every address in the channel's config,
+// rendered from the "alert" templates of smtpmail (a text and an HTML
 // part, in the site's language), with a subject such as "[Down] API" or
 // "[Up] API" and a link to the monitor's page.
 //
@@ -14,7 +15,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/DanericNetwork/statusly/backend/internal/mail"
+	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 )
 
@@ -27,12 +28,16 @@ const alertTemplate = "alert"
 // timeLayout shows when an event happened, the same in every language.
 const timeLayout = "2006-01-02 15:04 MST"
 
-// Mailer renders and sends mail: a *mail.Mailer.
+// Mailer renders and sends mail: the master's *mail.Mailer, or an agent's
+// smtpmail.Settings.
 type Mailer interface {
 	Configured() bool
-	Render(name string, data any) (mail.Content, error)
-	Send(ctx context.Context, to []string, c mail.Content) error
+	Render(name string, data any) (smtpmail.Content, error)
+	Send(ctx context.Context, to []string, c smtpmail.Content) error
 }
+
+// An agent sends straight through its copy of the settings.
+var _ Mailer = smtpmail.Settings{}
 
 // Notifier sends alerts by email. It is safe for concurrent use.
 type Notifier struct {
@@ -56,7 +61,7 @@ func (n *Notifier) Validate(config json.RawMessage) error {
 // Available reports whether email is set up.
 func (n *Notifier) Available() error {
 	if !n.mailer.Configured() {
-		return mail.ErrNotConfigured
+		return smtpmail.ErrNotConfigured
 	}
 	return nil
 }

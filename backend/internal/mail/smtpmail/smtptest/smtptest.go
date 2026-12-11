@@ -1,7 +1,10 @@
-package mail
+// Package smtptest is a fake SMTP server for tests, and a parser for the
+// mail it receives.
+package smtptest
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,8 +12,13 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"errors"
+	"io"
 	"math/big"
+	"mime"
+	"mime/multipart"
 	"net"
+	"net/mail"
 	"net/textproto"
 	"strconv"
 	"strings"
@@ -19,33 +27,33 @@ import (
 	"time"
 )
 
-// received is one mail the fake server took.
-type received struct {
-	from string
-	to   []string
-	data []byte
+// Received is one mail the fake server took.
+type Received struct {
+	From string
+	To   []string
+	Data []byte
 }
 
-// fakeSMTP is just enough of an SMTP server to test against: EHLO,
+// Server is just enough of an SMTP server to test against: EHLO,
 // STARTTLS, AUTH PLAIN and LOGIN, MAIL, RCPT, DATA and QUIT.
-type fakeSMTP struct {
-	t        *testing.T
-	ln       net.Listener
-	port     int
-	tls      *tls.Config
-	implicit bool   // TLS from the first byte
-	startTLS bool   // offer STARTTLS
-	mechs    string // AUTH mechanisms to offer, such as "PLAIN LOGIN"
-	user     string // when set, MAIL needs a successful AUTH first
-	pass     string
-	refuse   string // RCPT TO this address is refused
-	got      chan received
-	wg       *sync.WaitGroup
+type Server struct {
+	Implicit bool   // TLS from the first byte
+	StartTLS bool   // offer STARTTLS
+	Mechs    string // AUTH mechanisms to offer, such as "PLAIN LOGIN"
+	User     string // when set, MAIL needs a successful AUTH first
+	Pass     string
+	Refuse   string // RCPT TO this address is refused
+	// Port is where the server listens, once started.
+	Port int
+
+	ln  net.Listener
+	tls *tls.Config
+	got chan Received
+	wg  *sync.WaitGroup
 }
 
-// testCert is a self-signed certificate for 127.0.0.1, and a pool that
-// trusts it.
-var testCert, testRoots = func() (tls.Certificate, *x509.CertPool) {
+// testCert is a self-signed certificate for 127.0.0.1.
+var testCert = func() tls.Certificate {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
@@ -70,15 +78,20 @@ var testCert, testRoots = func() (tls.Certificate, *x509.CertPool) {
 	if err != nil {
 		panic(err)
 	}
-	pool := x509.NewCertPool()
-	pool.AddCert(leaf)
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, pool
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
 }()
 
-// freePort returns a port nothing listens on, for a server that is down.
-func freePort(t *testing.T) int {
+// Roots is a pool that trusts the fake server's certificate.
+var Roots = func() *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AddCert(testCert.Leaf)
+	return pool
+}()
+
+// FreePort returns a port nothing listens on, for a server that is down.
+func FreePort(t testing.TB) int {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,21 +100,20 @@ func freePort(t *testing.T) int {
 	return port
 }
 
-// start listens on port (0 picks one) and serves until the test ends.
-func (f *fakeSMTP) start(t *testing.T, port int) *fakeSMTP {
+// Start listens on port (0 picks one) and serves until the test ends.
+func (f *Server) Start(t testing.TB, port int) *Server {
 	t.Helper()
-	f.t = t
 	f.tls = &tls.Config{Certificates: []tls.Certificate{testCert}, MinVersion: tls.VersionTLS12}
-	f.got = make(chan received, 10)
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	f.got = make(chan Received, 10)
+	ln, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:"+strconv.Itoa(port))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.implicit {
+	if f.Implicit {
 		ln = tls.NewListener(ln, f.tls)
 	}
 	f.ln = ln
-	f.port = ln.Addr().(*net.TCPAddr).Port
+	f.Port = ln.Addr().(*net.TCPAddr).Port
 	f.wg = &sync.WaitGroup{}
 	f.wg.Go(func() {
 		for {
@@ -116,27 +128,27 @@ func (f *fakeSMTP) start(t *testing.T, port int) *fakeSMTP {
 	return f
 }
 
-func (f *fakeSMTP) stop() {
+func (f *Server) stop() {
 	_ = f.ln.Close()
 	f.wg.Wait()
 }
 
-// next waits for the next mail.
-func (f *fakeSMTP) next(timeout time.Duration) (received, bool) {
+// Next waits for the next mail.
+func (f *Server) Next(timeout time.Duration) (Received, bool) {
 	select {
 	case r := <-f.got:
 		return r, true
 	case <-time.After(timeout):
-		return received{}, false
+		return Received{}, false
 	}
 }
 
-func (f *fakeSMTP) serve(conn net.Conn) {
+func (f *Server) serve(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	tp := textproto.NewConn(conn)
 	_, encrypted := conn.(*tls.Conn)
-	authed := f.user == ""
+	authed := f.User == ""
 	var from string
 	var to []string
 	reply := func(lines ...string) {
@@ -154,17 +166,17 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 		switch strings.ToUpper(verb) {
 		case "EHLO", "HELO":
 			lines := []string{"250-fake"}
-			if f.startTLS && !encrypted {
+			if f.StartTLS && !encrypted {
 				lines = append(lines, "250-STARTTLS")
 			}
-			if f.mechs != "" {
-				lines = append(lines, "250-AUTH "+f.mechs)
+			if f.Mechs != "" {
+				lines = append(lines, "250-AUTH "+f.Mechs)
 			}
 			reply(append(lines, "250 8BITMIME")...)
 		case "STARTTLS":
 			reply("220 go ahead")
 			tc := tls.Server(conn, f.tls)
-			if tc.Handshake() != nil {
+			if tc.HandshakeContext(context.Background()) != nil {
 				return
 			}
 			conn, tp, encrypted = tc, textproto.NewConn(tc), true
@@ -187,7 +199,7 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 				}
 				user, pass = read("Username:"), read("Password:")
 			}
-			if user == f.user && pass == f.pass {
+			if user == f.User && pass == f.Pass {
 				authed = true
 				reply("235 2.7.0 Authentication successful")
 			} else {
@@ -205,7 +217,7 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			reply("250 OK")
 		case "RCPT":
 			addr := strings.Trim(strings.TrimPrefix(arg, "TO:"), "<>")
-			if addr == f.refuse {
+			if addr == f.Refuse {
 				reply("550 5.1.1 No such user")
 				continue
 			}
@@ -217,7 +229,7 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			if err != nil {
 				return
 			}
-			f.got <- received{from: from, to: to, data: data}
+			f.got <- Received{From: from, To: to, Data: data}
 			reply("250 OK queued")
 		case "RSET", "NOOP":
 			reply("250 OK")
@@ -228,4 +240,48 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			reply("502 not implemented")
 		}
 	}
+}
+
+// Message is a received mail taken apart.
+type Message struct {
+	Header      mail.Header
+	Subject     string
+	Text, HTML  string
+	ContentType string
+}
+
+// Parse takes a received mail apart, decoding the subject and both parts.
+func Parse(t testing.TB, data []byte) Message {
+	t.Helper()
+	msg, err := mail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("read message: %v\n%s", err, data)
+	}
+	p := Message{Header: msg.Header}
+	if p.Subject, err = new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); err != nil {
+		t.Fatal(err)
+	}
+	mt, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ContentType = mt
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	for {
+		part, err := mr.NextPart() // decodes quoted-printable
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(part)
+		switch ct, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type")); ct {
+		case "text/plain":
+			p.Text = string(b)
+		case "text/html":
+			p.HTML = string(b)
+		}
+	}
+	return p
 }

@@ -59,21 +59,42 @@ ON CONFLICT DO NOTHING;
 INSERT INTO monitor_channels (monitor_id, channel_id)
 SELECT sqlc.arg(monitor_id), id FROM notification_channels WHERE is_default;
 
--- name: QueueMonitorNotifications :execrows
+-- name: QueueMonitorNotifications :one
 -- One notification per enabled channel of the monitor, in the transaction
 -- that changes its status. With sent_by, an agent already sent the alert
--- while it couldn't reach the master: it is logged as sent by the agent
--- and not sent again.
-INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)
-SELECT
-    mc.channel_id, mc.monitor_id, sqlc.arg(event), sqlc.arg(payload)::jsonb,
-    CASE WHEN sqlc.narg(sent_by)::text IS NULL THEN sqlc.arg(now)::timestamptz END,
-    CASE WHEN sqlc.narg(sent_by)::text IS NOT NULL THEN sqlc.arg(now)::timestamptz END,
-    sqlc.narg(sent_by)::text,
-    sqlc.arg(now)::timestamptz
-FROM monitor_channels mc
-JOIN notification_channels c ON c.id = mc.channel_id
-WHERE mc.monitor_id = sqlc.arg(monitor_id) AND c.enabled;
+-- to the channels in sent_to while it couldn't reach the master: those are
+-- logged as sent by the agent and not sent again; the others are queued.
+-- Returns how many were queued to send.
+WITH queued AS (
+    INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)
+    SELECT
+        mc.channel_id, mc.monitor_id, sqlc.arg(event), sqlc.arg(payload)::jsonb,
+        CASE WHEN s.by IS NULL THEN sqlc.arg(now)::timestamptz END,
+        CASE WHEN s.by IS NOT NULL THEN sqlc.arg(now)::timestamptz END,
+        s.by,
+        sqlc.arg(now)::timestamptz
+    FROM monitor_channels mc
+    JOIN notification_channels c ON c.id = mc.channel_id
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN mc.channel_id = ANY(sqlc.arg(sent_to)::bigint[]) THEN sqlc.narg(sent_by)::text END AS by
+    ) s
+    WHERE mc.monitor_id = sqlc.arg(monitor_id) AND c.enabled
+    RETURNING sent_by
+)
+SELECT count(*) FILTER (WHERE sent_by IS NULL)::bigint AS to_send FROM queued;
+
+-- name: ListEnabledChannelsByID :many
+-- The enabled channels among ids, with their stored configs, for an
+-- agent's local alerts.
+SELECT * FROM notification_channels
+WHERE id = ANY(sqlc.arg(ids)::bigint[]) AND enabled
+ORDER BY id;
+
+-- name: ListChannelMonitorLinks :many
+-- Which of the monitors link to which of the channels.
+SELECT monitor_id, channel_id FROM monitor_channels
+WHERE channel_id = ANY(sqlc.arg(channel_ids)::bigint[]) AND monitor_id = ANY(sqlc.arg(monitor_ids)::bigint[])
+ORDER BY channel_id, monitor_id;
 
 -- name: QueueChannelNotifications :execrows
 -- One notification per enabled channel linked to any of the monitors,

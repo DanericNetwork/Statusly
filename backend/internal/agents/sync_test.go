@@ -205,16 +205,19 @@ func TestBatchIsStoredOnce(t *testing.T) {
 // Results an agent held back replay in checked_at order through the state
 // machine: the monitor goes down only after its retries, at the time of
 // the check that took it down. An alert the agent already sent is logged
-// as sent by the agent and not queued again, and late results ask the
-// rollups for a backfill.
+// as sent by the agent, and not queued again, for its local alert
+// channels; the monitor's other channels get it as usual. Late results ask
+// the rollups for a backfill.
 func TestHeldBackResultsReplay(t *testing.T) {
 	e := newEnv(t)
 	admin := e.signUp("root@example.com", auth.RoleAdmin)
 	a, credential := e.enrolled(admin, "Office")
 	loc := strconv.FormatInt(a.ID, 10)
-	ch := e.channel()
-	m := admin.addMonitor("Intranet", loc, ch)
+	ch, other := e.channel(), e.channel()
+	m := admin.addMonitor("Intranet", loc, ch, other)
 	got := admin.do(http.MethodPatch, "/api/monitors/"+strconv.FormatInt(m.ID, 10), map[string]any{"retries": 1})
+	want(t, got, http.StatusOK)
+	got = admin.do(http.MethodPatch, agentPath(a.ID, ""), map[string]any{"allow_local_alerts": true, "local_alert_channel_ids": []int64{ch}})
 	want(t, got, http.StatusOK)
 
 	// The monitor's checks begin after it was made (with the real clock);
@@ -261,21 +264,28 @@ func TestHeldBackResultsReplay(t *testing.T) {
 		}
 	}
 
-	var downBy, upBy *string
-	var downNext, upNext *time.Time
-	err = e.pool.QueryRow(t.Context(), `SELECT
-		(SELECT sent_by FROM notifications WHERE event = 'monitor_down'),
-		(SELECT next_attempt_at FROM notifications WHERE event = 'monitor_down'),
-		(SELECT sent_by FROM notifications WHERE event = 'monitor_up'),
-		(SELECT next_attempt_at FROM notifications WHERE event = 'monitor_up')`).Scan(&downBy, &downNext, &upBy, &upNext)
-	if err != nil {
-		t.Fatal(err)
+	type sent struct {
+		by   *string
+		next *time.Time
 	}
-	if downBy == nil || *downBy != loc || downNext != nil {
-		t.Errorf("the down alert the agent sent: sent_by %v, next attempt %v", downBy, downNext)
+	alert := func(event string, channel int64) sent {
+		t.Helper()
+		var s sent
+		err := e.pool.QueryRow(t.Context(), `SELECT sent_by, next_attempt_at FROM notifications WHERE event = $1 AND channel_id = $2`,
+			event, channel).Scan(&s.by, &s.next)
+		if err != nil {
+			t.Fatalf("%s for channel %d: %v", event, channel, err)
+		}
+		return s
 	}
-	if upBy != nil || upNext == nil {
-		t.Errorf("the up alert: sent_by %v, next attempt %v; want it queued", upBy, upNext)
+	if s := alert("monitor_down", ch); s.by == nil || *s.by != loc || s.next != nil {
+		t.Errorf("the down alert the agent sent: sent_by %v, next attempt %v", s.by, s.next)
+	}
+	if s := alert("monitor_down", other); s.by != nil || s.next == nil {
+		t.Errorf("the down alert for a channel the agent doesn't alert through: sent_by %v, next attempt %v; want it queued", s.by, s.next)
+	}
+	if s := alert("monitor_up", ch); s.by != nil || s.next == nil {
+		t.Errorf("the up alert: sent_by %v, next attempt %v; want it queued", s.by, s.next)
 	}
 	if n := e.count("SELECT count(*) FROM check_rollup_backfill WHERE since = $1", at(0)); n != 1 {
 		t.Errorf("%d backfills from the oldest result, want 1", n)

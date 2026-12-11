@@ -16,9 +16,13 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
+	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 )
+
+// The master sends through its outbox Mailer.
+var _ Mailer = (*mail.Mailer)(nil)
 
 func TestValidate(t *testing.T) {
 	many := make([]string, maxRecipients+1)
@@ -77,7 +81,7 @@ func mustJSON(t *testing.T, v any) string {
 // sent is one mail the capturing mailer took.
 type sent struct {
 	to []string
-	c  mail.Content
+	c  smtpmail.Content
 }
 
 // capture is the real mailer, so the real templates render, but it keeps
@@ -87,7 +91,7 @@ type capture struct {
 	sent []sent
 }
 
-func (c *capture) Send(_ context.Context, to []string, content mail.Content) error {
+func (c *capture) Send(_ context.Context, to []string, content smtpmail.Content) error {
 	c.sent = append(c.sent, sent{to: to, c: content})
 	return nil
 }
@@ -126,7 +130,7 @@ func newMailer(t *testing.T) (m *capture, set func(key string, v any)) {
 func TestDownUpCycle(t *testing.T) {
 	m, set := newMailer(t)
 	n := New(m, func() string { return "Europe/Amsterdam" })
-	if err := n.Available(); !errors.Is(err, mail.ErrNotConfigured) {
+	if err := n.Available(); !errors.Is(err, smtpmail.ErrNotConfigured) {
 		t.Fatalf("Available without SMTP settings = %v", err)
 	}
 	set("smtp_host", "smtp.example.com")

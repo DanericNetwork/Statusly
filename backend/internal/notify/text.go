@@ -14,6 +14,7 @@ type texts struct {
 	down, downReason, up, test           string
 	maintenanceStarted, maintenanceEnded string
 	agentOffline, agentOnline            string
+	masterUnreachable, masterReachable   string
 	// downtime and openMonitor label the parts of a message that channels
 	// with a layout, such as Slack, show on their own.
 	downtime, openMonitor string
@@ -32,6 +33,8 @@ var languages = map[string]texts{
 		maintenanceEnded:   "Maintenance ended: %s.",
 		agentOffline:       "Agent %s is offline. Its monitors are pending until it reports again.",
 		agentOnline:        "Agent %s is online again.",
+		masterUnreachable:  "Agent %s can't reach the Statusly server. It sends the alerts of its monitors itself until it can.",
+		masterReachable:    "Agent %s reaches the Statusly server again.",
 		downtime:           "Downtime: %s",
 		openMonitor:        "Open the monitor",
 		units:              [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
@@ -45,6 +48,8 @@ var languages = map[string]texts{
 		maintenanceEnded:   "Onderhoud afgelopen: %s.",
 		agentOffline:       "Agent %s is offline. Zijn monitors staan in afwachting tot hij weer meldt.",
 		agentOnline:        "Agent %s is weer online.",
+		masterUnreachable:  "Agent %s kan de Statusly-server niet bereiken. Hij verstuurt de meldingen van zijn monitors zelf tot dat weer lukt.",
+		masterReachable:    "Agent %s bereikt de Statusly-server weer.",
 		downtime:           "Storingsduur: %s",
 		openMonitor:        "Monitor openen",
 		units:              [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
@@ -58,6 +63,8 @@ var languages = map[string]texts{
 		maintenanceEnded:   "Wartung beendet: %s.",
 		agentOffline:       "Agent %s ist offline. Seine Monitore sind ausstehend, bis er sich wieder meldet.",
 		agentOnline:        "Agent %s ist wieder online.",
+		masterUnreachable:  "Agent %s erreicht den Statusly-Server nicht. Er sendet die Benachrichtigungen seiner Monitore selbst, bis es wieder klappt.",
+		masterReachable:    "Agent %s erreicht den Statusly-Server wieder.",
 		downtime:           "Ausfallzeit: %s",
 		openMonitor:        "Monitor öffnen",
 		units:              [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},

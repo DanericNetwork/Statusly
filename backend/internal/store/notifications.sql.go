@@ -193,6 +193,75 @@ func (q *Queries) GetNotificationChannelForUpdate(ctx context.Context, id int64)
 	return i, err
 }
 
+const listChannelMonitorLinks = `-- name: ListChannelMonitorLinks :many
+SELECT monitor_id, channel_id FROM monitor_channels
+WHERE channel_id = ANY($1::bigint[]) AND monitor_id = ANY($2::bigint[])
+ORDER BY channel_id, monitor_id
+`
+
+type ListChannelMonitorLinksParams struct {
+	ChannelIds []int64
+	MonitorIds []int64
+}
+
+// Which of the monitors link to which of the channels.
+func (q *Queries) ListChannelMonitorLinks(ctx context.Context, arg ListChannelMonitorLinksParams) ([]MonitorChannel, error) {
+	rows, err := q.db.Query(ctx, listChannelMonitorLinks, arg.ChannelIds, arg.MonitorIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MonitorChannel
+	for rows.Next() {
+		var i MonitorChannel
+		if err := rows.Scan(&i.MonitorID, &i.ChannelID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnabledChannelsByID = `-- name: ListEnabledChannelsByID :many
+SELECT id, name, type, config, is_default, enabled, created_at, updated_at FROM notification_channels
+WHERE id = ANY($1::bigint[]) AND enabled
+ORDER BY id
+`
+
+// The enabled channels among ids, with their stored configs, for an
+// agent's local alerts.
+func (q *Queries) ListEnabledChannelsByID(ctx context.Context, ids []int64) ([]NotificationChannel, error) {
+	rows, err := q.db.Query(ctx, listEnabledChannelsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationChannel
+	for rows.Next() {
+		var i NotificationChannel
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Type,
+			&i.Config,
+			&i.IsDefault,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMonitorChannelIDs = `-- name: ListMonitorChannelIDs :many
 SELECT channel_id FROM monitor_channels WHERE monitor_id = $1 ORDER BY channel_id
 `
@@ -470,43 +539,52 @@ func (q *Queries) QueueChannelNotifications(ctx context.Context, arg QueueChanne
 	return result.RowsAffected(), nil
 }
 
-const queueMonitorNotifications = `-- name: QueueMonitorNotifications :execrows
-INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)
-SELECT
-    mc.channel_id, mc.monitor_id, $1, $2::jsonb,
-    CASE WHEN $3::text IS NULL THEN $4::timestamptz END,
-    CASE WHEN $3::text IS NOT NULL THEN $4::timestamptz END,
-    $3::text,
-    $4::timestamptz
-FROM monitor_channels mc
-JOIN notification_channels c ON c.id = mc.channel_id
-WHERE mc.monitor_id = $5 AND c.enabled
+const queueMonitorNotifications = `-- name: QueueMonitorNotifications :one
+WITH queued AS (
+    INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)
+    SELECT
+        mc.channel_id, mc.monitor_id, $1, $2::jsonb,
+        CASE WHEN s.by IS NULL THEN $3::timestamptz END,
+        CASE WHEN s.by IS NOT NULL THEN $3::timestamptz END,
+        s.by,
+        $3::timestamptz
+    FROM monitor_channels mc
+    JOIN notification_channels c ON c.id = mc.channel_id
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN mc.channel_id = ANY($4::bigint[]) THEN $5::text END AS by
+    ) s
+    WHERE mc.monitor_id = $6 AND c.enabled
+    RETURNING sent_by
+)
+SELECT count(*) FILTER (WHERE sent_by IS NULL)::bigint AS to_send FROM queued
 `
 
 type QueueMonitorNotificationsParams struct {
 	Event     string
 	Payload   []byte
-	SentBy    *string
 	Now       time.Time
+	SentTo    []int64
+	SentBy    *string
 	MonitorID int64
 }
 
 // One notification per enabled channel of the monitor, in the transaction
 // that changes its status. With sent_by, an agent already sent the alert
-// while it couldn't reach the master: it is logged as sent by the agent
-// and not sent again.
+// to the channels in sent_to while it couldn't reach the master: those are
+// logged as sent by the agent and not sent again; the others are queued.
+// Returns how many were queued to send.
 func (q *Queries) QueueMonitorNotifications(ctx context.Context, arg QueueMonitorNotificationsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, queueMonitorNotifications,
+	row := q.db.QueryRow(ctx, queueMonitorNotifications,
 		arg.Event,
 		arg.Payload,
-		arg.SentBy,
 		arg.Now,
+		arg.SentTo,
+		arg.SentBy,
 		arg.MonitorID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var to_send int64
+	err := row.Scan(&to_send)
+	return to_send, err
 }
 
 const retryNotification = `-- name: RetryNotification :exec

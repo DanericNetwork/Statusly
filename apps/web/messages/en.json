@@ -608,7 +608,21 @@
     "tokenCopied": "Token copied.",
     "commandsCopied": "Commands copied.",
     "copyFailed": "Copying didn't work. Select the text and copy it yourself.",
-    "done": "Done"
+    "done": "Done",
+    "localAlerts": "Local alerts",
+    "localAlertsTitle": "Local alerts for {name}",
+    "localAlertsDescription": "Let the agent send alerts itself while it can't reach this Statusly server.",
+    "localAlertsWarningTitle": "Secrets are copied to the agent's server",
+    "localAlertsWarning": "The agent gets the settings of the channels you pick, secrets included: webhook URLs, bot tokens, the SMTP password for email, and the push key and devices for web push. They travel only over HTTPS and the agent keeps them encrypted on disk. Only turn this on for a server you trust.",
+    "localAlertsEnabled": "Send alerts from the agent",
+    "localAlertsEnabledDescription": "When the agent can't reach the server for a while (2 minutes by default), it says so on these channels. Then it sends its own monitors' down and up alerts, each to the picked channels that monitor uses. When it reaches the server again, it says so too. The server doesn't send those alerts again. Turning this off removes the copy from the agent at its next sync.",
+    "localAlertChannels": "Channels",
+    "localAlertChannelsDescription": "Where the agent sends alerts. Pick only the channels it needs.",
+    "localAlertChannelOff": "Off",
+    "localAlertChannelsFailed": "The channels couldn't be loaded. Saving keeps the agent's channels.",
+    "localAlertNoChannels": "No channels yet. <link>Add one</link> first.",
+    "localAlertsChannelsRequired": "Pick at least one channel, or turn local alerts off.",
+    "localAlertsSaved": "Local alerts for {name} are saved."
   },
   "Locations": {
     "thisServer": "This server",

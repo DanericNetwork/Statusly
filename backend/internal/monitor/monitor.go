@@ -604,7 +604,7 @@ func (s *Service) move(ctx context.Context, q *store.Queries, m store.Monitor, l
 	if err != nil || m.Paused || m.Status == StatusMaintenance {
 		return err
 	}
-	return settle(ctx, q, m, now, "", "")
+	return settle(ctx, q, m, now, "", nil)
 }
 
 // remove deletes a monitor with its locations, results and events.

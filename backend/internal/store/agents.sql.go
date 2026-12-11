@@ -325,17 +325,24 @@ func (q *Queries) ListStaleAgents(ctx context.Context, cutoff time.Time) ([]int6
 }
 
 const lockAgentResults = `-- name: LockAgentResults :one
-SELECT acked_seq FROM agents WHERE id = $1 FOR NO KEY UPDATE
+SELECT acked_seq, allow_local_alerts, local_alert_channel_ids FROM agents WHERE id = $1 FOR NO KEY UPDATE
 `
+
+type LockAgentResultsRow struct {
+	AckedSeq             int64
+	AllowLocalAlerts     bool
+	LocalAlertChannelIds []int64
+}
 
 // Locks an agent while a batch of its results is stored, so two copies of
 // one batch can't both pass the acked_seq check. FOR NO KEY UPDATE doesn't
-// block a monitor being assigned to the agent (FOR KEY SHARE).
-func (q *Queries) LockAgentResults(ctx context.Context, id int64) (int64, error) {
+// block a monitor being assigned to the agent (FOR KEY SHARE). The local
+// alert settings say which alerts the agent may have sent itself.
+func (q *Queries) LockAgentResults(ctx context.Context, id int64) (LockAgentResultsRow, error) {
 	row := q.db.QueryRow(ctx, lockAgentResults, id)
-	var acked_seq int64
-	err := row.Scan(&acked_seq)
-	return acked_seq, err
+	var i LockAgentResultsRow
+	err := row.Scan(&i.AckedSeq, &i.AllowLocalAlerts, &i.LocalAlertChannelIds)
+	return i, err
 }
 
 const markAgentOffline = `-- name: MarkAgentOffline :one
@@ -361,6 +368,17 @@ func (q *Queries) MarkAgentOffline(ctx context.Context, arg MarkAgentOfflinePara
 	var i MarkAgentOfflineRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const notifyAgentLocalAlertsChanged = `-- name: NotifyAgentLocalAlertsChanged :exec
+SELECT pg_notify('agent_config_changed', $1::bigint::text)
+`
+
+// Sent inside a change to an agent's local alerts, so its long poll of
+// GET /api/agent/v1/config answers on commit.
+func (q *Queries) NotifyAgentLocalAlertsChanged(ctx context.Context, agentID int64) error {
+	_, err := q.db.Exec(ctx, notifyAgentLocalAlertsChanged, agentID)
+	return err
 }
 
 const notifyAgentState = `-- name: NotifyAgentState :exec

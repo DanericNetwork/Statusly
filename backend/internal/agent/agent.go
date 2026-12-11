@@ -8,7 +8,9 @@
 // The agent keeps working while the master is unreachable. Results wait in
 // the buffer (internal/agent/buffer) until the master acks them, and the
 // last config is kept there too, so checks go on after a restart without
-// the master.
+// the master. When an admin allows it, the agent also sends alerts itself
+// once the master has been unreachable for a while (local.go), through
+// the channels its config carries, kept sealed in the buffer.
 //
 // Every call goes out from the agent; it never listens on a port, so it
 // can sit behind NAT. Docker's health check reads a heartbeat file instead

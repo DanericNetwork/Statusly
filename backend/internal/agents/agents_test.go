@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,7 +25,14 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
+	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
+	"github.com/DanericNetwork/statusly/backend/internal/maintenance"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
+	"github.com/DanericNetwork/statusly/backend/internal/notification"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/email"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/webpush"
 )
 
 // env is the agent routes, the monitor routes and the auth routes on a
@@ -36,6 +44,9 @@ type env struct {
 	srv  *httptest.Server
 	now  time.Time
 }
+
+// testSMTP is the site's mail server in these tests.
+var testSMTP = smtpmail.Settings{Host: "smtp.example.com", Port: 465, Password: "smtp-password", From: "status@example.com"}
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
@@ -56,13 +67,35 @@ func newEnv(t *testing.T) *env {
 	}
 	publicURL := func() string { return "https://status.example.com/" }
 	monitors := monitor.New(e.pool, checks, box, publicURL, discard)
-	e.s = New(e.pool, Config{PublicURL: publicURL, Monitors: monitors, Logger: discard})
+	notifiers := notify.NewRegistry()
+	notifiers.Register(webhook.Type, webhook.New("test"))
+	notifiers.Register(email.Type, email.New(testSMTP, func() string { return "UTC" }))
+	channels := notification.New(e.pool, notifiers, box, notification.Config{
+		SiteName: func() string { return "Statusly" }, Language: func() string { return "en" }, PublicURL: publicURL, Logger: discard,
+	})
+	windows := maintenance.New(e.pool, maintenance.Config{TimeZone: func() string { return "UTC" }, Logger: discard})
+	e.s = New(e.pool, Config{
+		PublicURL: publicURL, Monitors: monitors, Maintenance: windows, Logger: discard,
+		LocalAlerts: LocalAlertSources{
+			Channels: channels,
+			Site:     func() agentapi.Site { return agentapi.Site{Name: "Statusly", Language: "en", TimeZone: "UTC"} },
+			SMTP: func() agentapi.SMTP {
+				return agentapi.SMTP{Host: testSMTP.Host, Port: testSMTP.Port, Password: testSMTP.Password, From: testSMTP.From, Security: "tls"}
+			},
+			WebPush: func() agentapi.WebPush { return agentapi.WebPush{} },
+			PushSubscriptions: func(context.Context, []int64) ([]webpush.Subscription, error) {
+				return nil, nil
+			},
+		},
+	})
 	e.s.now = func() time.Time { return e.now }
 	routes := a.Routes()
 	maps.Copy(routes, e.s.AdminRoutes(a))
 	maps.Copy(routes, e.s.UserRoutes(a))
 	maps.Copy(routes, e.s.Routes())
 	maps.Copy(routes, monitors.Routes(a))
+	maps.Copy(routes, channels.Routes(a))
+	maps.Copy(routes, windows.Routes(a))
 	mux := http.NewServeMux()
 	for pattern, h := range routes {
 		mux.Handle(pattern, h)
@@ -132,6 +165,9 @@ func (e *env) send(client *http.Client, method, path string, body any, header ma
 	}
 	for k, v := range header {
 		req.Header.Set(k, v)
+	}
+	if host, ok := header["Host"]; ok {
+		req.Host = host // Go sends req.Host, not a Host header
 	}
 	res, err := client.Do(req)
 	if err != nil {

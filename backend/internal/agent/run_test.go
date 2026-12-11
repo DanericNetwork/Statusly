@@ -50,6 +50,7 @@ type fakeMaster struct {
 	config   agentapi.Config
 	ackedSeq int64
 	stored   []string // the messages of the results stored, in order
+	results  []agentapi.Result
 }
 
 func newFakeMaster(t *testing.T) *fakeMaster {
@@ -118,6 +119,7 @@ func (m *fakeMaster) serveResults(w http.ResponseWriter, r *http.Request) {
 	if b.Seq > m.ackedSeq {
 		for _, res := range b.Results {
 			m.stored = append(m.stored, res.Message)
+			m.results = append(m.results, res)
 		}
 		m.ackedSeq = b.Seq
 	}

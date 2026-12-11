@@ -62,7 +62,12 @@ type Config struct {
 	PublicURL func() string
 	// Monitors serves the agents' monitors and records their results.
 	Monitors *monitor.Service
-	Logger   *slog.Logger
+	// Maintenance gives an agent the windows that cover its monitors.
+	Maintenance WindowSource
+	// LocalAlerts gives an agent with local alerts what it needs to send
+	// them.
+	LocalAlerts LocalAlertSources
+	Logger      *slog.Logger
 }
 
 // Service serves the admin and agent routes.
@@ -71,8 +76,12 @@ type Service struct {
 	q         *store.Queries
 	publicURL func() string
 	monitors  *monitor.Service
-	log       *slog.Logger
-	now       func() time.Time
+	// windows is nil in tests that don't need it: no windows. local.Channels
+	// nil turns local alerts off.
+	windows WindowSource
+	local   LocalAlertSources
+	log     *slog.Logger
+	now     func() time.Time
 	// enrollByIP limits enrollment attempts per client IP, so enrollment
 	// tokens can't be guessed at speed.
 	enrollByIP *ratelimit.Limiter
@@ -96,6 +105,8 @@ func New(pool *pgxpool.Pool, cfg Config) *Service {
 		q:          store.New(pool),
 		publicURL:  publicURL,
 		monitors:   cfg.Monitors,
+		windows:    cfg.Maintenance,
+		local:      cfg.LocalAlerts,
 		log:        logger,
 		now:        time.Now,
 		enrollByIP: ratelimit.New(6*time.Second, 10),
@@ -274,8 +285,15 @@ func (s *Service) update(ctx context.Context, id int64, c change) (store.Agent, 
 		if p.LocalAlertChannelIds == nil {
 			p.LocalAlertChannelIds = []int64{}
 		}
-		row, err = q.UpdateAgent(ctx, p)
-		return nameTaken(err)
+		if row, err = q.UpdateAgent(ctx, p); err != nil {
+			return nameTaken(err)
+		}
+		if cur.AllowLocalAlerts == row.AllowLocalAlerts && slices.Equal(cur.LocalAlertChannelIds, row.LocalAlertChannelIds) {
+			return nil
+		}
+		// Wake the agent's long poll, so turning local alerts off removes
+		// its copy of the secrets at once.
+		return q.NotifyAgentLocalAlertsChanged(ctx, id)
 	})
 	return row, err
 }

@@ -28,6 +28,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/agents"
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
@@ -38,17 +39,11 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/incident"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
+	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/maintenance"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
-	"github.com/DanericNetwork/statusly/backend/internal/notify"
-	"github.com/DanericNetwork/statusly/backend/internal/notify/discord"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/email"
-	"github.com/DanericNetwork/statusly/backend/internal/notify/gotify"
-	"github.com/DanericNetwork/statusly/backend/internal/notify/ntfy"
-	"github.com/DanericNetwork/statusly/backend/internal/notify/slack"
-	"github.com/DanericNetwork/statusly/backend/internal/notify/telegram"
-	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/webpush"
 	"github.com/DanericNetwork/statusly/backend/internal/push"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
@@ -216,14 +211,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}
 	// notifiers holds the notification channel types. A channel of a type
 	// that isn't registered here is refused with 422.
-	notifiers := notify.NewRegistry()
-	notifiers.Register(webhook.Type, webhook.New(version))
+	notifiers := alertTypes()
 	notifiers.Register(email.Type, email.New(mailer, func() string { return settings.Get(cfg, settings.TimeZone) }))
-	notifiers.Register(discord.Type, discord.New(version))
-	notifiers.Register(slack.Type, slack.New(version))
-	notifiers.Register(telegram.Type, telegram.New(version))
-	notifiers.Register(ntfy.Type, ntfy.New(version))
-	notifiers.Register(gotify.Type, gotify.New(version))
 	notifiers.Register(webpush.Type, webpush.New(pushes, webpush.Options{
 		Version:    version,
 		PrivateKey: pushes.PrivateKey,
@@ -240,14 +229,40 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	hub := events.New(pool, logger)
 	pages := statuspage.New(pool, logger)
 	incidents := incident.New(pool, logger)
-	registry := agents.New(pool, agents.Config{
-		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
-		Monitors:  monitors,
-		Logger:    logger,
-	})
 	windows := maintenance.New(pool, maintenance.Config{
 		TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },
 		Logger:   logger,
+	})
+	registry := agents.New(pool, agents.Config{
+		PublicURL:   func() string { return settings.Get(cfg, settings.PublicURL) },
+		Monitors:    monitors,
+		Maintenance: windows,
+		LocalAlerts: agents.LocalAlertSources{
+			Channels: alerts,
+			Site: func() agentapi.Site {
+				return agentapi.Site{
+					Name:      settings.Get(cfg, settings.SiteName),
+					Language:  settings.Get(cfg, settings.DefaultLanguage),
+					PublicURL: settings.Get(cfg, settings.PublicURL),
+					TimeZone:  settings.Get(cfg, settings.TimeZone),
+				}
+			},
+			SMTP: func() agentapi.SMTP {
+				return agentapi.SMTP{
+					Host:     settings.Get(cfg, settings.SMTPHost),
+					Port:     settings.Get(cfg, settings.SMTPPort),
+					Username: settings.Get(cfg, settings.SMTPUsername),
+					Password: settings.Get(cfg, settings.SMTPPassword),
+					From:     settings.Get(cfg, settings.SMTPFrom),
+					Security: settings.Get(cfg, settings.SMTPTLS),
+				}
+			},
+			WebPush: func() agentapi.WebPush {
+				return agentapi.WebPush{PrivateKey: pushes.PrivateKey(), Subject: pushes.Subject()}
+			},
+			PushSubscriptions: pushes.Subscriptions,
+		},
+		Logger: logger,
 	})
 
 	// Background work stops with ctx; serve waits for it before closing
@@ -315,7 +330,7 @@ var emailStep = setup.Step{
 func emailTest(mailer *mail.Mailer) setup.Test {
 	return func(ctx context.Context, admin auth.User) error {
 		err := mailer.Test(ctx, admin.Email)
-		if errors.Is(err, mail.ErrNotConfigured) {
+		if errors.Is(err, smtpmail.ErrNotConfigured) {
 			return fmt.Errorf("%w: %w", setup.ErrCannotTest, err)
 		}
 		return err

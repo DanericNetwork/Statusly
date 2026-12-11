@@ -12,6 +12,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/state"
+	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -84,9 +85,11 @@ type AgentResult struct {
 // checked_at order, so results the agent held back while it couldn't reach
 // the master replay as they happened. A result counts only for a monitor
 // that runs on this agent and isn't paused; the others are skipped, so an
-// agent can't write to monitors that aren't its own. It returns how many
-// it recorded.
-func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agentID int64, results []AgentResult, now time.Time) (int, error) {
+// agent can't write to monitors that aren't its own. localChannels are the
+// agent's local alert channels (nil when local alerts are off): the
+// alerts of a change it notified locally count as sent to those. It
+// returns how many it recorded.
+func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agentID int64, localChannels []int64, results []AgentResult, now time.Time) (int, error) {
 	if len(results) == 0 {
 		return 0, nil
 	}
@@ -126,7 +129,7 @@ func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agen
 		}
 		res := outcome{at: r.CheckedAt, status: r.Status, message: r.Message, latency: r.LatencyMs}
 		if r.NotifiedLocally {
-			res.sentBy = location
+			res.sent = &notification.SentLocally{By: location, Channels: localChannels}
 		}
 		if err := s.apply(ctx, q, m, loc, res); err != nil {
 			return recorded, err
@@ -165,7 +168,7 @@ func AgentOffline(ctx context.Context, q *store.Queries, agentID int64, at time.
 		if m.Paused || m.Status == StatusMaintenance {
 			continue
 		}
-		if err := settle(ctx, q, m, at, message, ""); err != nil {
+		if err := settle(ctx, q, m, at, message, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -203,7 +206,7 @@ func MoveAgentMonitors(ctx context.Context, q *store.Queries, agentID int64, now
 		if m.Paused || m.Status == StatusMaintenance {
 			continue
 		}
-		if err := settle(ctx, q, m, now, message, ""); err != nil {
+		if err := settle(ctx, q, m, now, message, nil); err != nil {
 			return err
 		}
 	}

@@ -608,7 +608,21 @@
     "tokenCopied": "Token kopiert.",
     "commandsCopied": "Befehle kopiert.",
     "copyFailed": "Kopieren hat nicht geklappt. Markiere den Text und kopiere ihn selbst.",
-    "done": "Fertig"
+    "done": "Fertig",
+    "localAlerts": "Lokale Meldungen",
+    "localAlertsTitle": "Lokale Meldungen für {name}",
+    "localAlertsDescription": "Lass den Agenten selbst Meldungen senden, solange er diesen Statusly-Server nicht erreicht.",
+    "localAlertsWarningTitle": "Geheimnisse werden auf den Server des Agenten kopiert",
+    "localAlertsWarning": "Der Agent bekommt die Einstellungen der gewählten Kanäle, samt Geheimnissen: Webhook-URLs, Bot-Tokens, das SMTP-Passwort für E-Mail sowie den Push-Schlüssel und die Geräte für Web-Push. Sie werden nur über HTTPS übertragen, und der Agent speichert sie verschlüsselt auf der Festplatte. Schalte das nur für einen Server ein, dem du vertraust.",
+    "localAlertsEnabled": "Meldungen vom Agenten senden",
+    "localAlertsEnabledDescription": "Erreicht der Agent den Server eine Weile nicht (standardmäßig 2 Minuten), meldet er das auf diesen Kanälen. Danach sendet er die Stör- und Erholungsmeldungen seiner Monitore selbst, jeweils an die gewählten Kanäle, die der Monitor nutzt. Erreicht er den Server wieder, meldet er auch das. Der Server sendet diese Meldungen nicht noch einmal. Schaltest du das aus, entfernt der Agent die Kopie bei der nächsten Synchronisierung.",
+    "localAlertChannels": "Kanäle",
+    "localAlertChannelsDescription": "Wohin der Agent Meldungen sendet. Wähle nur die Kanäle, die er braucht.",
+    "localAlertChannelOff": "Aus",
+    "localAlertChannelsFailed": "Die Kanäle konnten nicht geladen werden. Beim Speichern bleiben die Kanäle des Agenten, wie sie sind.",
+    "localAlertNoChannels": "Noch keine Kanäle. <link>Füge zuerst einen hinzu</link>.",
+    "localAlertsChannelsRequired": "Wähle mindestens einen Kanal, oder schalte lokale Meldungen aus.",
+    "localAlertsSaved": "Lokale Meldungen für {name} sind gespeichert."
   },
   "Locations": {
     "thisServer": "Dieser Server",

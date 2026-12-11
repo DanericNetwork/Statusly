@@ -85,7 +85,13 @@
     "urlTooLong": "Verwende höchstens 2048 Zeichen.",
     "headersInvalid": "Schreib jeden Header als Name: Wert, einen pro Zeile.",
     "statusesRequired": "Akzeptiere mindestens einen Statuscode.",
-    "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299."
+    "statusesInvalid": "Verwende Codes von 100 bis 599 oder Bereiche wie 200-299.",
+    "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ein.",
+    "hostInvalid": "Gib einen Hostnamen wie db.example.com oder eine IP-Adresse ein.",
+    "hostTooLong": "Verwende höchstens 253 Zeichen.",
+    "hostWithPath": "Gib nur den Host ein, ohne http:// oder Pfad.",
+    "hostWithPort": "Trag den Port im Feld Port ein, nicht beim Host.",
+    "portRange": "Gib einen Port von 1 bis 65535 ein."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -214,6 +220,10 @@
     "http": {
       "name": "HTTP(S)-Anfrage",
       "description": "Ruft eine URL ab und prüft die Antwort."
+    },
+    "tcp": {
+      "name": "TCP-Port",
+      "description": "Verbindet sich mit einem Port, etwa einer Datenbank, SSH oder einem Mailserver."
     }
   },
   "MonitorEditor": {
@@ -275,6 +285,11 @@
       "contains": "Enthält"
     },
     "jsonValue": "Wert"
+  },
+  "TcpMonitor": {
+    "host": "Hostname oder IP-Adresse",
+    "hostDescription": "Ohne den Port: der hat ein eigenes Feld.",
+    "port": "Port"
   },
   "Settings": {
     "title": "Einstellungen",

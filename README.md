@@ -10,6 +10,8 @@ Statusly runs on one server with docker compose: a Go backend, a Next.js web app
 ```text
 apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn/ui)
 backend/               Go module github.com/DanericNetwork/statusly/backend
+  cmd/statusly/        the one binary: serve, migrate, healthcheck
+  internal/server/     HTTP server, health probes, request log
 scripts/               server bootstrap, backups, restore drill
 docs/                  deploy guide
 .github/workflows/     CI checks and image releases
@@ -21,6 +23,7 @@ Makefile               backend tasks, dev stack, checks and images
 
 * Node 24 (see `.nvmrc`) and pnpm 10 (pinned in `package.json`; run `corepack enable` to use it).
 * Go 1.24 or newer.
+* [golangci-lint](https://golangci-lint.run) v2, for `make lint` and `make fmt`.
 * Docker with the compose plugin, for the dev stack.
 
 ## Common tasks
@@ -75,4 +78,22 @@ _TODO._
 
 ## Logs and health
 
-_TODO._
+The backend is one binary, `statusly`:
+
+| Command | What it does |
+| -- | -- |
+| `statusly serve` | Runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
+| `statusly migrate` | Applies the database migrations and exits. _TODO: comes with the database layer._ |
+| `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
+| `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
+
+Health probes:
+
+| Route | Answer |
+| -- | -- |
+| `GET /healthz` | `200 {"status": "ok", "version": "..."}` while the process runs. It checks nothing else, so a Postgres hiccup never makes Docker restart the backend. |
+| `GET /readyz` | `200 {"status": "ok"}` when Postgres can be reached, else `503 {"error": "not ready"}`. Until the database layer exists it always answers 200. |
+
+The backend logs JSON to stderr, one line per request (`method`, `path`, `status`, `bytes`, `duration_ms`). The probes are logged only at debug level. Set `LOG_LEVEL` to `debug`, `info` (default), `warn` or `error`.
+
+Errors use one format: `{"error": "message"}`, plus `"fields": {"field": "message"}` for validation errors and a machine-readable `"code"` for refusals such as `"limit_reached"`.

@@ -15,10 +15,11 @@ import (
 
 // The routes, under the master's URL.
 const (
-	EnrollPath  = "/api/agent/v1/enroll"
-	MePath      = "/api/agent/v1/me"
-	ConfigPath  = "/api/agent/v1/config"
-	ResultsPath = "/api/agent/v1/results"
+	EnrollPath     = "/api/agent/v1/enroll"
+	MePath         = "/api/agent/v1/me"
+	ConfigPath     = "/api/agent/v1/config"
+	ResultsPath    = "/api/agent/v1/results"
+	ContainersPath = "/api/agent/v1/containers"
 )
 
 const (
@@ -27,6 +28,10 @@ const (
 	PollInterval = time.Minute
 	// MaxBatch is the most results one batch may carry.
 	MaxBatch = 500
+	// MaxContainers is the most container names one report may carry.
+	MaxContainers = 1000
+	// MaxContainerName is the longest container name a report may carry.
+	MaxContainerName = 255
 )
 
 // Report is what an agent says about itself when it enrolls: the body of
@@ -101,6 +106,15 @@ type Result struct {
 // number stored. The agent can drop every batch up to it.
 type Ack struct {
 	AckedSeq int64 `json:"acked_seq"`
+}
+
+// Containers is the body of PUT /api/agent/v1/containers: the names of the
+// Docker containers on the agent's host, running or not, for the monitor
+// editor to offer. Error says why the agent couldn't list them, such as no
+// access to the Docker socket; Names is empty then.
+type Containers struct {
+	Names []string `json:"names"`
+	Error string   `json:"error"`
 }
 
 // userAgentProduct starts the User-Agent of every agent call.

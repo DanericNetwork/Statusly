@@ -18,6 +18,7 @@ func TestAgentImportsNoDatabaseCode(t *testing.T) {
 		module + "internal/check/tcpcheck",
 		module + "internal/check/pingcheck",
 		module + "internal/check/dnscheck",
+		module + "internal/check/dockercheck",
 	}
 	out, err := exec.CommandContext(t.Context(), "go", append([]string{"list", "-deps", "-f", "{{.ImportPath}}"}, roots...)...).Output()
 	if err != nil {

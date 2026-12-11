@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentSummary } from "@/lib/agents";
+import type { AgentContainers, AgentSummary } from "@/lib/agents";
 import type { Monitor } from "@/lib/monitors";
 import type { Channel } from "@/lib/notifications";
 import { resetCsrfToken } from "@/lib/session";
@@ -58,11 +58,12 @@ function channel(id: number, name: string, extra: Partial<Channel> = {}): Channe
 
 // The backend answers a write with `answer`, or echoes the body back as the
 // saved monitor. The channel list is `channels`, or a 500 with null; the
-// agent list likewise `agents`.
+// agent list likewise `agents`. Every agent reports `containers`.
 function mockBackend(
   answer?: { status: number; body: unknown },
   channels: Channel[] | null = [],
   agents: AgentSummary[] | null = [],
+  containers: AgentContainers = { names: null, error: "" },
 ) {
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -75,6 +76,7 @@ function mockBackend(
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
       if (url === "/api/notifications/channels") return channels ? json(200, { channels }) : json(500, { error: "boom" });
       if (url === "/api/agents") return agents ? json(200, { agents }) : json(500, { error: "boom" });
+      if (/^\/api\/agents\/\d+\/containers$/.test(url)) return json(200, containers);
       if (answer) return json(answer.status, answer.body);
       return json(method === "POST" ? 201 : 200, { monitor: { ...STORED, ...(body as object), id: 7 } });
     }),
@@ -513,5 +515,73 @@ describe("MonitorEditor", () => {
     expect(await within(sheet).findByText("Pick an agent that exists.")).toBeInTheDocument();
     expect(runFrom).toHaveAttribute("aria-invalid", "true");
     expect(writes(calls)[0].body).toMatchObject({ location: "9" });
+  });
+
+  it("offers the Docker type only once there is an agent to run it from", async () => {
+    mockBackend();
+    const { sheet } = renderEditor(null);
+
+    const docker = within(sheet).getByRole("radio", { name: /Docker container/ });
+    await waitFor(() => expect(within(sheet).getByText(/Runs from an agent; an admin adds one under Agents\./)).toBeInTheDocument());
+    expect(docker).toBeDisabled();
+  });
+
+  it("adds a Docker monitor on an agent, offering the agent's containers", async () => {
+    const calls = mockBackend(
+      undefined,
+      [],
+      [
+        { id: 4, name: "Amsterdam", status: "offline", last_seen_at: null },
+        { id: 5, name: "Berlin", status: "online", last_seen_at: "2026-12-10T10:00:00Z" },
+      ],
+      { names: ["db", "web"], error: "" },
+    );
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await within(sheet).findByRole("option", { name: "Berlin" });
+    await user.click(within(sheet).getByRole("radio", { name: /Docker container/ }));
+    const runFrom = within(sheet).getByLabelText("Run from");
+    expect(runFrom).toHaveValue("5");
+    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amsterdam (offline)", "Berlin"]);
+    expect(await within(sheet).findByText(/The agent reported 2 containers/)).toBeInTheDocument();
+    const container = within(sheet).getByLabelText("Container name or ID");
+    const list = document.getElementById(container.getAttribute("list") ?? "");
+    expect([...(list?.querySelectorAll("option") ?? [])].map((o) => o.value)).toEqual(["db", "web"]);
+
+    await user.type(within(sheet).getByLabelText("Name"), "Web");
+    await user.type(container, "web/1");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+    expect(await within(sheet).findByText("Enter a container name or ID, such as web or 3f2a9c1b7d4e.")).toBeInTheDocument();
+    await user.clear(container);
+    await user.type(container, "web");
+    await user.click(within(sheet).getByLabelText("Healthy required"));
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({
+      type: "docker",
+      config: { container: "web", require_healthy: true },
+      location: "5",
+    });
+    expect(calls.map((c) => c.url)).toContain("/api/agents/5/containers");
+  });
+
+  it("shows a Docker monitor left on this server, and why the agent can't list containers", async () => {
+    mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }], {
+      names: [],
+      error: "can't reach Docker at /var/run/docker.sock: permission denied",
+    });
+    const { user, sheet } = renderEditor({ ...STORED, type: "docker", config: { container: "web", require_healthy: false } });
+
+    const runFrom = within(sheet).getByLabelText("Run from");
+    await within(sheet).findByRole("option", { name: "Amsterdam" });
+    expect(runFrom).toHaveValue("master");
+    expect(within(sheet).getByText("This type checks the server it runs on, so it runs from an agent.")).toBeInTheDocument();
+
+    await user.selectOptions(runFrom, "Amsterdam");
+    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amsterdam"]);
+    expect(
+      await within(sheet).findByText(/The agent can't list them: can't reach Docker at \/var\/run\/docker\.sock: permission denied/),
+    ).toBeInTheDocument();
   });
 });

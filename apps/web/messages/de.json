@@ -106,6 +106,9 @@
     "expectedIPv6": "Gib eine IPv6-Adresse ein, etwa 2001:db8::1.",
     "expectedHost": "Gib einen Hostnamen ein, etwa mail.example.com.",
     "expectedTooLong": "Verwende höchstens 1000 Zeichen.",
+    "containerRequired": "Gib den Namen oder die ID des Containers ein.",
+    "containerTooLong": "Verwende höchstens 255 Zeichen.",
+    "containerInvalid": "Gib einen Containernamen oder eine ID ein, etwa web oder 3f2a9c1b7d4e.",
     "graceRange": "Verwende 0 bis 86400 Sekunden.",
     "channelNameRequired": "Gib einen Namen ein.",
     "channelNameTooLong": "Verwende höchstens 100 Zeichen.",
@@ -335,6 +338,10 @@
       "name": "DNS-Eintrag",
       "description": "Schlägt eine Domain nach und prüft ihre Einträge."
     },
+    "docker": {
+      "name": "Docker-Container",
+      "description": "Prüft, ob ein Container auf dem Server eines Agents läuft und gesund ist."
+    },
     "push": {
       "name": "Push (Heartbeat)",
       "description": "Ein Job ruft die URL auf. Störung, sobald die Aufrufe ausbleiben."
@@ -360,6 +367,7 @@
     "retries": "Wiederholungen",
     "retriesDescription": "Fehlgeschlagene Prüfungen in Folge, bevor der Monitor eine Störung meldet.",
     "unknownType": "Monitore der Art {type} lassen sich hier noch nicht bearbeiten.",
+    "typeNeedsAgent": "Läuft von einem Agent aus; ein Admin legt ihn unter Agents an.",
     "cancel": "Abbrechen",
     "create": "Monitor hinzufügen",
     "save": "Speichern",
@@ -382,6 +390,7 @@
     "locationOfflineHint": "Dieser Agent ist offline. Der Monitor bleibt wartend, bis er zurück ist.",
     "locationPendingHint": "Dieser Agent ist noch nicht registriert. Der Monitor bleibt wartend, bis er sich meldet.",
     "locationChangeHint": "Der Monitor beginnt am neuen Ort von vorn und wartet zunächst auf eine Prüfung.",
+    "locationAgentOnly": "Dieser Typ prüft den Server, auf dem er läuft, also läuft er von einem Agent aus.",
     "pushLocation": "Push-Monitore laufen auf diesem Server."
   },
   "HttpMonitor": {
@@ -454,6 +463,16 @@
     "resolver": "DNS-Server",
     "resolverDescription": "Leer lassen, um den Resolver des Systems zu verwenden, oder gib eine IP-Adresse mit optionalem Port ein, etwa 1.1.1.1 oder 1.1.1.1:53.",
     "resolverPlaceholder": "Resolver des Systems"
+  },
+  "DockerMonitor": {
+    "container": "Name oder ID des Containers",
+    "containerDescription": "Wie docker ps ihn zeigt.",
+    "containersListed": "{count, plural, one {Der Agent hat # Container gemeldet: Tippe, um ihn zu wählen.} other {Der Agent hat # Container gemeldet: Tippe, um einen zu wählen.}}",
+    "containersNone": "Der Agent hat keine Container gemeldet.",
+    "containersNotReported": "Der Agent hat seine Container noch nicht gemeldet.",
+    "containersError": "Der Agent kann sie nicht abfragen: {error}",
+    "requireHealthy": "Gesund erforderlich",
+    "requireHealthyDescription": "Down, außer Docker meldet den Container als gesund. Ein Container ohne Health Check ist dann auch down."
   },
   "PushMonitor": {
     "grace": "Toleranz (Sekunden)",

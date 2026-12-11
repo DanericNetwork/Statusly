@@ -358,12 +358,19 @@ type Summary struct {
 	LastSeenAt *time.Time `json:"last_seen_at"`
 }
 
-// UserRoutes returns GET /api/agents for every signed-in user: the agents
-// by name, without anything only admins may see.
+// UserRoutes returns the agent routes for every signed-in user: GET
+// /api/agents, the agents by name without anything only admins may see,
+// and GET /api/agents/{id}/containers, the Docker containers an agent
+// reported.
 func (s *Service) UserRoutes(a *auth.Auth) map[string]http.Handler {
-	return map[string]http.Handler{
-		"GET /api/agents": a.RequireUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	member := func(h http.HandlerFunc) http.Handler {
+		return a.RequireUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
 			w.Header().Set("Cache-Control", "no-store")
+			h(w, r)
+		})
+	}
+	return map[string]http.Handler{
+		"GET /api/agents": member(func(w http.ResponseWriter, r *http.Request) {
 			rows, err := s.q.ListAgentSummaries(r.Context())
 			if err != nil {
 				s.internalError(w, r, fmt.Errorf("list agents: %w", err))
@@ -375,5 +382,6 @@ func (s *Service) UserRoutes(a *auth.Auth) map[string]http.Handler {
 			}
 			writeJSON(w, http.StatusOK, map[string][]Summary{"agents": agents})
 		}),
+		"GET /api/agents/{id}/containers": member(s.serveAgentContainers),
 	}
 }

@@ -28,6 +28,8 @@ type Agent struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	AckedSeq             int64
+	Containers           []string
+	ContainersError      string
 }
 
 type AuthToken struct {

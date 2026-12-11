@@ -20,6 +20,11 @@ export type MonitorTypeDef<C extends Record<string, unknown> = Record<string, un
   // backend's check.Pushed) rather than checked. Its monitors have a push
   // token, and the editor hides the timeout, which doesn't apply to them.
   pushed?: boolean;
+  // Set for a type that checks the server it runs on (the backend's
+  // check.AgentOnly), such as its Docker containers. Its monitors run from
+  // an agent: the editor offers the type only when there is one, and
+  // leaves "This server" out of "Run from".
+  agentOnly?: boolean;
   configSchema: z.ZodType<C>;
   // The form's config for a new monitor.
   newConfig(): C;

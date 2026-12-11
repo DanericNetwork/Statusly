@@ -27,6 +27,22 @@ import (
 // RollupEvery and a tick. An older result asks for a backfill.
 const lateResult = recordTimeout + time.Minute
 
+// agentOnlyMessage is the result of an agent-only monitor (check.AgentOnly)
+// at the master's location, which only a revoked agent leaves there: the
+// master doesn't check it, since it would check the wrong server.
+const agentOnlyMessage = "this monitor type runs from an agent; choose one in its settings"
+
+// agentOnly reports whether a type checks the server it runs on, so it
+// runs only from an agent.
+func (s *Service) agentOnly(typ string) bool {
+	c, ok := s.checks.Lookup(typ)
+	if !ok {
+		return false
+	}
+	_, only := c.(check.AgentOnly)
+	return only
+}
+
 // AgentMonitors returns the monitors an agent runs, by id, with their
 // secrets in the clear. Paused monitors are left out, since nobody checks
 // them. A monitor whose stored secret doesn't decrypt (another

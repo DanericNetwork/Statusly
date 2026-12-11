@@ -24,6 +24,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/database/   Postgres pool and migration runner
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
+  internal/auth/       accounts, sessions, CSRF and roles
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -244,6 +245,41 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `noindex` | `NOINDEX` | `false` |
 | `signup_open` | `SIGNUP_OPEN` | `false`: one instance is shared |
 | `log_level` | `LOG_LEVEL` | `info` |
+
+## Accounts and sessions
+
+`backend/internal/auth` signs people in with email and password. One instance is shared: every signed-in user sees the same monitors, status pages and channels. Members create and edit them; admins also manage settings, users and agents.
+
+* **Passwords** need at least 10 characters. They are hashed with argon2id (19 MiB, 2 passes). A stored hash keeps its own parameters; a hash made with older ones is replaced at the next sign-in.
+* **Sessions.** Signing in sets a random token in the `statusly_session` cookie (`__Host-statusly_session` when `public_url` is https): `HttpOnly`, `SameSite=Lax`, `Path=/`, valid 30 days. `GET /api/auth/me` renews it once less than half is left. The `sessions` table keeps only the token's SHA-256, with the user, expiry, IP and user agent. The user and role are read on every request, so a role change or a disabled account applies to open sessions at once.
+* **CSRF** is double-submit. `GET /api/auth/csrf` sets the `statusly_csrf` cookie and returns the same token; every write sends it in `X-CSRF-Token`. A missing or wrong token gets `403` with `"code": "csrf_invalid"`: fetch a new one and retry once. Sign-in, sign-up and logout answer with a new token.
+* **Sign-up** is only open while `signup_open` is on; otherwise it answers `403` with `"code": "signup_closed"`. New accounts are members.
+* **Changing the password** ends every session of the account and answers with a new one for this browser.
+
+Other areas wrap their routes with the middleware:
+
+```go
+member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handler {
+	return a.RequireUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
+		w.Header().Set("Cache-Control", "no-store")
+		a.RequireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h(w, r, u) })).ServeHTTP(w, r)
+	})
+}
+```
+
+`RequireUser` answers `401` (`"code": "unauthenticated"`) when signed out, `RequireAdmin` also answers `403` (`"code": "admin_only"`) for members, and `RequireCSRF` lets `GET` and `HEAD` through and checks every other method. `auth.ClientIP(r)` gives the visitor's address: the last `X-Forwarded-For` entry, which Caddy writes.
+
+| Route | CSRF | What it does |
+| -- | -- | -- |
+| `GET /api/auth/csrf` | | `{"csrf_token"}`; sets the cookie when there is none |
+| `GET /api/auth/options` | | `{"email_links", "signup_open"}`; `email_links` stays `false` until email exists |
+| `GET /api/auth/me` | | `{"user"}`, or `401` when signed out; renews the session past halfway |
+| `POST /api/auth/signup` | yes | `{"email", "password"}` → `201 {"user", "csrf_token"}`; `409` with `"code": "email_taken"`, `422` with `fields` |
+| `POST /api/auth/login` | yes | `{"email", "password"}` → `{"user", "csrf_token"}`; `401` with `"code": "invalid_credentials"` |
+| `POST /api/auth/logout` | yes | Ends the session, if any → `{"csrf_token"}` |
+| `POST /api/auth/password` | yes | Signed in. `{"current_password", "password"}` → `{"user"}` and a new session cookie; `422` with `"code": "wrong_password"` |
+
+A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `member`.
 
 ## Logs and health
 

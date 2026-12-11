@@ -19,11 +19,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
@@ -138,12 +140,18 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}
 	go cfg.Watch(ctx)
 
+	a := auth.New(pool, auth.Config{
+		SignupOpen: func() bool { return settings.Get(cfg, settings.SignupOpen) },
+		Secure:     func() bool { return strings.HasPrefix(settings.Get(cfg, settings.PublicURL), "https://") },
+		Logger:     logger,
+	})
+
 	srv := server.New(server.Config{
 		Addr:    addr,
 		Version: version,
 		Logger:  logger,
 		Ready:   pool.Ping,
-	}, mergeRoutes())
+	}, mergeRoutes(a.Routes()))
 	return srv.Run(ctx)
 }
 

@@ -5,6 +5,7 @@
 package store
 
 import (
+	"net/netip"
 	"time"
 )
 
@@ -21,9 +22,27 @@ type SecretKeyCheck struct {
 	CreatedAt  time.Time
 }
 
+type Session struct {
+	TokenHash []byte
+	UserID    int64
+	ExpiresAt time.Time
+	Ip        *netip.Addr
+	UserAgent string
+	CreatedAt time.Time
+}
+
 type Setting struct {
 	Key       string
 	Value     []byte
 	Encrypted bool
 	UpdatedAt time.Time
+}
+
+type User struct {
+	ID           int64
+	Email        string
+	PasswordHash string
+	Role         string
+	DisabledAt   *time.Time
+	CreatedAt    time.Time
 }

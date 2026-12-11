@@ -23,6 +23,7 @@ const WEBSITE: Monitor = {
   retries: 0,
   paused: false,
   tags: ["prod"],
+  channel_ids: [],
   status: "up",
   status_since: "2026-12-10T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",

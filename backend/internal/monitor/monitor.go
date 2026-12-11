@@ -51,6 +51,8 @@ const (
 	MaxNameLength   = 100
 	MaxTags         = 20
 	MaxTagLength    = 40
+	// MaxChannels bounds the notification channels of one monitor.
+	MaxChannels = 50
 )
 
 // Service serves the monitor routes.
@@ -83,7 +85,8 @@ func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, publicURL f
 
 // Monitor is a monitor as the API returns it. Intervals and timeouts are in
 // seconds. Secrets in Config are masked. A push monitor has its push token
-// and the URL to call with it.
+// and the URL to call with it. ChannelIDs are the notification channels
+// its alerts go to.
 type Monitor struct {
 	ID              int64           `json:"id"`
 	Name            string          `json:"name"`
@@ -98,14 +101,18 @@ type Monitor struct {
 	StatusSince     time.Time       `json:"status_since"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
+	ChannelIDs      []int64         `json:"channel_ids"`
 	PushToken       string          `json:"push_token,omitempty"`
 	PushURL         string          `json:"push_url,omitempty"`
 }
 
-func (s *Service) monitorFrom(row store.Monitor) Monitor {
+func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64) Monitor {
 	tags := row.Tags
 	if tags == nil {
 		tags = []string{}
+	}
+	if channelIDs == nil {
+		channelIDs = []int64{}
 	}
 	m := Monitor{
 		ID:              row.ID,
@@ -121,6 +128,7 @@ func (s *Service) monitorFrom(row store.Monitor) Monitor {
 		StatusSince:     row.StatusSince,
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,
+		ChannelIDs:      channelIDs,
 	}
 	if row.PushToken != nil {
 		m.PushToken, m.PushURL = s.pushURL(row.ID, *row.PushToken)
@@ -129,7 +137,8 @@ func (s *Service) monitorFrom(row store.Monitor) Monitor {
 }
 
 // input is a POST or PATCH body. A missing field keeps its current value
-// (PATCH) or gets its default (POST).
+// (PATCH) or gets its default (POST); a new monitor without channel_ids
+// gets the default notification channels.
 type input struct {
 	Name            *string         `json:"name"`
 	Type            *string         `json:"type"`
@@ -138,12 +147,13 @@ type input struct {
 	TimeoutSeconds  *int32          `json:"timeout_seconds"`
 	Retries         *int32          `json:"retries"`
 	Tags            *[]string       `json:"tags"`
+	ChannelIDs      *[]int64        `json:"channel_ids"`
 }
 
 // empty reports whether in changes nothing.
 func (in input) empty() bool {
 	return in.Name == nil && in.Type == nil && !present(in.Config) && in.IntervalSeconds == nil &&
-		in.TimeoutSeconds == nil && in.Retries == nil && in.Tags == nil
+		in.TimeoutSeconds == nil && in.Retries == nil && in.Tags == nil && in.ChannelIDs == nil
 }
 
 // present reports whether a JSON field was sent with a value other than null.
@@ -160,6 +170,10 @@ type values struct {
 	timeout  int32
 	retries  int32
 	tags     []string
+	// channelIDs are the channels to link, or nil to keep the links (an
+	// update) or take the default channels (a new monitor). The links
+	// live in their own table, so valuesFrom leaves this nil.
+	channelIDs *[]int64
 }
 
 func defaults() values {
@@ -201,6 +215,23 @@ func (v *values) apply(in input) {
 	if in.Tags != nil {
 		v.tags = cleanTags(*in.Tags)
 	}
+	if in.ChannelIDs != nil {
+		ids := cleanIDs(*in.ChannelIDs)
+		v.channelIDs = &ids
+	}
+}
+
+// cleanIDs drops repeats, keeping the order the ids were sent in.
+func cleanIDs(ids []int64) []int64 {
+	out := make([]int64, 0, len(ids))
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // cleanTags trims the tags and drops empty ones and repeats, keeping the
@@ -258,6 +289,9 @@ func (s *Service) validate(v values) map[string]string {
 			}
 		}
 	}
+	if v.channelIDs != nil && len(*v.channelIDs) > MaxChannels {
+		fields["channel_ids"] = "Use at most " + strconv.Itoa(MaxChannels) + " channels."
+	}
 
 	checker, known := s.checks.Lookup(v.typ)
 	switch {
@@ -311,8 +345,35 @@ func lock(ctx context.Context, q *store.Queries, id int64) (store.Monitor, error
 	return row, err
 }
 
-func notify(ctx context.Context, q *store.Queries, id int64) error {
+// notifyChanged wakes the check engine once the transaction commits.
+func notifyChanged(ctx context.Context, q *store.Queries, id int64) error {
 	return q.NotifyMonitorsChanged(ctx, strconv.FormatInt(id, 10))
+}
+
+// linkChannels sets the notification channels of a monitor to ids, in q's
+// transaction. A new monitor with nil ids gets the default channels; an
+// existing one keeps its links. An id that isn't a channel is an
+// *invalidError.
+func linkChannels(ctx context.Context, q *store.Queries, id int64, ids *[]int64, created bool) error {
+	if ids == nil {
+		if created {
+			return q.AddDefaultMonitorChannels(ctx, id)
+		}
+		return nil
+	}
+	found, err := q.LockNotificationChannels(ctx, *ids)
+	if err != nil {
+		return err
+	}
+	if len(found) != len(*ids) {
+		return &invalidError{fields: map[string]string{"channel_ids": "Choose channels that exist."}}
+	}
+	if !created {
+		if err := q.DeleteMonitorChannels(ctx, id); err != nil {
+			return err
+		}
+	}
+	return q.AddMonitorChannels(ctx, store.AddMonitorChannelsParams{MonitorID: id, ChannelIds: *ids})
 }
 
 // create stores a new monitor with its master location, due at once (a
@@ -358,7 +419,10 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 		if err != nil {
 			return err
 		}
-		return notify(ctx, q, row.ID)
+		if err := linkChannels(ctx, q, row.ID, v.channelIDs, true); err != nil {
+			return err
+		}
+		return notifyChanged(ctx, q, row.ID)
 	})
 	return row, err
 }
@@ -430,7 +494,10 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		if err != nil {
 			return err
 		}
-		return notify(ctx, q, id)
+		if err := linkChannels(ctx, q, id, v.channelIDs, false); err != nil {
+			return err
+		}
+		return notifyChanged(ctx, q, id)
 	})
 	return row, err
 }
@@ -445,7 +512,7 @@ func (s *Service) remove(ctx context.Context, id int64) error {
 		if n == 0 {
 			return errNotFound
 		}
-		return notify(ctx, q, id)
+		return notifyChanged(ctx, q, id)
 	})
 }
 
@@ -466,7 +533,7 @@ func (s *Service) pause(ctx context.Context, id int64) (store.Monitor, error) {
 		if err := recordChange(ctx, q, id, old.Status, StatusPaused, now, ""); err != nil {
 			return err
 		}
-		return notify(ctx, q, id)
+		return notifyChanged(ctx, q, id)
 	})
 	return row, err
 }
@@ -493,7 +560,7 @@ func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
 		if err := recordChange(ctx, q, id, StatusPaused, StatusPending, now, ""); err != nil {
 			return err
 		}
-		return notify(ctx, q, id)
+		return notifyChanged(ctx, q, id)
 	})
 	return row, err
 }

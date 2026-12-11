@@ -22,6 +22,7 @@ function monitor(id: number, name: string, extra: Partial<Monitor> = {}): Monito
     retries: 0,
     paused: false,
     tags: [],
+    channel_ids: [],
     status: "up",
     status_since: "2026-12-10T10:00:00Z",
     created_at: "2026-12-01T10:00:00Z",

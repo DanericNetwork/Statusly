@@ -72,8 +72,6 @@ type JSONAssertion struct {
 // Limits on a config, so one monitor stays small.
 const (
 	maxURL         = 2048
-	maxHeaders     = 50
-	maxHeaderValue = 4096
 	maxRequestBody = 64 << 10
 	maxAssertValue = 1000
 )
@@ -110,7 +108,7 @@ func parse(raw json.RawMessage) (Config, error) {
 	if !slices.Contains(methods, c.Method) {
 		fields["method"] = "Use one of " + strings.Join(methods, ", ") + "."
 	}
-	if msg := checkHeaders(c.Headers); msg != "" {
+	if msg := check.Headers(c.Headers); msg != "" {
 		fields["headers"] = msg
 	}
 	if len(c.Body) > maxRequestBody {
@@ -183,36 +181,6 @@ func checkURL(raw string) string {
 		return "Put the user name and password under basic auth, not in the URL."
 	}
 	return ""
-}
-
-func checkHeaders(h map[string]string) string {
-	if len(h) > maxHeaders {
-		return fmt.Sprintf("Use at most %d headers.", maxHeaders)
-	}
-	seen := map[string]bool{}
-	for name, value := range h {
-		canon := http.CanonicalHeaderKey(name)
-		switch {
-		case !validHeaderName(name):
-			return fmt.Sprintf("%q is not a valid header name.", name)
-		case seen[canon]:
-			return fmt.Sprintf("Set the %s header once.", canon)
-		case len(value) > maxHeaderValue:
-			return fmt.Sprintf("Keep the %s header under %d characters.", canon, maxHeaderValue)
-		case strings.ContainsAny(value, "\r\n\x00"):
-			return fmt.Sprintf("The %s header can't hold line breaks.", canon)
-		}
-		seen[canon] = true
-	}
-	return ""
-}
-
-// nameChars are the characters of an RFC 9110 token, such as a header name.
-const nameChars = "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-// validHeaderName reports whether name is an RFC 9110 token.
-func validHeaderName(name string) bool {
-	return name != "" && strings.Trim(name, nameChars) == ""
 }
 
 type statusRange struct{ lo, hi int }

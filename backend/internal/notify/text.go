@@ -1,0 +1,72 @@
+package notify
+
+import (
+	"strconv"
+	"strings"
+	"time"
+)
+
+// texts are the message texts of one language. The verbs take the
+// monitor's name first; test takes the site's name.
+type texts struct {
+	down, downReason, up, test string
+	// units name a day, an hour, a minute and a second: singular, plural.
+	units [4][2]string
+}
+
+// languages holds the site languages. English is the fallback.
+var languages = map[string]texts{
+	"en": {
+		down:       "%s is down.",
+		downReason: "%s is down: %s",
+		up:         "%s is up again. It was down for %s.",
+		test:       "This is a test notification from %s. The channel works.",
+		units:      [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
+	},
+	"nl": {
+		down:       "%s heeft een storing.",
+		downReason: "%s heeft een storing: %s",
+		up:         "%s werkt weer. De storing duurde %s.",
+		test:       "Dit is een testmelding van %s. Het kanaal werkt.",
+		units:      [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
+	},
+	"de": {
+		down:       "%s hat eine Störung.",
+		downReason: "%s hat eine Störung: %s",
+		up:         "%s ist wieder erreichbar. Die Störung dauerte %s.",
+		test:       "Dies ist eine Testbenachrichtigung von %s. Der Kanal funktioniert.",
+		units:      [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},
+	},
+}
+
+func textsFor(language string) texts {
+	if t, ok := languages[language]; ok {
+		return t
+	}
+	return languages["en"]
+}
+
+// duration says how long d is in its two largest units, such as "2 hours
+// 5 minutes", rounded to the second and at least one second.
+func (t texts) duration(d time.Duration) string {
+	secs := int64(max(d.Round(time.Second), time.Second) / time.Second)
+	amounts := [4]int64{secs / 86400, secs % 86400 / 3600, secs % 3600 / 60, secs % 60}
+	var parts []string
+	for i, n := range amounts {
+		if n == 0 {
+			if len(parts) > 0 {
+				break // "1 day", not "1 day 0 hours 3 minutes"
+			}
+			continue
+		}
+		unit := t.units[i][1]
+		if n == 1 {
+			unit = t.units[i][0]
+		}
+		parts = append(parts, strconv.FormatInt(n, 10)+" "+unit)
+		if len(parts) == 2 {
+			break
+		}
+	}
+	return strings.Join(parts, " ")
+}

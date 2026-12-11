@@ -46,9 +46,18 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request, _ auth.User)
 		s.internalError(w, r, fmt.Errorf("list monitors: %w", err))
 		return
 	}
+	links, err := s.q.ListMonitorChannelLinks(r.Context())
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list monitor channels: %w", err))
+		return
+	}
+	channels := map[int64][]int64{}
+	for _, l := range links {
+		channels[l.MonitorID] = append(channels[l.MonitorID], l.ChannelID)
+	}
 	monitors := make([]Monitor, len(rows))
 	for i, row := range rows {
-		monitors[i] = s.monitorFrom(row)
+		monitors[i] = s.monitorFrom(row, channels[row.ID])
 	}
 	writeJSON(w, http.StatusOK, map[string][]Monitor{"monitors": monitors})
 }
@@ -65,7 +74,7 @@ func (s *Service) serveGet(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	s.writeMonitor(w, http.StatusOK, row)
+	s.writeMonitor(w, r, http.StatusOK, row)
 }
 
 // serveCreate stores a new monitor. name and type are required; the rest
@@ -85,7 +94,7 @@ func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request, _ auth.Use
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	s.writeMonitor(w, http.StatusCreated, row)
+	s.writeMonitor(w, r, http.StatusCreated, row)
 }
 
 // serveUpdate changes the fields that are sent and keeps the rest. The
@@ -108,7 +117,7 @@ func (s *Service) serveUpdate(w http.ResponseWriter, r *http.Request, _ auth.Use
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	s.writeMonitor(w, http.StatusOK, row)
+	s.writeMonitor(w, r, http.StatusOK, row)
 }
 
 func (s *Service) serveDelete(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -133,12 +142,18 @@ func (s *Service) change(f func(context.Context, int64) (store.Monitor, error)) 
 		if s.writeFailure(w, r, err) {
 			return
 		}
-		s.writeMonitor(w, http.StatusOK, row)
+		s.writeMonitor(w, r, http.StatusOK, row)
 	}
 }
 
-func (s *Service) writeMonitor(w http.ResponseWriter, status int, row store.Monitor) {
-	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row)})
+// writeMonitor answers with one monitor and its notification channels.
+func (s *Service) writeMonitor(w http.ResponseWriter, r *http.Request, status int, row store.Monitor) {
+	channels, err := s.q.ListMonitorChannelIDs(r.Context(), row.ID)
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("list monitor channels: %w", err))
+		return
+	}
+	writeJSON(w, status, map[string]Monitor{"monitor": s.monitorFrom(row, channels)})
 }
 
 func writeInvalid(w http.ResponseWriter, fields map[string]string) {

@@ -39,6 +39,9 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
+	"github.com/DanericNetwork/statusly/backend/internal/notification"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
+	"github.com/DanericNetwork/statusly/backend/internal/notify/webhook"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
@@ -184,6 +187,16 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	checks.Register(dnscheck.Type, dnscheck.New())
 	checks.Register(pushcheck.Type, pushcheck.New())
 	monitors := monitor.New(pool, checks, box, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
+	// notifiers holds the notification channel types. A channel of a type
+	// that isn't registered here is refused with 422.
+	notifiers := notify.NewRegistry()
+	notifiers.Register(webhook.Type, webhook.New(version))
+	alerts := notification.New(pool, notifiers, box, notification.Config{
+		SiteName:  func() string { return settings.Get(cfg, settings.SiteName) },
+		Language:  func() string { return settings.Get(cfg, settings.DefaultLanguage) },
+		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
+		Logger:    logger,
+	})
 	hub := events.New(pool, logger)
 
 	// Background work stops with ctx; serve waits for it before closing
@@ -200,9 +213,13 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		housekeeping.Job{Name: "prune_check_rollups", Every: time.Hour, Run: func(ctx context.Context) error {
 			return monitors.PruneRollups(ctx, settings.Get(cfg, settings.RetentionRollupDays))
 		}},
+		housekeeping.Job{Name: "prune_notifications", Every: time.Hour, Run: func(ctx context.Context) error {
+			return alerts.Prune(ctx, settings.Get(cfg, settings.RetentionRawDays))
+		}},
 	)
 	background.Go(func() { hk.Run(ctx) })
 	background.Go(func() { mailer.Worker().Run(ctx) })
+	background.Go(func() { alerts.Worker().Run(ctx) })
 	background.Go(func() {
 		monitors.Worker(func() int { return settings.Get(cfg, settings.CheckConcurrency) }).Run(ctx)
 	})
@@ -214,7 +231,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 		Ready:   pool.Ping,
 		Gate:    su.Gate,
-	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), hub.Routes(a)))
+	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), hub.Routes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

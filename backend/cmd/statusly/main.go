@@ -22,8 +22,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
+	"github.com/DanericNetwork/statusly/backend/internal/settings"
 )
 
 // version is set at build time with -ldflags "-X main.version=${VERSION}".
@@ -41,10 +45,13 @@ Commands:
   version      print the version
 
 Settings (environment):
-  DATABASE_URL  Postgres URL without the password (serve, migrate)
-  PGPASSWORD    Postgres password (serve, migrate)
-  LISTEN_ADDR   address to listen on (default :8080)
-  LOG_LEVEL     debug, info, warn or error (default info)
+  DATABASE_URL    Postgres URL without the password (serve, migrate)
+  PGPASSWORD      Postgres password (serve, migrate)
+  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve)
+  LISTEN_ADDR     address to listen on (default :8080)
+  LOG_LEVEL       debug, info, warn or error (default info)
+
+Every other setting is listed in .env.example.
 `
 
 func main() {
@@ -58,7 +65,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return 2
 	}
 
-	logger, err := newLogger(getenv("LOG_LEVEL"), stderr)
+	logger, level, err := newLogger(getenv("LOG_LEVEL"), stderr)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 2
@@ -70,7 +77,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 
 	switch args[0] {
 	case "serve":
-		err = serve(logger, addr, getenv)
+		err = serve(logger, level, addr, getenv)
 	case "migrate":
 		err = migrate(logger, getenv)
 	case "healthcheck":
@@ -91,26 +98,32 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 }
 
 // newLogger builds the JSON logger. Logs go to stderr so stdout stays free for
-// command output such as "version".
-func newLogger(level string, w io.Writer) (*slog.Logger, error) {
-	var l slog.Level
+// command output such as "version". serve later moves the returned level to
+// follow the log_level setting.
+func newLogger(level string, w io.Writer) (*slog.Logger, *slog.LevelVar, error) {
+	l := new(slog.LevelVar)
 	if level != "" {
 		if err := l.UnmarshalText([]byte(level)); err != nil {
-			return nil, fmt.Errorf("LOG_LEVEL %q: use debug, info, warn or error", level)
+			return nil, nil, fmt.Errorf("LOG_LEVEL %q: use debug, info, warn or error", level)
 		}
 	}
 	logger := slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))
 	slog.SetDefault(logger)
-	return logger, nil
+	return logger, l, nil
 }
 
-// serve applies pending migrations, then runs the API until SIGTERM or
-// SIGINT. The migrations run under an advisory lock, so backends that start
-// together apply each one once.
-func serve(logger *slog.Logger, addr string, getenv func(string) string) error {
+// serve applies pending migrations, loads the settings, then runs the API
+// until SIGTERM or SIGINT. The migrations run under an advisory lock, so
+// backends that start together apply each one once. It refuses to start
+// without a usable APP_SECRET_KEY.
+func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(string) string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
+	box, err := crypt.FromEnv(getenv)
+	if err != nil {
+		return err
+	}
 	pool, err := database.Open(ctx, getenv)
 	if err != nil {
 		return err
@@ -119,6 +132,11 @@ func serve(logger *slog.Logger, addr string, getenv func(string) string) error {
 	if err := database.Migrate(ctx, pool, logger); err != nil {
 		return err
 	}
+	cfg, err := loadSettings(ctx, pool, box, level, getenv, logger)
+	if err != nil {
+		return err
+	}
+	go cfg.Watch(ctx)
 
 	srv := server.New(server.Config{
 		Addr:    addr,
@@ -127,6 +145,23 @@ func serve(logger *slog.Logger, addr string, getenv func(string) string) error {
 		Ready:   pool.Ping,
 	}, mergeRoutes())
 	return srv.Run(ctx)
+}
+
+// loadSettings opens the settings and makes the log level follow log_level.
+func loadSettings(ctx context.Context, pool *pgxpool.Pool, box *crypt.Box, level *slog.LevelVar,
+	getenv func(string) string, logger *slog.Logger,
+) (*settings.Store, error) {
+	cfg, err := settings.Open(ctx, pool, box, getenv, logger)
+	if err != nil {
+		return nil, fmt.Errorf("settings: %w", err)
+	}
+	follow := func() {
+		// The catalog only allows valid names, so this can't fail.
+		_ = level.UnmarshalText([]byte(settings.Get(cfg, settings.LogLevel)))
+	}
+	follow()
+	cfg.OnChange(follow)
+	return cfg, nil
 }
 
 // mergeRoutes collects the routes of every area into one map for the server.

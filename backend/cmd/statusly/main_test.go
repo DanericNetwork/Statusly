@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -12,9 +15,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
+	"github.com/DanericNetwork/statusly/backend/internal/settings"
 )
 
 func env(vars map[string]string) func(string) string {
@@ -160,4 +165,67 @@ func TestReadyzFollowsPostgres(t *testing.T) {
 			t.Errorf("status = %d, want 200", code)
 		}
 	})
+}
+
+// Acceptance: serve exits with a clear error when APP_SECRET_KEY is missing
+// or malformed, before it touches the database.
+func TestServeRefusesBadKey(t *testing.T) {
+	tests := []struct {
+		name, key, want string
+	}{
+		{"missing", "", "APP_SECRET_KEY is not set"},
+		{"malformed", "too-short", "APP_SECRET_KEY is not valid base64"},
+		{"wrong size", base64.StdEncoding.EncodeToString([]byte("sixteen bytes!!!")), "APP_SECRET_KEY is 16 bytes, want 32"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			code := run([]string{"serve"}, env(map[string]string{"APP_SECRET_KEY": tt.key}), io.Discard, &stderr)
+			if code != 1 || !strings.Contains(stderr.String(), tt.want) {
+				t.Errorf("exit %d, stderr %s; want 1 and %q", code, stderr.String(), tt.want)
+			}
+		})
+	}
+}
+
+func testBox(t *testing.T, fill byte) *crypt.Box {
+	t.Helper()
+	box, err := crypt.New(bytes.Repeat([]byte{fill}, crypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box
+}
+
+// Acceptance: serve refuses a key other than the one the database was set
+// up with.
+func TestLoadSettingsRefusesWrongKey(t *testing.T) {
+	pool := dbtest.EmptyDB(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := loadSettings(t.Context(), pool, testBox(t, 1), new(slog.LevelVar), env(nil), logger); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadSettings(t.Context(), pool, testBox(t, 2), new(slog.LevelVar), env(nil), logger)
+	if !errors.Is(err, crypt.ErrDecrypt) {
+		t.Fatalf("error = %v, want ErrDecrypt", err)
+	}
+}
+
+func TestLogLevelFollowsSetting(t *testing.T) {
+	pool := dbtest.EmptyDB(t)
+	level := new(slog.LevelVar)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg, err := loadSettings(t.Context(), pool, testBox(t, 1), level, env(nil), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if level.Level() != slog.LevelInfo {
+		t.Errorf("level = %s, want INFO", level.Level())
+	}
+	if err := cfg.Set(t.Context(), settings.LogLevel.Name(), json.RawMessage(`"debug"`)); err != nil {
+		t.Fatal(err)
+	}
+	if level.Level() != slog.LevelDebug {
+		t.Errorf("level = %s after the change, want DEBUG", level.Level())
+	}
 }

@@ -22,6 +22,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   cmd/statusly/        the one binary: serve, migrate, healthcheck
   internal/server/     HTTP server, health probes, request log
   internal/database/   Postgres pool and migration runner
+  internal/settings/   the settings catalog: env, database or default, live reload
+  internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
@@ -216,13 +218,40 @@ Write SQL in `backend/internal/store/queries/<area>.sql`, then run `make sqlc` a
 TEST_DATABASE_URL='postgres://postgres@localhost:5432/postgres?sslmode=disable' make test
 ```
 
+## Settings
+
+Every setting is declared once in `backend/internal/settings/catalog.go`, with its name, environment variable, default and check, and listed in `.env.example`:
+
+```go
+SiteName = define(spec[string]{Name: "site_name", Env: "SITE_NAME", Default: "Statusly", Check: siteName})
+
+name := settings.Get(cfg, settings.SiteName) // typed: string
+```
+
+* **Where a value comes from**, in order: the environment variable, the `settings` table, the default. An empty variable counts as unset. A setting set in the environment is **locked**: `Set` returns `ErrLocked`, so a change in the UI can't be undone silently by the next restart.
+* **Live.** Reads come from an in-memory cache. `Set` writes the row and sends `NOTIFY settings_changed` in the same transaction; `Watch`, started by `serve`, reloads every backend's cache. Read a setting when you need it, not once at startup. `OnChange` runs code after a reload, as the log level does.
+* **Names are row keys.** Never rename one once released.
+* **Secrets** (`Secret: true`, strings only) are stored encrypted with AES-256-GCM under `APP_SECRET_KEY`. `List` and `Describe` return them masked (`sk_live_…a1b2`), and `Set` refuses a value that holds the mask. Other areas encrypt their own secrets with `crypt.Box`, passing a context such as `"channels:<id>"` so a value copied to another row won't decrypt.
+* **The key.** `serve` refuses to start when `APP_SECRET_KEY` is missing, is not 32 bytes of base64, or is not the key the database was set up with (checked against `secret_key_check`), or when a stored secret won't decrypt. Lose the key and every stored secret is lost with it: back it up.
+* **Admin API.** `List` and `Describe` give each setting's value, default, options, source (`env`, `db` or `default`) and whether it is locked. `Set(ctx, key, json)` takes the value as JSON; `null` resets it to the default. Invalid values return an `*InvalidError` (`errors.Is(err, settings.ErrInvalid)`).
+
+| Setting | Variable | Default |
+| -- | -- | -- |
+| `site_name` | `SITE_NAME` | `Statusly` |
+| `public_url` | `PUBLIC_URL` | none, required |
+| `default_language` | `DEFAULT_LANGUAGE` | `nl` (`nl`, `en` or `de`) |
+| `time_zone` | `TIME_ZONE` | `Europe/Amsterdam` |
+| `noindex` | `NOINDEX` | `false` |
+| `signup_open` | `SIGNUP_OPEN` | `false`: one instance is shared |
+| `log_level` | `LOG_LEVEL` | `info` |
+
 ## Logs and health
 
 The backend is one binary, `statusly`:
 
 | Command | What it does |
 | -- | -- |
-| `statusly serve` | Applies pending migrations, then runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
+| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, then runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
 | `statusly migrate` | Applies pending migrations and exits. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
@@ -234,6 +263,6 @@ Health probes:
 | `GET /healthz` | `200 {"status": "ok", "version": "..."}` while the process runs. It checks nothing else, so a Postgres hiccup never makes Docker restart the backend. |
 | `GET /readyz` | `200 {"status": "ok"}` when Postgres answers a ping within 2 seconds, else `503 {"error": "not ready"}`. |
 
-The backend logs JSON to stderr, one line per request (`method`, `path`, `status`, `bytes`, `duration_ms`). The probes are logged only at debug level. Set `LOG_LEVEL` to `debug`, `info` (default), `warn` or `error`.
+The backend logs JSON to stderr, one line per request (`method`, `path`, `status`, `bytes`, `duration_ms`). The probes are logged only at debug level. The level is the `log_level` setting: `debug`, `info` (default), `warn` or `error`. It changes without a restart; `LOG_LEVEL` locks it.
 
 Errors use one format: `{"error": "message"}`, plus `"fields": {"field": "message"}` for validation errors and a machine-readable `"code"` for refusals such as `"limit_reached"`.

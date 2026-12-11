@@ -187,7 +187,7 @@ func (s *Store) Set(ctx context.Context, key string, value json.RawMessage) erro
 	}
 	if e.secret() {
 		var str string
-		if json.Unmarshal(value, &str) == nil && isMasked(str) {
+		if json.Unmarshal(value, &str) == nil && crypt.IsMasked(str) {
 			return fmt.Errorf("%s: %w", key, ErrMasked)
 		}
 	}

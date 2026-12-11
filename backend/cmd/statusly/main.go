@@ -28,6 +28,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check"
+	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
@@ -172,7 +173,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	// checks holds the monitor types. A monitor of a type that isn't
 	// registered here is refused with 422.
 	checks := check.NewRegistry()
-	monitors := monitor.New(pool, checks, logger)
+	checks.Register(httpcheck.Type, httpcheck.New(version))
+	monitors := monitor.New(pool, checks, box, logger)
 
 	// Background work stops with ctx; serve waits for it before closing
 	// the pool.

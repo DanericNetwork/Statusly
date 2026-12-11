@@ -26,7 +26,7 @@ func (s *Setup) Routes() map[string]http.Handler {
 		"GET /api/setup":                    s.wizard(s.serveOverview),
 		"PUT /api/setup/steps/{step}":       s.wizard(s.serveSaveStep),
 		"POST /api/setup/steps/{step}/skip": s.wizard(s.serveSkipStep),
-		"POST /api/setup/test/{thing}":      s.wizard(s.serveTest),
+		"POST /api/setup/test/{thing}":      s.wizard(s.serveWizardTest),
 		"POST /api/setup/finish":            s.wizard(s.serveFinish),
 	}
 }
@@ -320,15 +320,35 @@ func (s *Setup) serveSkipStep(w http.ResponseWriter, r *http.Request, st store.S
 	s.writeStep(w, r, step, st)
 }
 
+// serveWizardTest runs a test button for the admin this browser is signed
+// in as. The admin step signs the browser in, but the token may have been
+// entered in another browser since; the test then runs for the first
+// admin.
+func (s *Setup) serveWizardTest(w http.ResponseWriter, r *http.Request, _ store.SetupState) {
+	u, ok, err := s.cfg.Auth.SessionUser(r)
+	if err == nil && (!ok || !u.IsAdmin()) {
+		u, ok, err = s.cfg.Auth.FirstAdmin(r.Context())
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusConflict, apiError{Error: "Make the admin account first.", Code: "admin_required"})
+		return
+	}
+	s.serveTest(w, r, u)
+}
+
 // serveTest runs a test button: {"ok": true}, or {"ok": false, "error"}
 // when the test fails, or 409 when it can't run yet.
-func (s *Setup) serveTest(w http.ResponseWriter, r *http.Request, _ store.SetupState) {
+func (s *Setup) serveTest(w http.ResponseWriter, r *http.Request, admin auth.User) {
 	test, ok := s.cfg.Tests[r.PathValue("thing")]
 	if !ok {
 		writeError(w, http.StatusNotFound, apiError{Error: "There is no such test."})
 		return
 	}
-	err := test(r.Context())
+	err := test(r.Context(), admin)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

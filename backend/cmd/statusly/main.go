@@ -30,6 +30,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
+	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/server"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
@@ -144,19 +145,23 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}
 	go cfg.Watch(ctx)
 
+	mailer := mail.New(pool, cfg, logger)
 	a := auth.New(pool, auth.Config{
 		SignupOpen: func() bool { return settings.Get(cfg, settings.SignupOpen) },
 		SiteName:   func() string { return settings.Get(cfg, settings.SiteName) },
 		Secure:     func() bool { return strings.HasPrefix(settings.Get(cfg, settings.PublicURL), "https://") },
+		EmailLinks: mailer.Configured,
 		Logger:     logger,
 	})
 	su, err := setup.Open(ctx, pool, box, getenv, setup.Config{
-		Version:  version,
-		Settings: cfg,
-		Auth:     a,
-		Ready:    pool.Ping,
-		UpToDate: func(ctx context.Context) (bool, error) { return database.UpToDate(ctx, pool) },
-		Logger:   logger,
+		Version:      version,
+		Settings:     cfg,
+		Auth:         a,
+		Ready:        pool.Ping,
+		UpToDate:     func(ctx context.Context) (bool, error) { return database.UpToDate(ctx, pool) },
+		Integrations: []setup.Step{emailStep},
+		Tests:        map[string]setup.Test{"email": emailTest(mailer)},
+		Logger:       logger,
 	})
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
@@ -170,6 +175,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		housekeeping.Job{Name: "prune_login_attempts", Every: time.Hour, Run: a.PruneLoginAttempts},
 	)
 	background.Go(func() { hk.Run(ctx) })
+	background.Go(func() { mailer.Worker().Run(ctx) })
 
 	srv := server.New(server.Config{
 		Addr:    addr,
@@ -181,6 +187,33 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err
+}
+
+// emailStep is the setup wizard's email step, and the Email tab of the
+// admin settings. It is green once email is set up.
+var emailStep = setup.Step{
+	Name: "email",
+	Settings: []string{
+		settings.SMTPHost.Name(),
+		settings.SMTPPort.Name(),
+		settings.SMTPTLS.Name(),
+		settings.SMTPUsername.Name(),
+		settings.SMTPPassword.Name(),
+		settings.SMTPFrom.Name(),
+	},
+	Tests: []string{"email"},
+	Done:  mail.Configured,
+}
+
+// emailTest sends a test mail to the admin who pressed the button.
+func emailTest(mailer *mail.Mailer) setup.Test {
+	return func(ctx context.Context, admin auth.User) error {
+		err := mailer.Test(ctx, admin.Email)
+		if errors.Is(err, mail.ErrNotConfigured) {
+			return fmt.Errorf("%w: %w", setup.ErrCannotTest, err)
+		}
+		return err
+	}
 }
 
 // loadSettings opens the settings and makes the log level follow log_level.

@@ -46,9 +46,11 @@ const (
 )
 
 // Test runs one of the wizard's test buttons, such as sending a test email.
-// It returns nil when the test passes, an error to show the admin when it
-// fails, and an error wrapping ErrCannotTest when it can't run yet.
-type Test func(ctx context.Context) error
+// admin is who pressed it: the signed-in admin, or in the wizard the first
+// admin when this browser isn't signed in. It returns nil when the test
+// passes, an error to show the admin when it fails, and an error wrapping
+// ErrCannotTest when it can't run yet.
+type Test func(ctx context.Context, admin auth.User) error
 
 // ErrCannotTest means a test can't run yet, for example because the
 // settings it needs are not filled in. The API answers 409.

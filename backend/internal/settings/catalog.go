@@ -2,6 +2,8 @@ package settings
 
 import (
 	"errors"
+	"net"
+	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -30,6 +32,24 @@ var (
 	// SignupOpen lets anyone make an account. Off by default, because one
 	// instance is shared by everyone who can reach it.
 	SignupOpen = define(spec[bool]{Name: "signup_open", Env: "SIGNUP_OPEN"})
+)
+
+// Email, sent over SMTP. Email counts as set up once smtp_host and
+// smtp_from are filled in.
+var (
+	// SMTPHost is the mail server's host name, without a port.
+	SMTPHost = define(spec[string]{Name: "smtp_host", Env: "SMTP_HOST", Check: hostName})
+	SMTPPort = define(spec[int]{Name: "smtp_port", Env: "SMTP_PORT", Default: 587, Check: portNumber})
+	// SMTPUsername and SMTPPassword sign in to the server. An empty
+	// username sends mail without signing in.
+	SMTPUsername = define(spec[string]{Name: "smtp_username", Env: "SMTP_USERNAME"})
+	SMTPPassword = define(spec[string]{Name: "smtp_password", Env: "SMTP_PASSWORD", Secret: true})
+	// SMTPFrom is the sender's address. The site name is its display name.
+	SMTPFrom = define(spec[string]{Name: "smtp_from", Env: "SMTP_FROM", Check: emailAddress})
+	// SMTPTLS is how the connection is encrypted: starttls upgrades a plain
+	// connection (usually port 587), tls starts encrypted (usually port 465),
+	// none sends everything in the clear.
+	SMTPTLS = define(spec[string]{Name: "smtp_tls", Env: "SMTP_TLS", Default: "starttls", Options: []string{"starttls", "tls", "none"}})
 )
 
 // Operations.
@@ -64,6 +84,42 @@ func timeZone(s string) error {
 	}
 	if _, err := time.LoadLocation(s); err != nil {
 		return errors.New("must be an IANA time zone such as Europe/Amsterdam")
+	}
+	return nil
+}
+
+// hostName accepts a host name or IP address without a port, or nothing.
+func hostName(s string) error {
+	if s == "" || net.ParseIP(s) != nil {
+		return nil
+	}
+	valid := len(s) <= 253 && !strings.HasPrefix(s, ".") && !strings.HasPrefix(s, "-")
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_' {
+			valid = false
+		}
+	}
+	if !valid {
+		return errors.New("must be a host name such as smtp.example.com, without a port")
+	}
+	return nil
+}
+
+func portNumber(n int) error {
+	if n < 1 || n > 65535 {
+		return errors.New("must be between 1 and 65535")
+	}
+	return nil
+}
+
+// emailAddress accepts a bare address such as status@example.com, or nothing.
+func emailAddress(s string) error {
+	if s == "" {
+		return nil
+	}
+	a, err := mail.ParseAddress(s)
+	if err != nil || a.Address != s || a.Name != "" {
+		return errors.New("must be an email address such as status@example.com, without a name")
 	}
 	return nil
 }

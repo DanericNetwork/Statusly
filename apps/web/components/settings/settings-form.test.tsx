@@ -98,25 +98,32 @@ describe("SettingsForm", () => {
   it("saves changes before a test and shows its result", async () => {
     const save = vi.fn().mockResolvedValue({});
     const test = vi.fn().mockResolvedValue({ ok: false, error: "connection refused" });
-    const settings = [info("smtp_host")];
+    const settings = [
+      info("smtp_host"),
+      info("smtp_tls", { value: "starttls", default: "starttls", options: ["starttls", "tls", "none"] }),
+    ];
     const { user } = renderWithProviders(<SettingsForm settings={settings} save={save} tests={["email"]} test={test} />);
 
-    await user.type(screen.getByLabelText("smtp_host"), "mail.acme.test");
-    await user.click(screen.getByRole("button", { name: "Test email" }));
+    await user.type(screen.getByLabelText("SMTP server"), "mail.acme.test");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Encryption" }), "TLS (port 465)");
+    await user.click(screen.getByRole("button", { name: "Send a test mail to yourself" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("It didn't work: connection refused");
-    expect(save).toHaveBeenCalledWith({ smtp_host: "mail.acme.test" });
+    expect(save).toHaveBeenCalledWith({ smtp_host: "mail.acme.test", smtp_tls: "tls" });
     expect(test).toHaveBeenCalledWith("email");
   });
 
-  it("says when a test can't run yet", async () => {
-    const test = vi.fn().mockRejectedValue(new ApiError("not ready", 409, { code: "test_not_ready" }));
+  it.each([
+    ["test_not_ready", "Fill in and save this step before testing it."],
+    ["admin_required", "Make the admin account first."],
+  ])("says when a test can't run yet (%s)", async (code, message) => {
+    const test = vi.fn().mockRejectedValue(new ApiError("can't run", 409, { code }));
     const { user } = renderWithProviders(
-      <SettingsForm settings={[info("smtp_host", { value: "x", source: "db" })]} save={vi.fn()} tests={["email"]} test={test} />,
+      <SettingsForm settings={[info("smtp_host", { value: "x", source: "db" })]} save={vi.fn()} tests={["chat"]} test={test} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Test email" }));
+    await user.click(screen.getByRole("button", { name: "Test chat" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Fill in and save this step before testing it.");
+    expect(await screen.findByRole("status")).toHaveTextContent(message);
   });
 });

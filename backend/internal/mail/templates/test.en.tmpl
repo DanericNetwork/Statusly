@@ -1,0 +1,12 @@
+{{define "subject"}}Test mail from {{.Site.Name}}{{end}}
+
+{{define "text" -}}
+This is a test mail from {{.Site.Name}}.
+
+Email works: {{.Site.Name}} can send mail.
+{{- end}}
+
+{{define "html" -}}
+<p style="margin:0 0 12px">This is a test mail from {{.Site.Name}}.</p>
+<p style="margin:0">Email works: {{.Site.Name}} can send mail.</p>
+{{- end}}

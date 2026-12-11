@@ -72,6 +72,9 @@ type Config struct {
 	Secure func() bool
 	// SiteName is the site's name, shown by the web app on every page.
 	SiteName func() string
+	// EmailLinks reports whether email is set up, so sign-in links and
+	// password resets can be offered.
+	EmailLinks func() bool
 	// Logger receives unexpected errors. Nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -97,6 +100,9 @@ func New(pool *pgxpool.Pool, cfg Config) *Auth {
 	}
 	if cfg.SiteName == nil {
 		cfg.SiteName = func() string { return "Statusly" }
+	}
+	if cfg.EmailLinks == nil {
+		cfg.EmailLinks = func() bool { return false }
 	}
 	log := cfg.Logger
 	if log == nil {

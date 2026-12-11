@@ -23,6 +23,18 @@ type LoginAttempt struct {
 	AttemptedAt time.Time
 }
 
+type Outbox struct {
+	ID        int64
+	ToAddress string
+	Subject   string
+	TextBody  string
+	HtmlBody  string
+	Attempts  int32
+	LastError *string
+	RunAt     time.Time
+	CreatedAt time.Time
+}
+
 type SecretKeyCheck struct {
 	ID         bool
 	Ciphertext string

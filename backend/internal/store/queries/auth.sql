@@ -57,6 +57,9 @@ DELETE FROM sessions WHERE user_id = $1 AND expires_at <= sqlc.arg(now)::timesta
 -- name: AdminExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin');
 
+-- name: GetFirstAdmin :one
+SELECT * FROM users WHERE role = 'admin' AND disabled_at IS NULL ORDER BY id LIMIT 1;
+
 -- name: LockFirstAdmin :exec
 -- Held until the transaction ends, so two first-admin requests can't both
 -- find no admin and both make one.

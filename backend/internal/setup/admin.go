@@ -15,17 +15,17 @@ import (
 // closed until setup is finished.
 func (s *Setup) AdminRoutes() map[string]http.Handler {
 	a := s.cfg.Auth
-	write := func(h http.HandlerFunc) http.Handler {
-		return a.RequireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
-			a.RequireCSRF(h).ServeHTTP(w, r)
+	write := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handler {
+		return a.RequireAdmin(func(w http.ResponseWriter, r *http.Request, u auth.User) {
+			a.RequireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h(w, r, u) })).ServeHTTP(w, r)
 		})
 	}
 	return map[string]http.Handler{
 		"GET /api/admin/settings": a.RequireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
 			s.serveTabs(w, r)
 		}),
-		"PUT /api/admin/settings/{tab}":         write(s.serveSaveTab),
-		"POST /api/admin/settings/test/{thing}": write(func(w http.ResponseWriter, r *http.Request) { s.serveTest(w, r, store.SetupState{}) }),
+		"PUT /api/admin/settings/{tab}":         write(func(w http.ResponseWriter, r *http.Request, _ auth.User) { s.serveSaveTab(w, r) }),
+		"POST /api/admin/settings/test/{thing}": write(s.serveTest),
 	}
 }
 

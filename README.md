@@ -39,6 +39,8 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
   internal/setup/      first-run setup: the setup token, the gate and the wizard API
   internal/clientip/   the visitor's address behind Caddy, for rate limits
+  internal/mail/       email over SMTP: templates, the outbox and its worker
+  internal/queue/      background workers for job tables in Postgres
   internal/housekeeping/ scheduled jobs, once across all backends
   internal/store/      generated queries (sqlc); SQL in internal/store/queries/
   internal/dbtest/     a fresh database per test
@@ -264,6 +266,12 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `time_zone` | `TIME_ZONE` | `Europe/Amsterdam` |
 | `noindex` | `NOINDEX` | `false` |
 | `signup_open` | `SIGNUP_OPEN` | `false`: one instance is shared |
+| `smtp_host` | `SMTP_HOST` | none (see [Email](#email)) |
+| `smtp_port` | `SMTP_PORT` | `587` |
+| `smtp_tls` | `SMTP_TLS` | `starttls` (`starttls`, `tls` or `none`) |
+| `smtp_username` | `SMTP_USERNAME` | none: send without signing in |
+| `smtp_password` | `SMTP_PASSWORD` | none; secret |
+| `smtp_from` | `SMTP_FROM` | none |
 | `log_level` | `LOG_LEVEL` | `info` |
 
 ## Accounts and sessions
@@ -293,7 +301,7 @@ member := func(h func(http.ResponseWriter, *http.Request, auth.User)) http.Handl
 | Route | CSRF | What it does |
 | -- | -- | -- |
 | `GET /api/auth/csrf` | | `{"csrf_token"}`; sets the cookie when there is none |
-| `GET /api/auth/options` | | `{"email_links", "signup_open", "site_name"}`; `email_links` stays `false` until email exists. The app shell shows `site_name` in the sidebar |
+| `GET /api/auth/options` | | `{"email_links", "signup_open", "site_name"}`; `email_links` is `true` once [email](#email) is set up. The app shell shows `site_name` in the sidebar |
 | `GET /api/auth/me` | | `{"user"}`, or `401` when signed out; renews the session past halfway |
 | `POST /api/auth/signup` | yes | `{"email", "password"}` → `201 {"user", "csrf_token"}`; `409` with `"code": "email_taken"`, `422` with `fields` |
 | `POST /api/auth/login` | yes | `{"email", "password"}` → `{"user", "csrf_token"}`; `401` with `"code": "invalid_credentials"`, `429` with `"code": "too_many_attempts"` and `Retry-After` |
@@ -308,7 +316,8 @@ A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `membe
 
 * **The gate.** Until setup is finished, every route answers `503 {"error": "setup is not finished", "setup_url": "/setup"}`, and a browser (`Accept: text/html`) is redirected to `/setup`. Open: `/healthz`, `/readyz`, everything under `/api/setup` (the test buttons included), `/api/auth/csrf`, `/api/auth/me` and `/api/auth/logout`. Once setup is finished, the gate costs nothing.
 * **The setup token.** On first start `serve` generates a token, stores it encrypted in `setup_state`, and logs it on every start until setup is done: `docker compose logs backend | grep setup_token`. `SETUP_TOKEN` in `.env` (16 characters or more) overrides it and is never logged. Every wizard call sends it in `X-Setup-Token`: no token or a wrong one gets `401` (`setup_token_required`, `setup_token_invalid`). The tenth wrong token in 15 minutes locks the wizard for 15 minutes: every call, with any token, then gets `429` (`too_many_attempts`) with `Retry-After`. The count lives in Postgres, so it holds across restarts and backends.
-* **Steps**, in order: `token` (the version, whether the database answers and whether every migration ran), `admin` (the first admin account), `site` (name, public URL, default language, time zone, sign-up, noindex), the optional integrations, and `review`. Each step is `green`, `amber` (an optional step not filled in) or `red`. `site` stays red until there is a public URL. An integration is a `setup.Step` in `setup.Config.Integrations`, with its test buttons in `setup.Config.Tests`; the email ticket adds the first one.
+* **Steps**, in order: `token` (the version, whether the database answers and whether every migration ran), `admin` (the first admin account), `site` (name, public URL, default language, time zone, sign-up, noindex), the optional integrations, and `review`. Each step is `green`, `amber` (an optional step not filled in) or `red`. `site` stays red until there is a public URL. An integration is a `setup.Step` in `setup.Config.Integrations`, with its test buttons in `setup.Config.Tests`; `serve` adds them in `backend/cmd/statusly/main.go`. The only one so far is `email` (see [Email](#email)).
+* **Test buttons** run for an admin: the one the browser is signed in as (the admin step signs it in), else the first admin. Before there is an admin they answer `409` with `"code": "admin_required"`.
 * **Each step saves as it goes**, so a reload resumes at `current_step`: the first step that is neither green nor skipped. A setting set in `.env` comes back with `"source": "env", "locked": true`, so the wizard can show it read-only with a "from .env" badge.
 * **Finishing** sets `setup_state.setup_completed_at` and deletes the stored token. The wizard's routes then answer `404`; only `GET /api/setup/status` stays.
 
@@ -319,7 +328,7 @@ A user is `{"id", "email", "role", "created_at"}`, with `role` `admin` or `membe
 | `PUT /api/setup/steps/admin` | yes | `{"email", "password", "password_confirm"}` → `201 {"user", "csrf_token"}`, signed in at once; `422` with `fields`; `409` with `"code": "admin_exists"` once an admin exists |
 | `PUT /api/setup/steps/{step}` | yes | `{"settings": {"key": value}}`, `null` resets to the default → the step. Valid values are saved even when others are not; those come back with `422` and `fields` |
 | `POST /api/setup/steps/{step}/skip` | yes | Optional steps only → the step; `409` with `"code": "step_required"`. Saving the step later takes the skip back |
-| `POST /api/setup/test/{thing}` | yes | `{"ok": true}` or `{"ok": false, "error"}`; `409` with `"code": "test_not_ready"` when the test can't run yet |
+| `POST /api/setup/test/{thing}` | yes | `{"ok": true}` or `{"ok": false, "error"}`; `409` with `"code": "test_not_ready"` when the test can't run yet, or `"admin_required"` before the admin step |
 | `POST /api/setup/finish` | yes | `{"completed": true}`; `409` with `"code": "setup_incomplete"` and `steps` while a step is red |
 
 The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a cross-site form can't send.
@@ -331,13 +340,13 @@ The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a
 * **Every page goes to `/setup` until setup is finished.** `apps/web/proxy.ts` asks `GET /api/setup/status` (at `BACKEND_URL`) on each page request and redirects to `/setup`. Once the answer is `completed` it remembers that, and `/setup` answers `404`. When the backend can't answer, pages load as usual and the backend's own gate decides.
 * **The token** is kept in `sessionStorage` (`statusly.setup_token`) and sent in `X-Setup-Token`, so it ends with the tab. A wrong token, a token that stopped working (`401`) and the lockout (`429`, with the minutes from `Retry-After`) each have their own message.
 * **A reload resumes at `current_step`.** Each step saves on its own and then moves on to the next one; the stepper on top shows every step's light and opens any step.
-* **Settings steps** use `SettingsForm` (`components/settings/settings-form.tsx`), which the admin settings page uses too. The input follows the setting: a switch for booleans, a select for `options`, a password field for secrets (empty keeps the stored one), else a text field. Settings set in `.env` are read-only with a "from .env" badge. Saving sends only what changed, `null` for an emptied setting with a default, and an empty setting with no default, so the backend says it is needed. A `422` puts each `fields` message on its input. Test buttons save first, then show the result. Labels and descriptions come from `SettingFields.<key>` in `messages/*.json`; a setting without one shows its key.
+* **Settings steps** use `SettingsForm` (`components/settings/settings-form.tsx`), which the admin settings page uses too. The input follows the setting: a switch for booleans, a select for `options`, a password field for secrets (empty keeps the stored one), a number field for numbers, else a text field. Settings set in `.env` are read-only with a "from .env" badge. Saving sends only what changed, `null` for an emptied setting with a default, and an empty setting with no default, so the backend says it is needed. A `422` puts each `fields` message on its input. Test buttons save first, then show the result. Labels and descriptions come from `SettingFields.<key>` in `messages/*.json`, option labels from `SettingFields.<key>.options.<option>`; a setting without one shows its key, an option its value.
 * **Integrations** show Skip, and their test buttons. A step name or test without a translation under `Setup.steps` or `SettingFields.tests` shows its id.
 * **Finishing** sends the admin, already signed in by the admin step, to the dashboard.
 
 ## Admin settings
 
-After setup, admins change the same settings at `/admin/settings`: one tab per wizard step that saves settings (`site`, then each integration). The tabs use the wizard's step names, so a new integration step shows up in both places. The routes live in `backend/internal/setup/admin.go` and reuse the wizard's steps, validation and test buttons.
+After setup, admins change the same settings at `/admin/settings`: one tab per wizard step that saves settings (`site`, then each integration, such as `email`). The tabs use the wizard's step names, so a new integration step shows up in both places. The routes live in `backend/internal/setup/admin.go` and reuse the wizard's steps, validation and test buttons; a test runs for the admin who pressed it.
 
 * **Admins only.** Members get `403` (`"code": "admin_only"`), signed-out visitors `401`, and writes need the CSRF token (`403`, `"code": "csrf_invalid"`). Until setup is finished the gate answers `503`. Members don't see the page in the sidebar.
 * **Changes apply at once**, on every backend, without a restart (see [Settings](#settings)). The sidebar shows the new site name right after a save, and other tabs pick it up when they come back into view.
@@ -370,6 +379,32 @@ Admins create and manage accounts at `/admin/users`. The routes live in `backend
 
 Here a user also has `disabled_at`: when the account was disabled, or `null` while it is active.
 
+## Email
+
+`backend/internal/mail` sends email over SMTP with the standard library's `net/smtp`: sign-in links, password resets and, later, alerts. Email is **set up** once `smtp_host` and `smtp_from` are filled in; until then nothing is sent and `GET /api/auth/options` answers `"email_links": false`.
+
+* **Settings.** The setup wizard's `email` step and the Email tab of `/admin/settings` hold the `smtp_*` settings (see [Settings](#settings)). They are read for every mail, so a change applies at once. `smtp_tls` is `starttls` (upgrade a plain connection, usually port 587; refused when the server doesn't offer it), `tls` (encrypted from the start, usually port 465) or `none`. The server's certificate must be valid for `smtp_host`. Without encryption the password is only sent to `localhost`. Sign-in uses `PLAIN`, or `LOGIN` when the server offers only that.
+* **Timeouts.** Connecting may take 10 seconds, the whole conversation 30 seconds.
+* **Messages** are `multipart/alternative`: a text part and an HTML part. The From display name is the site name, so mail comes from `"Statusly" <status@example.com>`.
+* **Templates** live in `internal/mail/templates/`: one file per mail and language, `<name>.<lang>.tmpl`, which defines `subject`, `text` and `html` (the body only). `layout.tmpl` is the HTML page around every mail and `layout.<lang>.tmpl` the footer. Mail goes out in the `default_language`; a mail without a file in that language goes out in English. Templates see `.Site.Name`, `.Site.URL` and the mail's own values as `.Data`. Render one with `mailer.Render(name, data)`.
+* **The test button** (`POST /api/setup/test/email`, `POST /api/admin/settings/test/email`) sends the `test` mail at once, not through the outbox, to the admin who pressed it. It answers `{"ok": true}`, or `{"ok": false, "error"}` with the SMTP server's own error (for example `sign in as mailer: 535 "5.7.8 Authentication credentials invalid"`), or `409` (`test_not_ready`) while email is not set up.
+
+### The outbox
+
+Every other mail goes through the `outbox` table, so a slow or failing SMTP server never holds up a request and nothing is lost while it is down.
+
+* **Queueing.** `mailer.Queue(ctx, q, to, content)` inserts the rendered mail and sends `NOTIFY outbox`. Pass the `*store.Queries` of the caller's transaction: the mail is then queued only if the transaction commits, and Postgres delivers the notification on commit. `nil` uses its own transaction. It fails with `mail.ErrNotConfigured` while email is not set up.
+* **The worker** runs in `statusly serve` on every backend. It claims the oldest due mail with `FOR UPDATE SKIP LOCKED` and moves its `run_at` 2 minutes ahead in the same statement (the lease), so two workers never send the same mail and a mail whose backend crashed mid-send goes out once the lease runs out. A sent mail is deleted, so the links in it don't stay in the database.
+* **Retries.** A failed send records the error in `last_error`, counts the attempt and waits 15 seconds, doubling each time up to 10 minutes, so a mail queued while the server is down goes out at most 10 minutes after it is back. After 72 hours the worker gives up on a mail and logs an error.
+
+## Background queues
+
+`backend/internal/queue` runs the workers for job tables such as the outbox. A `queue.Queue[J]` supplies the table's SQL, the `queue.Worker` the loop around it: **claim** a due job (with `FOR UPDATE SKIP LOCKED` and a lease, as above), **run** it, mark it **done**, or record the failure and **back off** (`queue.Backoff(attempt, base, limit)`). New job queues, such as notifications, follow the same pattern.
+
+* **Waking.** Each worker holds one connection that `LISTEN`s on the queue's channel, so a job added with `NOTIFY` in its transaction runs right after the commit. An idle worker otherwise sleeps until the next job is due, at most a minute, so a missed notification costs at most that.
+* **Panics** in a job, or in the queue's own SQL, are recovered and logged with their stack; a job that panicked counts as failed. The worker goes on.
+* **Shutdown.** On SIGTERM a worker stops claiming. A running job gets 20 seconds to finish before its context is canceled, and its outcome is still recorded. `serve` waits for it before it closes the pool.
+
 ## Housekeeping
 
 `statusly serve` runs scheduled jobs from a ticker (`backend/internal/housekeeping`) that looks for due jobs at start and every minute. Every backend runs the ticker, but a job runs once per interval across all of them: the backend takes `pg_try_advisory_lock` for the job (the others skip it rather than wait), checks the job's last start in `housekeeping_runs`, then runs it and records when it finished and any error. A panic in a job is recovered, logged and recorded like an error. On shutdown a running job sees the cancellation, and `serve` waits for it.
@@ -386,7 +421,7 @@ The backend is one binary, `statusly`:
 
 | Command | What it does |
 | -- | -- |
-| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`). Stops cleanly on SIGTERM: open requests get 20 seconds to finish. |
+| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`), the [housekeeping](#housekeeping) ticker and the [outbox](#the-outbox) worker. Stops cleanly on SIGTERM: open requests and a running job get 20 seconds to finish. |
 | `statusly migrate` | Applies pending migrations and exits. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |

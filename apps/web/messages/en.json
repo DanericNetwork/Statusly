@@ -80,7 +80,8 @@
     "saved": "Settings saved.",
     "integrationDescription": "Optional. Leave it empty if you don't use it.",
     "tabDescriptions": {
-      "site": "The basics of this Statusly."
+      "site": "The basics of this Statusly.",
+      "email": "The mail server Statusly sends email through. Send a test mail after every change."
     }
   },
   "Users": {
@@ -160,12 +161,14 @@
       "token": "Setup token",
       "admin": "Admin account",
       "site": "Site",
+      "email": "Email",
       "review": "Review"
     },
     "stepDescriptions": {
       "token": "Prove you run this server, and check that it's ready.",
       "admin": "The first account. It can manage everything, including other accounts.",
       "site": "The basics of this Statusly. You can change them later in the settings.",
+      "email": "The mail server Statusly sends email through. Optional: skip it and set it up later in the settings.",
       "review": "Check every step, then finish setup."
     },
     "status": {
@@ -223,6 +226,7 @@
     "testOk": "It works.",
     "testFailed": "It didn't work: {error}",
     "testNotReady": "Fill in and save this step before testing it.",
+    "testNeedsAdmin": "Make the admin account first.",
     "default": "default",
     "defaultHint": "Not changed: this is the default.",
     "saved": "saved",
@@ -253,8 +257,40 @@
       "label": "Hide from search engines",
       "description": "Ask search engines not to list this site."
     },
+    "smtp_host": {
+      "label": "SMTP server",
+      "description": "The mail server's host name, such as smtp.example.com."
+    },
+    "smtp_port": {
+      "label": "Port",
+      "description": "Usually 587 for STARTTLS and 465 for TLS."
+    },
+    "smtp_tls": {
+      "label": "Encryption",
+      "description": "Choose none only for a mail server on your own network.",
+      "options": {
+        "starttls": "STARTTLS (port 587)",
+        "tls": "TLS (port 465)",
+        "none": "None: unencrypted"
+      }
+    },
+    "smtp_username": {
+      "label": "Username",
+      "description": "Leave it empty if the server doesn't ask you to sign in."
+    },
+    "smtp_password": {
+      "label": "Password",
+      "description": "Stored encrypted."
+    },
+    "smtp_from": {
+      "label": "From address",
+      "description": "The address mail comes from, such as status@example.com. The site name shows as the sender."
+    },
     "log_level": {
       "label": "Log level"
+    },
+    "tests": {
+      "email": "Send a test mail to yourself"
     }
   }
 }

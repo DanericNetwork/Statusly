@@ -118,6 +118,24 @@ func (q *Queries) ExtendSession(ctx context.Context, arg ExtendSessionParams) er
 	return err
 }
 
+const getFirstAdmin = `-- name: GetFirstAdmin :one
+SELECT id, email, password_hash, role, disabled_at, created_at FROM users WHERE role = 'admin' AND disabled_at IS NULL ORDER BY id LIMIT 1
+`
+
+func (q *Queries) GetFirstAdmin(ctx context.Context) (User, error) {
+	row := q.db.QueryRow(ctx, getFirstAdmin)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.DisabledAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSessionUser = `-- name: GetSessionUser :one
 SELECT users.id, users.email, users.password_hash, users.role, users.disabled_at, users.created_at, s.expires_at
 FROM sessions s

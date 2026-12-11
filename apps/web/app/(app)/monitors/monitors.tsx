@@ -1,6 +1,7 @@
 "use client";
 
 import { ActivityIcon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -134,7 +135,7 @@ export function Monitors() {
         if (s.kind !== "ready") return s;
         const monitors = s.monitors.map((m) =>
           m.id === e.monitor_id && STATUSES.includes(e.to as MonitorStatus)
-            ? { ...m, status: e.to as MonitorStatus, status_since: e.at }
+            ? { ...m, status: e.to as MonitorStatus, status_since: e.at, paused: e.to === "paused" }
             : m,
         );
         return { ...s, monitors };
@@ -448,7 +449,9 @@ function MonitorTable({ monitors, checks, onEdit, onTogglePause, onDelete }: Tab
                   <div className="flex min-w-0 items-center gap-3">
                     <StatusDot status={monitor.status} label={t(`status.${monitor.status}`)} pulse />
                     <div className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium">{monitor.name}</span>
+                      <Link href={`/monitors/${monitor.id}`} className="truncate font-medium hover:underline">
+                        {monitor.name}
+                      </Link>
                       {target && <span className="truncate font-mono text-xs text-muted-foreground">{target}</span>}
                     </div>
                   </div>

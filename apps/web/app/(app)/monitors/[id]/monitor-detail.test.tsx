@@ -1,0 +1,255 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { CheckResult, Monitor, Outage, Stats, StatsRange } from "@/lib/monitors";
+import { resetCsrfToken } from "@/lib/session";
+import { FakeEventSource } from "@/test/fake-event-source";
+import { renderWithProviders } from "@/test/render";
+
+import { MonitorDetail } from "./monitor-detail";
+
+const router = { push: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const toastSuccess = vi.fn();
+vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() } }));
+
+const WEBSITE: Monitor = {
+  id: 1,
+  name: "Website",
+  type: "http",
+  config: { url: "https://website.example.com", method: "GET" },
+  interval_seconds: 60,
+  timeout_seconds: 10,
+  retries: 0,
+  paused: false,
+  tags: ["prod"],
+  status: "up",
+  status_since: "2026-12-10T10:00:00Z",
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:00Z",
+};
+
+const UPTIME: Record<StatsRange, number | null> = { "24h": 100, "7d": 99.5, "30d": 99.25, "90d": null };
+
+// Stats with no checks in 24h, and checks in the other ranges.
+function stats(range: StatsRange): Stats {
+  const raw = range === "24h";
+  return {
+    range,
+    from: "2026-12-01T00:00:00Z",
+    to: "2026-12-02T00:00:00Z",
+    resolution: raw ? "raw" : range === "7d" ? "hour" : "day",
+    checks: raw ? 0 : 10,
+    up: raw ? 0 : 10,
+    uptime: UPTIME[range],
+    latency_avg_ms: raw ? null : 123,
+    series: raw
+      ? []
+      : [
+          {
+            at: "2026-12-01T00:00:00Z",
+            checks: 10,
+            up: 10,
+            latency_avg_ms: 123,
+            latency_min_ms: 100,
+            latency_max_ms: 150,
+            latency_p95_ms: 140,
+          },
+        ],
+  };
+}
+
+function result(id: number, extra: Partial<CheckResult> = {}): CheckResult {
+  return { id, checked_at: "2026-12-01T10:00:00Z", status: "up", latency_ms: 100 + id, message: "status 200", source: "master", ...extra };
+}
+
+type Call = { method: string; url: string };
+
+// The backend for one monitor. `outages` and `results` are what the next
+// request reads, so a test can change them between requests; results are
+// served two to a page.
+function mockBackend(monitor: Monitor | null = WEBSITE) {
+  const calls: Call[] = [];
+  const data = {
+    outages: [{ id: 5, started_at: "2026-12-01T08:00:00Z", ended_at: "2026-12-01T08:05:30Z", message: "status 503" }] as Outage[],
+    results: [result(3), result(2, { status: "down", latency_ms: null, message: "connection refused" }), result(1)],
+  };
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET";
+    calls.push({ method, url });
+    const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+    if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
+    if (!monitor) return json(404, { error: "This monitor doesn't exist." });
+    if (method === "GET" && url === "/api/monitors/1") return json(200, { monitor });
+    const range = /^\/api\/monitors\/1\/stats\?range=(\w+)$/.exec(url);
+    if (range) return json(200, stats(range[1] as StatsRange));
+    if (url === "/api/monitors/1/outages") return json(200, { outages: data.outages, next: null });
+    if (url.startsWith("/api/monitors/1/results")) {
+      const start = url.endsWith("before=c2") ? 2 : 0;
+      return json(200, { results: data.results.slice(start, start + 2), next: start === 0 ? "c2" : null });
+    }
+    const action = /^\/api\/monitors\/1\/(pause|resume)$/.exec(url);
+    if (method === "POST" && action) {
+      const paused = action[1] === "pause";
+      return json(200, { monitor: { ...monitor, paused, status: paused ? "paused" : "pending" } });
+    }
+    if (method === "DELETE") return new Response(null, { status: 204 });
+    return json(404, { error: "Not found." });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls, data };
+}
+
+const count = (calls: Call[], url: string) => calls.filter((c) => c.method === "GET" && c.url === url).length;
+
+// The title block: the name, then the status and since when.
+const header = () => screen.getByRole("heading", { level: 1 }).parentElement!;
+
+beforeEach(() => {
+  resetCsrfToken();
+  FakeEventSource.all = [];
+  vi.stubGlobal("EventSource", FakeEventSource);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  toastSuccess.mockClear();
+  router.push.mockClear();
+});
+
+describe("MonitorDetail", () => {
+  it("shows the monitor with its uptime, outages and latest checks", async () => {
+    mockBackend();
+    renderWithProviders(<MonitorDetail id="1" />);
+
+    expect(await screen.findByRole("heading", { name: "Website" })).toBeInTheDocument();
+    expect(within(header()).getByText("Up")).toBeInTheDocument();
+    expect(screen.getByText("https://website.example.com")).toBeInTheDocument();
+
+    const uptime = screen.getByRole("region", { name: "Uptime" });
+    await waitFor(() => expect(within(uptime).getByText("99.25%")).toBeInTheDocument());
+    expect(within(uptime).getByText("100%")).toBeInTheDocument();
+    expect(within(uptime).getByText("99.5%")).toBeInTheDocument();
+    expect(within(uptime).getByText("No checks")).toBeInTheDocument();
+
+    const outages = await screen.findByRole("table", { name: "Outages" });
+    const outage = within(outages).getAllByRole("row")[1];
+    expect(outage).toHaveTextContent("5m 30s");
+    expect(outage).toHaveTextContent("status 503");
+
+    const results = await screen.findByRole("table", { name: "Latest checks" });
+    expect(within(results).getAllByRole("row")).toHaveLength(3);
+    expect(within(results).getByText("103 ms")).toBeInTheDocument();
+    expect(within(results).getByText("connection refused")).toBeInTheDocument();
+  });
+
+  it("switches the chart between ranges", async () => {
+    mockBackend();
+    const { user } = renderWithProviders(<MonitorDetail id="1" />);
+
+    expect(await screen.findByText("No checks in this range.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "7 days" }));
+    expect(screen.queryByText("No checks in this range.")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "7 days" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "24 hours" }));
+    expect(screen.getByText("No checks in this range.")).toBeInTheDocument();
+  });
+
+  it("puts a new outage at the top as it starts, with the status", async () => {
+    const { data } = mockBackend();
+    renderWithProviders(<MonitorDetail id="1" />);
+    await screen.findByRole("table", { name: "Outages" });
+
+    const at = new Date().toISOString();
+    data.outages = [{ id: 9, started_at: at, ended_at: null, message: "DNS: no such host" }, ...data.outages];
+    act(() =>
+      FakeEventSource.latest().send(
+        "monitor_state",
+        JSON.stringify({ monitor_id: 1, from: "up", to: "down", at, message: "DNS: no such host" }),
+      ),
+    );
+
+    expect(within(header()).getByText("Down")).toBeInTheDocument();
+    const outages = screen.getByRole("table", { name: "Outages" });
+    await waitFor(() => expect(within(outages).getAllByRole("row")).toHaveLength(3));
+    const newest = within(outages).getAllByRole("row")[1];
+    expect(newest).toHaveTextContent("Ongoing");
+    expect(newest).toHaveTextContent("DNS: no such host");
+  });
+
+  it("ignores events of other monitors", async () => {
+    const { calls } = mockBackend();
+    renderWithProviders(<MonitorDetail id="1" />);
+    await screen.findByRole("table", { name: "Outages" });
+    const outages = count(calls, "/api/monitors/1/outages");
+    const results = count(calls, "/api/monitors/1/results");
+
+    act(() => {
+      const source = FakeEventSource.latest();
+      source.send("monitor_state", JSON.stringify({ monitor_id: 2, from: "up", to: "down", at: new Date().toISOString(), message: "" }));
+      source.send(
+        "check_result",
+        JSON.stringify({ monitor_id: 2, location: "master", checked_at: new Date().toISOString(), status: "up", latency_ms: 5, message: "" }),
+      );
+    });
+
+    expect(within(header()).getByText("Up")).toBeInTheDocument();
+    expect(count(calls, "/api/monitors/1/outages")).toBe(outages);
+    expect(count(calls, "/api/monitors/1/results")).toBe(results);
+  });
+
+  it("pages through the checks, and shows new ones on the first page", async () => {
+    const { calls, data } = mockBackend();
+    const { user } = renderWithProviders(<MonitorDetail id="1" />);
+    const table = await screen.findByRole("table", { name: "Latest checks" });
+    expect(screen.getByRole("button", { name: "Newer" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Older" }));
+    await waitFor(() => expect(within(table).getByText("101 ms")).toBeInTheDocument());
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(screen.getByText("Page 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Older" })).toBeDisabled();
+
+    // A check on a later page leaves it as it is.
+    const before = calls.length;
+    const check = { monitor_id: 1, location: "master", checked_at: new Date().toISOString(), status: "up", latency_ms: 104, message: "status 200" };
+    act(() => FakeEventSource.latest().send("check_result", JSON.stringify(check)));
+    expect(calls.length).toBe(before);
+
+    await user.click(screen.getByRole("button", { name: "Newer" }));
+    data.results = [result(4), ...data.results];
+    act(() => FakeEventSource.latest().send("check_result", JSON.stringify({ ...check, checked_at: new Date().toISOString() })));
+    await waitFor(() => expect(within(table).getByText("104 ms")).toBeInTheDocument());
+  });
+
+  it("pauses at once, and goes back to the dashboard after deleting", async () => {
+    const { calls } = mockBackend();
+    const { user } = renderWithProviders(<MonitorDetail id="1" />);
+
+    await user.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(await within(header()).findByText("Paused")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/monitors/1/pause")).toBe(true);
+    expect(toastSuccess).toHaveBeenCalledWith("Website is paused.");
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Website?" });
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/monitors"));
+    expect(calls.find((c) => c.method === "DELETE")?.url).toBe("/api/monitors/1");
+  });
+
+  it("says so for a monitor that doesn't exist", async () => {
+    mockBackend(null);
+    renderWithProviders(<MonitorDetail id="1" />);
+    expect(await screen.findByText("This monitor doesn't exist.")).toBeInTheDocument();
+  });
+
+  it("doesn't ask the backend about an id that can't be one", async () => {
+    const { calls } = mockBackend();
+    renderWithProviders(<MonitorDetail id="abc" />);
+    expect(screen.getByText("This monitor doesn't exist.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.startsWith("/api/monitors"))).toEqual([]);
+  });
+});

@@ -19,7 +19,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
     app-shell/         sidebar, top bar, user menu and the session context
     auth/              the sign-in form, the form that asks for a link by mail and the frame around
                        signed-out pages
-    monitors/          the monitor editor, its fields, and one file per monitor type in types/
+    monitors/          the monitor editor, its fields, the status dot and uptime bar, and one file per monitor
+                       type in types/
     settings/          the settings form, shared by the setup wizard and the admin settings page,
                        and the admin settings page's tabs
     setup/             the setup wizard's steps
@@ -117,6 +118,7 @@ Run `make help` to list every target.
 | Add a shadcn component | `pnpm dlx shadcn@latest add <name>` from `apps/web` |
 
 * **Components.** Add UI components with the shadcn CLI and commit what it writes to `components/ui/`. Don't hand-write what shadcn has.
+* **Charts.** The shadcn `chart` component (Recharts): `ChartContainer` with a `ChartConfig` of colours from the theme (`var(--chart-1)` and so on), and `ChartTooltip` with `ChartTooltipContent`. Don't add another chart library.
 * **Root layout.** It mounts the theme provider (light, dark or system), the tooltip provider, the next-intl provider and the sonner `Toaster`. Show toasts with `toast()` from `sonner`. The app renders inside `Suspense`, because every page reads the language cookie.
 * **Cookies.** Only strictly necessary ones: the language cookie `NEXT_LOCALE`, and the backend's session and CSRF cookies. The theme and the sidebar state live in `localStorage`, so no cookie banner is needed. (`components/ui/sidebar.tsx` is changed for this; keep it when updating the component.)
 * **Backend calls.** `request<T>(method, url, headers?, body?)` in `lib/api.ts` sends and reads JSON at the same origin and throws an `ApiError` with the backend's `error` message, the status, the body and the headers. `errorCode(err)` and `fieldErrors(err)` read its `code` and `fields`.
@@ -414,7 +416,7 @@ A monitor says what to check, how often and from where. The routes live in `back
 * **Secrets in a config**, such as a password, are the settings the type's checker names in `Secrets()` (`check.SecretHolder`). They are stored encrypted with `crypt.Box` (context `monitor_config:<setting>`), the API shows them masked (`crypt.Mask`), and the check engine decrypts them right before a check. To keep a secret when editing a config, leave it out; send `""` or `null`, or drop the object that holds it, to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret that no longer decrypts (another `APP_SECRET_KEY`) shows as `…`, and its checks are down ("the stored secret …: can't decrypt with this APP_SECRET_KEY").
 * **Limits.** `interval_seconds` is 20 to 86400 (default 60), `timeout_seconds` is at least 1 and shorter than the interval (default 10), `retries` is 0 to 10 (default 0): the failed checks in a row a monitor tolerates before it goes down. A `name` has 1 to 100 characters. `tags` are trimmed, with empty ones and repeats dropped; at most 20, of at most 40 characters each.
 * **Status** is `pending` (not checked yet), `up`, `down` or `paused`; `status_since` says since when. A new monitor is `pending`.
-* **Pausing** sets the status to `paused`; the check engine claims no paused monitor. **Resuming** sets it to `pending` and starts over: due at once, with no failed checks counted. Both are recorded in `monitor_events`. Pausing a paused monitor, or resuming a running one, changes nothing.
+* **Pausing** sets the status to `paused`; the check engine claims no paused monitor. **Resuming** sets it to `pending` and starts over: due at once, with no failed checks counted. Both are recorded in `monitor_events` and sent as `monitor_state`, like a change the check engine makes. Pausing a paused monitor, or resuming a running one, changes nothing.
 * **Changes wake the check engine.** Every write sends `NOTIFY monitors_changed` (payload: the monitor's id) in its transaction, so listeners hear it on commit and a refused write sends nothing. A shorter interval applies from now, not only once the old one ends.
 
 | Route | Who | What it does |
@@ -427,6 +429,8 @@ A monitor says what to check, how often and from where. The routes live in `back
 | `POST /api/monitors/{id}/pause` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `POST /api/monitors/{id}/resume` | signed in, CSRF | → `{"monitor"}`; `404` for an unknown id |
 | `GET /api/monitors/{id}/stats` | signed in | `?range=24h`, `7d`, `30d` or `90d` (default `24h`) → uptime, average latency and a series for charts (see [Uptime stats](#uptime-stats)); `400` with `fields.range` for another range, `404` for an unknown id |
+| `GET /api/monitors/{id}/results` | signed in | The raw results, newest first, a page at a time: `?limit=` (1 to 100, default 25) and `?before=` (the `next` of the previous page) → `{"results", "next"}`, each result `{"id", "checked_at", "status", "latency_ms", "message", "source"}`; `next` is `null` on the last page. `400` with `fields.limit` or `fields.before`, `404` for an unknown id |
+| `GET /api/monitors/{id}/outages` | signed in | The outages, newest first, paged like `results` → `{"outages", "next"}`, each `{"id", "started_at", "ended_at", "message"}` (see [The monitor page](#the-monitor-page)) |
 | `GET /api/monitors/summary` | signed in | `{"monitors"}`, by name: each `{"id", "name", "status", "status_since", "uptime_24h", "uptime_30d", "last_check", "uptime_bar"}`, read in two queries for the dashboard (see [Uptime stats](#uptime-stats)) |
 
 A monitor is `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries", "paused", "tags", "status", "status_since", "created_at", "updated_at"}`.
@@ -447,14 +451,26 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 
 `/monitors` in the web app (`app/(app)/monitors/`) is the home page: `/` redirects there (`redirects()` in `next.config.ts`).
 
-* **What it shows.** Every monitor, grouped by tag (a monitor shows under each of its tags, untagged ones last; without any tags it is one list), with its status dot, name, target, type, last latency and the last 24 hours as one bar per hour with the share of checks that were up. Search matches the name, the target and the tags; the status chips, the tag and the type filter narrow the list. A new install shows an empty state with an "Add monitor" button.
+* **What it shows.** Every monitor, grouped by tag (a monitor shows under each of its tags, untagged ones last; without any tags it is one list), with its status dot, name (a link to [its page](#the-monitor-page)), target, type, last latency and the last 24 hours as one bar per hour with the share of checks that were up. Search matches the name, the target and the tags; the status chips, the tag and the type filter narrow the list. A new install shows an empty state with an "Add monitor" button.
 * **How it loads.** `GET /api/monitors` and `GET /api/monitors/summary` together, again on every (re)connect of the event stream, and again when an event names a monitor the page doesn't know (one added in another tab).
-* **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status. A load that answers after a newer event keeps the event's check.
+* **Live.** `check_result` sets the last latency and counts the check in its hour of the bar, so the bar and its percentage move with every check instead of trailing by the rollups' 5 minutes. `monitor_state` sets the status, a pause or resume in another tab included. A load that answers after a newer event keeps the event's check.
 * **Actions.** Edit opens the editor; pause and resume apply at once; delete asks first.
 
 **The editor** (`components/monitors/monitor-editor.tsx`) is a sheet with a type picker (new monitors only), name, tags, the type's own fields and the check settings (interval, timeout, retries). The form checks the backend's limits before sending, and the backend's `422` `fields` land on the matching fields, `config.<setting>` included; a problem without a field of its own, such as `config`, shows in a toast. A saved secret is never shown: leave its field empty to keep it.
 
 **Monitor types** are a registry in `components/monitors/types/`: one file per type exports a `MonitorTypeDef` (`registry.ts`) with its icon, the zod schema and defaults of its config form, the conversions between the API's config and the form's, the config settings the backend reports errors for, its fields component and a short target (such as the URL) for the dashboard. To add a type, add its file, list it in `MONITOR_TYPES` (`types/index.ts`) and add its name and description under `MonitorTypes` in the message files.
+
+### The monitor page
+
+`/monitors/[id]` in the web app (`app/(app)/monitors/[id]/`) shows one monitor with its history. The page reads the id from the route inside `Suspense` and loads everything in the browser.
+
+* **Header.** The status with since when (`status_since`), the target, the type and the interval. Edit opens the editor, pause and resume apply at once, and delete asks first, then goes back to `/monitors`. An unknown id shows "This monitor doesn't exist."
+* **Uptime.** One tile per range (`24h`, `7d`, `30d`, `90d`) with its uptime and average response time, from `GET /api/monitors/{id}/stats`; all four are read when the page loads.
+* **Response time chart.** The average response time of the chosen range (`components/ui/chart.tsx`, Recharts): every check for 24 hours, else one point per hourly or daily bucket. The line breaks wherever no check ran, so paused time shows as a gap: a 24-hour series breaks where two checks are more than two intervals apart, a bucketed one at every bucket without checks (`chartPoints()` in `lib/monitors.ts`).
+* **Last 90 days.** One bar per UTC day from the daily buckets of the `90d` stats, coloured like the dashboard's bar.
+* **Outages.** From `GET /api/monitors/{id}/outages`, newest first: each event that took the monitor `down` is an outage, and the next event of the monitor ends it, whatever it changed to (`up`, `paused`, …). Each row has its start, end ("Ongoing" while it lasts), duration and the check's message. "Show more" reads the next page.
+* **Latest checks.** From `GET /api/monitors/{id}/results`, 25 a page, with "Newer" and "Older".
+* **Live.** `monitor_state` sets the status and reads the first page of outages again, so a new outage appears at the top. `check_result` adds the check to the 24-hour chart and, while the first page of checks is shown, reads it again. A later page stays as it is. Every (re)connect of the event stream reads everything again.
 
 ### The check engine
 
@@ -465,7 +481,7 @@ Deleting a monitor deletes its locations, results, rollups and events with it.
 * **Waking.** The engine `LISTEN`s on `monitors_changed`, so a new, edited or resumed monitor is checked right after the commit. Otherwise it sleeps until the next location is due, at most a minute.
 * **Recording.** Each result is written in one transaction: a `check_results` row, the location's new state, and the monitor's status, derived from its locations (down when one is down, else up when one is up, else pending; with one location the two are equal). A status change also writes a `monitor_events` row with the result's message. A monitor paused or deleted while it was checked keeps nothing from that check.
 * **State machine.** `backend/internal/check/state` turns a location's state and its failed checks in a row into the next state for each result, with no database code, so the agent applies the same rules. One success makes a location `up` and clears its failures. A failure counts; on failure `retries + 1` in a row the location goes `down`. Until then it keeps its state, so a new monitor with `retries = 2` stays `pending` through two failures and goes down on the third.
-* **Notifications.** In the result's transaction, so listeners hear them on commit. Browsers get them through [live updates](#live-updates):
+* **Notifications.** In the result's transaction, so listeners hear them on commit; pausing and resuming send `monitor_state` too. Browsers get them through [live updates](#live-updates):
 
   | Channel | When | Payload |
   | -- | -- | -- |

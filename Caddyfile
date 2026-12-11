@@ -1,0 +1,34 @@
+# Caddy for both stacks: compose.dev.yml and docker-compose.yml.
+# Keep it free of dev-only settings.
+{
+	servers {
+		# Only trust forwarding headers from private networks, such as a
+		# Cloudflare tunnel or the Docker network, and read the visitor's
+		# address from Cloudflare's header first.
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+}
+
+# Plain HTTP on port 80 by default. Set SITE_ADDRESS to the domain to get a
+# Let's Encrypt certificate and serve HTTPS and HTTP/3 directly.
+{$SITE_ADDRESS::80} {
+	# Server-Sent Events must not be compressed: compression buffers the
+	# stream. Every SSE route ends in /events.
+	@compress not path */events
+	encode @compress zstd gzip
+
+	handle /api/* {
+		reverse_proxy backend:8080 {
+			# Exactly one entry, the visitor's address. The backend reads the last one.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+}

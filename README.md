@@ -17,6 +17,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   test/                vitest setup and render helper
   public/icons/        app icons
   PRODUCT.md           who Statusly is for and what copy may claim
+  Dockerfile.dev       dev image: Node and pnpm, for `next dev`
 backend/               Go module github.com/DanericNetwork/statusly/backend
   cmd/statusly/        the one binary: serve, migrate, healthcheck
   internal/server/     HTTP server, health probes, request log
@@ -25,9 +26,13 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/dbtest/     a fresh database per test
   migrations/          goose migrations, embedded in the binary
   sqlc.yaml            sqlc settings
+  .air.toml            hot reload for the dev stack
+  Dockerfile.dev       dev image: Go and air
 scripts/               server bootstrap, backups, restore drill
 docs/                  deploy guide
 .github/workflows/     CI checks and image releases
+compose.dev.yml        dev stack with hot reload
+Caddyfile              Caddy config, shared by the dev and production stacks
 Makefile               backend tasks, dev stack, checks and images
 .env.example           every setting, with the 3 required ones on top
 ```
@@ -102,7 +107,44 @@ The app speaks Dutch (`nl`, the default), English (`en`) and German (`de`) with 
 
 ## Dev stack
 
-_TODO._
+`make dev` starts the whole app with hot reload on http://localhost. It needs only Docker: no `.env`, Go or Node on the host.
+
+| Service | What it runs | Health check |
+| -- | -- | -- |
+| `caddy` | `caddy:2.11-alpine` with the shared `Caddyfile`, on host port 80 | Caddy's admin API |
+| `web` | `next dev` on the bind-mounted repo (`apps/web/Dockerfile.dev`). Runs `pnpm install` on every start. | `GET /manifest.webmanifest` |
+| `backend` | `statusly serve` under [air](https://github.com/air-verse/air) (`backend/Dockerfile.dev`, `backend/.air.toml`) | `statusly healthcheck` |
+| `postgres` | `postgres:16` on `127.0.0.1:5432`. User, password and database are all `statusly`. | `pg_isready` |
+
+Services start in health order: `postgres`, then `backend`, then `web`, then `caddy`. The first start takes a few minutes, because it downloads the Go modules and installs the web dependencies.
+
+* **Hot reload.** Saving a `.go` or `.sql` file under `backend/` rebuilds and restarts the backend. air stops the old process with SIGINT, so it shuts down cleanly, and keeps it running when the new code doesn't build. Saving a file under `apps/web/` hot-reloads the page.
+* **Volumes.** `node_modules`, `.next`, the pnpm store, the Go caches and the database live in Docker volumes, so they never mix with the host's. air writes the binary to `backend/tmp/` (ignored by git).
+* **Settings.** The stack sets `DATABASE_URL`, `PGPASSWORD`, a fixed dev `APP_SECRET_KEY` and `PUBLIC_URL=http://localhost` itself. When `.env` exists the backend reads it too, but these values win, so a production `.env` can't point the dev stack elsewhere.
+* **Ports.** Set `HTTP_PORT` and `POSTGRES_PORT` in `.env` or the shell when 80 or 5432 are taken, for example `HTTP_PORT=8080 make dev`. Then open http://localhost:8080.
+* **Database tests.** With the stack running, the dev Postgres can host them: `TEST_DATABASE_URL='postgres://statusly@localhost:5432/statusly?sslmode=disable' PGPASSWORD=statusly make test`.
+
+| Task | Command |
+| -- | -- |
+| Start the stack and follow its logs | `make dev` |
+| Stop it | `make dev-down` (or Ctrl-C in `make dev`) |
+| Follow the logs of a running stack | `make dev-logs` |
+| Show the services and their health | `docker compose -f compose.dev.yml ps` |
+| Open `psql` | `docker compose -f compose.dev.yml exec postgres psql -U statusly` |
+| Stop it and delete every volume, the database included | `make dev-reset` |
+
+### Caddy
+
+The `Caddyfile` serves both the dev stack and production, so it holds no dev-only settings.
+
+* `/api/*` goes to `backend:8080`, everything else to `web:3000`. Both send `X-Forwarded-For` with exactly one entry: the visitor's address.
+* Responses are compressed with zstd or gzip, except on paths ending in `/events`. Server-Sent Events routes must end in `/events`, because compression buffers the stream.
+* The site address is `{$SITE_ADDRESS::80}`: plain HTTP on port 80 when `SITE_ADDRESS` is unset. Set it to a domain to get a Let's Encrypt certificate. Leave it out rather than empty: an empty `SITE_ADDRESS` breaks the config.
+* Forwarding headers are trusted only from private networks (`trusted_proxies static private_ranges`, `trusted_proxies_strict`). The visitor's address comes from `Cf-Connecting-Ip`, else `X-Forwarded-For`.
+
+### Checks
+
+`make check` runs exactly what CI runs: shellcheck on every `*.sh` file, golangci-lint, the Go tests, `pnpm lint`, `pnpm typecheck` and `pnpm test`. It runs on the host, so it needs the tools from [Requirements](#requirements), Node 24 included, and `pnpm install`.
 
 ## Production images
 

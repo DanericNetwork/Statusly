@@ -1,0 +1,10 @@
+# Keep build contexts small and free of secrets.
+.git
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.next
+.pnpm-store
+backend/bin
+backend/tmp

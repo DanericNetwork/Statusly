@@ -1,0 +1,14 @@
+# Dev image for the web app: Node and the pnpm version pinned in package.json.
+# compose.dev.yml bind-mounts the repo, installs dependencies on start and runs
+# `next dev`. Build context: the repo root.
+FROM node:24-alpine
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    npm_config_store_dir=/pnpm/store
+
+WORKDIR /repo
+COPY package.json ./
+RUN corepack enable && corepack install
+
+CMD ["sh", "-c", "pnpm install --frozen-lockfile && exec pnpm --filter web exec next dev --hostname 0.0.0.0 --port 3000"]

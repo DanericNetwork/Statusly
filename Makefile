@@ -8,6 +8,7 @@ BACKEND := backend
 VERSION ?= dev
 # sqlc runs through `go run` at this version, so everyone generates the same code.
 SQLC_VERSION := v1.31.1
+DEV := docker compose -f compose.dev.yml
 
 help: ## List every target with its description
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -33,20 +34,27 @@ sqlc: ## Generate the store code with the pinned sqlc version
 migrate: ## Apply the database migrations (needs DATABASE_URL and PGPASSWORD)
 	cd $(BACKEND) && go run ./cmd/statusly migrate
 
-dev: ## Start the dev stack with hot reload
-	@echo "TODO: docker compose -f compose.dev.yml up --build"
+dev: ## Start the dev stack with hot reload on http://localhost
+	$(DEV) up --build
 
 dev-down: ## Stop the dev stack
-	@echo "TODO: docker compose -f compose.dev.yml down"
+	$(DEV) down
 
 dev-logs: ## Follow the dev stack logs
-	@echo "TODO: docker compose -f compose.dev.yml logs -f"
+	$(DEV) logs -f
 
-dev-reset: ## Stop the dev stack and delete its volumes
-	@echo "TODO: docker compose -f compose.dev.yml down -v"
+dev-reset: ## Stop the dev stack and delete its volumes, the database included
+	$(DEV) down --volumes --remove-orphans
 
 images: ## Build the production images
 	@echo "TODO: docker compose build"
 
 check: ## Run exactly what CI runs
-	@echo "TODO: shellcheck, golangci-lint, Go tests, pnpm lint, pnpm typecheck, pnpm test"
+	@files="$$(git ls-files '*.sh')"; \
+	if [ -n "$$files" ]; then echo "shellcheck $$files"; shellcheck $$files; \
+	else echo "shellcheck: no scripts yet"; fi
+	$(MAKE) lint
+	$(MAKE) test
+	pnpm lint
+	pnpm typecheck
+	pnpm test

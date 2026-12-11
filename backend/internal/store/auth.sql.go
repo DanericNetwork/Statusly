@@ -208,6 +208,37 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
+const listUsers = `-- name: ListUsers :many
+SELECT id, email, password_hash, role, disabled_at, created_at FROM users ORDER BY created_at, id
+`
+
+func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := q.db.Query(ctx, listUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.PasswordHash,
+			&i.Role,
+			&i.DisabledAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockFirstAdmin = `-- name: LockFirstAdmin :exec
 SELECT pg_advisory_xact_lock(7106283401)
 `
@@ -216,6 +247,17 @@ SELECT pg_advisory_xact_lock(7106283401)
 // find no admin and both make one.
 func (q *Queries) LockFirstAdmin(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockFirstAdmin)
+	return err
+}
+
+const lockUserChanges = `-- name: LockUserChanges :exec
+SELECT pg_advisory_xact_lock(7106283402)
+`
+
+// Held until the transaction ends, so two admins can't demote or disable
+// each other at the same time and leave no admin.
+func (q *Queries) LockUserChanges(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockUserChanges)
 	return err
 }
 
@@ -231,4 +273,44 @@ type SetUserPasswordParams struct {
 func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error {
 	_, err := q.db.Exec(ctx, setUserPassword, arg.ID, arg.PasswordHash)
 	return err
+}
+
+const updateUser = `-- name: UpdateUser :one
+UPDATE users SET
+    role = coalesce($1, role),
+    disabled_at = CASE
+        WHEN $2::boolean IS NULL THEN disabled_at
+        WHEN $2::boolean THEN coalesce(disabled_at, $3::timestamptz)
+        ELSE NULL
+    END
+WHERE id = $4
+RETURNING id, email, password_hash, role, disabled_at, created_at
+`
+
+type UpdateUserParams struct {
+	Role     *string
+	Disabled *bool
+	Now      time.Time
+	ID       int64
+}
+
+// A null argument keeps the column. Disabling a disabled account keeps the
+// time it was first disabled.
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUser,
+		arg.Role,
+		arg.Disabled,
+		arg.Now,
+		arg.ID,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.DisabledAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }

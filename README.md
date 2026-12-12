@@ -140,6 +140,7 @@ Run `make help` to list every target.
 | Generate the store code | `make sqlc` |
 | Check that the store code is up to date | `make sqlc-diff` |
 | Apply migrations | `make migrate` |
+| Check a restored dump on the server | `scripts/restore-drill.sh` (see [Restore drill](#restore-drill)) |
 | Start the dev stack | `make dev` |
 | Stop the dev stack | `make dev-down` |
 | Follow the dev stack logs | `make dev-logs` |
@@ -383,6 +384,45 @@ scripts/env-backup.sh check    # says whether .env changed since: exit 0 unchang
 ```
 
 The fingerprint (a SHA-256 of `.env`) goes in `.env.fingerprint`, next to `.env`. Run `check` after changing `.env`, or from a login script, to know when the copy in the password manager is out of date. A dump is no use without its key: the backend checks the key on start and refuses a database that was set up with another one.
+
+### Restore drill
+
+A backup counts once it has been restored. `scripts/restore-drill.sh` proves that a dump restores into a working Statusly. Run it on the server, from the checkout, with the stack up: before going live and after any change to backups.
+
+```sh
+scripts/restore-drill.sh                                  # drills the newest dump
+scripts/restore-drill.sh statusly-20261212T030000Z.dump   # drills that one
+```
+
+It restores the dump into a scratch database (`statusly_drill_<time>`) next to the live one, runs [`statusly check-db`](#logs-and-health) against it with the `APP_SECRET_KEY` from `.env`, compares the row count of every table with the live database, and drops the scratch copy, also when it fails. The live database is only read. It exits 0 when the drill passes and 1 when it fails. The Postgres tools run in the `backup` service and `check-db` in the backend image, so the server needs nothing else.
+
+`check-db` checks that the schema has every migration of this release and none from a newer one, and that `APP_SECRET_KEY` opens every stored secret: the key check, encrypted settings, notification channel secrets, secret monitor settings, push tokens and the setup token. It changes nothing, so it is safe on the live database too. The row counts differ a little, because the live database keeps changing after the dump; the drill fails only when a live table is missing from the restore, or is empty there while live has rows.
+
+To see it fail, give it another key: `APP_SECRET_KEY=$(openssl rand -base64 32) scripts/restore-drill.sh`. The key check fails first, then every secret, with `can't decrypt with this APP_SECRET_KEY`.
+
+### Restoring for real
+
+Restore next to the live database and swap the names, so the old one stays until the restored one works. With a dump from the bucket, copy it into `BACKUP_DIR` first. On a new server, put the `.env` from the password manager in place and start the stack first: the dump only opens with its own `APP_SECRET_KEY`.
+
+```sh
+dump=statusly-20261212T030000Z.dump
+
+# 1. Restore into a new database and check it.
+docker compose exec backup createdb statusly_restore
+docker compose exec backup pg_restore --exit-on-error --no-owner --dbname=statusly_restore /backups/$dump
+docker compose run --rm --no-deps -e DATABASE_URL='postgres://statusly@postgres:5432/statusly_restore?sslmode=disable' backend check-db
+
+# 2. Stop what connects to the live database, and swap the names.
+docker compose stop backend backup
+docker compose exec postgres psql -U statusly -d postgres \
+  -c 'ALTER DATABASE statusly RENAME TO statusly_old' \
+  -c 'ALTER DATABASE statusly_restore RENAME TO statusly'
+
+# 3. Start again.
+docker compose start backend backup
+```
+
+A dump from an older release is fine: `serve` applies the missing migrations on start (`check-db` in step 1 then reports the schema as behind and skips the secrets; `serve` still refuses a wrong key when it starts). Once the site works, drop the old database: `docker compose exec postgres dropdb -U statusly statusly_old`. To go back instead, stop `backend` and `backup` and swap the names the other way.
 
 ## Database
 
@@ -1505,6 +1545,7 @@ The backend is one binary, `statusly`:
 | -- | -- |
 | `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`), the [housekeeping](#housekeeping) ticker and the [outbox](#the-outbox) worker. Stops cleanly on SIGTERM: open requests and a running job get 20 seconds to finish. |
 | `statusly migrate` | Applies pending migrations and exits. |
+| `statusly check-db` | Checks that the schema has every migration of this release and that `APP_SECRET_KEY` opens every stored secret, prints one line per check and exits 0 when all pass, else 1. It changes nothing. The [restore drill](#restore-drill) runs it against a restored dump. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
 | `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |

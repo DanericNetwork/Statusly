@@ -43,8 +43,8 @@ const (
 // without a lookup. Tokens are rand.Text, 26 characters.
 const maxPushToken = 64
 
-// pushTokenContext binds a stored push token to its column.
-const pushTokenContext = "monitor_push_token"
+// PushTokenContext binds a stored push token to its column.
+const PushTokenContext = "monitor_push_token"
 
 // pushDownMessage is a down push's message when it sends none.
 const pushDownMessage = "The push reported down."
@@ -87,7 +87,7 @@ func (s *Service) firstRun(row store.Monitor, now time.Time) time.Time {
 // SHA-256 to find it by.
 func (s *Service) newPushToken() (*string, []byte, error) {
 	token := rand.Text()
-	sealed, err := s.box.Encrypt([]byte(token), pushTokenContext)
+	sealed, err := s.box.Encrypt([]byte(token), PushTokenContext)
 	if err != nil {
 		return nil, nil, fmt.Errorf("seal push token: %w", err)
 	}
@@ -103,7 +103,7 @@ func pushTokenHash(token string) []byte {
 // A token that can't be decrypted (another APP_SECRET_KEY) shows as none;
 // regenerating it makes a new one.
 func (s *Service) pushURL(id int64, sealed string) (token, pushURL string) {
-	plain, err := s.box.Decrypt(sealed, pushTokenContext)
+	plain, err := s.box.Decrypt(sealed, PushTokenContext)
 	if err != nil {
 		s.log.Warn("can't decrypt a push token", "monitor_id", id, "error", err)
 		return "", ""

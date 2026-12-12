@@ -40,10 +40,11 @@ const (
 	tokenLimit   = 10
 	tokenWindow  = 15 * time.Minute
 	tokenLockout = 15 * time.Minute
-
-	// cryptContext binds the stored token's ciphertext to its use.
-	cryptContext = "setup_token"
 )
+
+// TokenContext binds the stored token's ciphertext to its use. It must not
+// change, or a stored token won't open.
+const TokenContext = "setup_token"
 
 // Test runs one of the wizard's test buttons, such as sending a test email.
 // admin is who pressed it: the signed-in admin, or in the wizard the first
@@ -124,7 +125,7 @@ func Open(ctx context.Context, pool *pgxpool.Pool, box *crypt.Box, getenv func(s
 	}
 	s.steps = steps
 
-	ct, err := box.Encrypt([]byte(newToken()), cryptContext)
+	ct, err := box.Encrypt([]byte(newToken()), TokenContext)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +157,7 @@ func (s *Setup) storedToken(st store.SetupState) (string, error) {
 	if st.TokenCiphertext == nil {
 		return "", errors.New("setup: no setup token is stored")
 	}
-	plain, err := s.box.Decrypt(*st.TokenCiphertext, cryptContext)
+	plain, err := s.box.Decrypt(*st.TokenCiphertext, TokenContext)
 	if err != nil {
 		return "", fmt.Errorf("setup token: %w", err)
 	}

@@ -29,6 +29,16 @@ const (
 // SecretContext is the encryption context of an encrypted settings row.
 func SecretContext(key string) string { return "settings:" + key }
 
+// IsSecret reports whether key names a secret setting, and whether the
+// catalog knows it at all.
+func IsSecret(key string) (secret, known bool) {
+	e, ok := byName[key]
+	if !ok {
+		return false, false
+	}
+	return e.secret(), true
+}
+
 // watchRetry is how long Watch waits before it reconnects.
 const watchRetry = time.Second
 

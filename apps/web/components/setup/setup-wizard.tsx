@@ -31,6 +31,7 @@ import {
 } from "@/lib/setup";
 
 import { AdminForm } from "./admin-form";
+import { RestoreFlow } from "./restore-flow";
 import { ReviewStep } from "./review-step";
 import { StatusDot, useStatusText, useStepLabel } from "./step-status";
 import { TokenChecks, TokenForm } from "./token-step";
@@ -39,7 +40,8 @@ type State =
   | { kind: "loading" }
   | { kind: "token"; error?: string }
   | { kind: "locked"; minutes: number }
-  | { kind: "ready"; token: string; overview: Overview; active: string };
+  | { kind: "ready"; token: string; overview: Overview; active: string }
+  | { kind: "restore"; token: string };
 
 function status(err: unknown): number | undefined {
   return err instanceof ApiError ? err.status : undefined;
@@ -119,6 +121,36 @@ export function SetupWizard() {
   }
 
   if (state.kind === "loading") return null;
+
+  if (state.kind === "restore") {
+    const { token } = state;
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{t("restore.title")}</CardTitle>
+          <CardDescription>{t("restore.description")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RestoreFlow
+            token={token}
+            lost={lost}
+            onBack={async () => {
+              try {
+                const overview = await getOverview(token);
+                setState({ kind: "ready", token, overview, active: STEP_TOKEN });
+              } catch (err) {
+                if (!lost(err)) toast.error(t("failed"));
+              }
+            }}
+            onDone={() => {
+              forgetToken();
+              router.replace("/login");
+            }}
+          />
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (state.kind !== "ready") {
     return (
@@ -248,6 +280,7 @@ function Steps({ state, setState, lost, leave }: StepsProps) {
             onSkip={() => skip(step.name)}
             onEdit={(name) => go(name)}
             onFinish={finish}
+            onRestore={() => setState({ kind: "restore", token })}
           />
         </CardContent>
       </Card>
@@ -273,14 +306,15 @@ type StepBodyProps = {
   onSkip: () => void;
   onEdit: (step: string) => void;
   onFinish: () => Promise<void>;
+  onRestore: () => void;
 };
 
-function StepBody({ step, steps, token, lost, onNext, onSaved, onSkip, onEdit, onFinish }: StepBodyProps) {
+function StepBody({ step, steps, token, lost, onNext, onSaved, onSkip, onEdit, onFinish, onRestore }: StepBodyProps) {
   const t = useTranslations("Setup");
 
   switch (step.name) {
     case STEP_TOKEN:
-      return step.checks ? <TokenChecks checks={step.checks} onContinue={onNext} /> : null;
+      return step.checks ? <TokenChecks checks={step.checks} onContinue={onNext} onRestore={onRestore} /> : null;
 
     case STEP_ADMIN:
       if (step.status === "green") {

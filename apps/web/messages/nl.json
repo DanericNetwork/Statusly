@@ -928,7 +928,9 @@
       "ok": "Ja",
       "notOk": "Nee",
       "checksFailed": "De backend kan zijn database nog niet gebruiken. Bekijk de logs van de backend en laad deze pagina daarna opnieuw.",
-      "continue": "Verder"
+      "continue": "Verder",
+      "restore": "Terugzetten uit een export",
+      "restoreHint": "Verhuis je van een andere Statusly? Zet het exportbestand terug in plaats van alles opnieuw in te stellen."
     },
     "admin": {
       "email": "E-mailadres",
@@ -947,6 +949,56 @@
       "ready": "Alles is ingesteld.",
       "finish": "Installatie afronden",
       "incomplete": "Een paar stappen vragen nog aandacht."
+    },
+    "restore": {
+      "title": "Terugzetten uit een export",
+      "description": "Laad een exportbestand van een andere Statusly. Deze server werkt daarna precies zoals de oude. Instellingen in de .env van deze server gaan voor.",
+      "file": "Exportbestand",
+      "fileHint": "Het .statusly-bestand dat je op de oude server bij Verhuizen hebt gedownload.",
+      "fileRequired": "Kies het exportbestand.",
+      "upload": "Uploaden",
+      "back": "Terug naar de installatie",
+      "uploading": "Uploaden… {percent}%",
+      "passphrase": "Wachtzin",
+      "passphraseHint": "De wachtzin waarmee de export is gemaakt.",
+      "passphraseRequired": "Vul de wachtzin in.",
+      "check": "Bestand controleren",
+      "another": "Ander bestand kiezen",
+      "checking": "Het bestand wordt gecontroleerd. Grote bestanden duren even.",
+      "confirmHint": "Terugzetten laadt alles uit dit bestand in deze server. Iedereen logt opnieuw in met zijn oude account.",
+      "start": "Terugzetten",
+      "retry": "Opnieuw proberen",
+      "restoringHint": "Laat deze pagina open. Gaat er iets mis, dan wordt de database weer leeggemaakt, zodat je het opnieuw kunt proberen.",
+      "done": "Teruggezet. Log in met een account van de oude server.",
+      "signIn": "Naar inloggen",
+      "steps": {
+        "prepare": "Database voorbereiden…",
+        "copy": "Tabellen laden… {done} van {total}",
+        "secrets": "Geheimen versleutelen met de sleutel van deze server…",
+        "migrate": "Gegevens bijwerken naar deze versie…",
+        "check": "Database controleren…",
+        "finish": "Installatie afronden…"
+      },
+      "summary": {
+        "source": "Van",
+        "created": "Gemaakt op",
+        "size": "Grootte",
+        "history": "Met geschiedenis",
+        "version": "Statusly-versie",
+        "yes": "Ja",
+        "no": "Nee",
+        "unknown": "Onbekend"
+      },
+      "errors": {
+        "passphrase_wrong": "Deze wachtzin opent het bestand niet.",
+        "file_damaged": "Het bestand is beschadigd of is geen Statusly-export. Er is niets veranderd.",
+        "export_too_new": "Deze export komt van een nieuwere Statusly ({version}). Werk deze server eerst bij naar {version}.",
+        "not_empty": "Deze server heeft al gegevens, zoals een beheerdersaccount. Terugzetten kan alleen op een nieuwe installatie.",
+        "restore_running": "Er loopt al een terugzetting. Wacht tot die klaar is.",
+        "restore_failed": "Het terugzetten is mislukt. De database is weer leeg, dus je kunt het opnieuw proberen.",
+        "too_big": "Het bestand is te groot voor deze verbinding. Gebruik in plaats daarvan statusly import op de server.",
+        "failed": "Dat is niet gelukt. Probeer het opnieuw."
+      }
     }
   },
   "SettingsForm": {

@@ -106,6 +106,10 @@ func TestRunArguments(t *testing.T) {
 		{"export with a short passphrase", []string{"export", "--out", "x.statusly"}, map[string]string{
 			"APP_SECRET_KEY": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)), "STATUSLY_EXPORT_PASSPHRASE": "short",
 		}, 1, ""},
+		{"import without a file", []string{"import"}, nil, 2, ""},
+		{"import with two files", []string{"import", "a.statusly", "b.statusly"}, nil, 2, ""},
+		{"import with a flag", []string{"import", "--yes"}, nil, 2, ""},
+		{"import without a key", []string{"import", "x.statusly"}, nil, 1, ""},
 		{"agent healthcheck without a running agent", []string{"agent", "healthcheck"},
 			map[string]string{"STATUSLY_AGENT_STATE_DIR": "/nonexistent/statusly-agent"}, 1, ""},
 	}

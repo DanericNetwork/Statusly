@@ -168,6 +168,29 @@ func (c ConfigSecrets) Plain(config json.RawMessage) (map[string]string, error) 
 	return out, nil
 }
 
+// Reseal encrypts a stored config's secrets again, from plain: their
+// values by path, as Plain returns them. A restore uses it, with the Box of
+// the server it restores onto, on a config that came from another server.
+// Every secret the config holds must be in plain, and only those.
+func (c ConfigSecrets) Reseal(config json.RawMessage, plain map[string]string) (json.RawMessage, error) {
+	used := 0
+	out, err := c.mapSecrets(config, func(path, _ string) (string, error) {
+		v, ok := plain[path]
+		if !ok {
+			return "", fmt.Errorf("%s: no value for this secret", path)
+		}
+		used++
+		return c.Box.Encrypt([]byte(v), c.Context+path)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if used != len(plain) {
+		return nil, fmt.Errorf("%d secret values for %d secrets", len(plain), used)
+	}
+	return out, nil
+}
+
 // Mask replaces the secrets of a stored config with their masks, for
 // showing. A secret that can't be decrypted shows as the bare mask mark.
 func (c ConfigSecrets) Mask(config json.RawMessage) (json.RawMessage, error) {

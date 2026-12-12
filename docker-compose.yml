@@ -90,6 +90,11 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY in .env (openssl rand -base64 32)}
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env, for example https://status.example.com}
+      # An export uploaded in the setup wizard waits here until it is
+      # restored, on a volume so a big one never fills the container.
+      STATUSLY_TRANSFER_DIR: /var/lib/statusly/transfer
+    volumes:
+      - transfer:/var/lib/statusly/transfer
     # edge for the checks and for Caddy; internal for Postgres.
     networks:
       - edge
@@ -200,6 +205,7 @@ networks:
   offsite:
 
 volumes:
+  transfer:
   caddy_data:
   caddy_config:
   postgres_data:

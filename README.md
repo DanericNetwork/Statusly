@@ -49,11 +49,11 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
   Dockerfile           production image: the standalone Next.js server
 backend/               Go module github.com/DanericNetwork/statusly/backend
-  cmd/statusly/        the one binary: serve, migrate, check-db, export, healthcheck, version, agent
+  cmd/statusly/        the one binary: serve, migrate, check-db, export, import, healthcheck, version, agent
   internal/server/     HTTP server, health probes, request log
   internal/database/   Postgres pool and migration runner
   internal/dbcheck/    checks that a database fits this build, for `statusly check-db` and the restore drill
-  internal/transfer/   export files: the whole instance in one encrypted file, for moving to another server
+  internal/transfer/   export files: the whole instance in one encrypted file, and restoring one on another server
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
@@ -142,6 +142,7 @@ Run `make help` to list every target.
 | Apply migrations | `make migrate` |
 | Set up a fresh server | `scripts/bootstrap-server.sh` as root (see [Server](#server)) |
 | Check a restored dump on the server | `scripts/restore-drill.sh` (see [Restore drill](#restore-drill)) |
+| Move to a new server | Export on the old one, restore in the new one's setup wizard (see [Restore](#restore)) |
 | Start the dev stack | `make dev` |
 | Stop the dev stack | `make dev-down` |
 | Follow the dev stack logs | `make dev-logs` |
@@ -236,6 +237,7 @@ Services start in health order: `postgres`, then `backend`, then `web`, then `ca
 The `Caddyfile` serves both the dev stack and production, so it holds no dev-only settings.
 
 * `/api/*` goes to `backend:8080`, everything else to `web:3000`. Both send `X-Forwarded-For` with exactly one entry: the visitor's address.
+* Request bodies to `/api/*` are limited to 32 MB, except the setup wizard's restore upload (`/api/setup/import/upload`), which takes up to 100 GB. The backend streams it to disk.
 * Responses are compressed with zstd or gzip, except on paths ending in `/events` and on `/api/agent/*`. Server-Sent Events routes must end in `/events`, because compression buffers the stream. The [agent API](#syncing), with its config long poll, passes through unchanged. `reverse_proxy` flushes every `text/event-stream` answer at once, so the stream needs no `flush_interval`.
 * The site address is `{$SITE_ADDRESS::80}`: plain HTTP on port 80 when `SITE_ADDRESS` is unset. Set it to a domain to get a Let's Encrypt certificate. Leave it out rather than empty: an empty `SITE_ADDRESS` breaks the config.
 * Forwarding headers are trusted only from private networks (`trusted_proxies static private_ranges`, `trusted_proxies_strict`). The visitor's address comes from `Cf-Connecting-Ip`, else `X-Forwarded-For`.
@@ -368,7 +370,7 @@ Open `PUBLIC_URL` and finish the [setup wizard](#the-setup-wizard). Its token is
   error while interpolating services.backend.environment.APP_SECRET_KEY: required variable APP_SECRET_KEY is missing a value: set APP_SECRET_KEY in .env (openssl rand -base64 32)
   ```
 
-* **Volumes.** `postgres_data` holds the database and `caddy_data` the certificates. Keep both. The dumps go in `BACKUP_DIR` on the host (`./backups`).
+* **Volumes.** `postgres_data` holds the database and `caddy_data` the certificates. Keep both. The dumps go in `BACKUP_DIR` on the host (`./backups`). `transfer` holds an export uploaded in the setup wizard until it is [restored](#restore) (`STATUSLY_TRANSFER_DIR`); it is empty otherwise.
 
 Two ways to reach it, chosen in `.env`:
 
@@ -522,6 +524,7 @@ The backend is one binary, `statusly`:
 | `statusly migrate` | Applies pending migrations and exits. |
 | `statusly check-db` | Checks that the schema has every migration of this release and that `APP_SECRET_KEY` opens every stored secret, prints one line per check and exits 0 when all pass, else 1. It changes nothing. The [restore drill](#restore-drill) runs it against a restored dump. |
 | `statusly export --out <file> [--no-history]` | Writes the whole instance to one encrypted file (see [Export](#export)). Reads one snapshot and changes nothing, so it is safe while `serve` runs. |
+| `statusly import <file>` | Restores an export file into an empty database (see [Restore](#restore)). Refuses a database that has data. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
 | `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |
@@ -657,6 +660,7 @@ The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a
 * **Settings steps** use `SettingsForm` (`components/settings/settings-form.tsx`), which the admin settings page uses too. The input follows the setting: a switch for booleans, a select for `options`, a password field for secrets (empty keeps the stored one), a number field for numbers, else a text field. Settings set in `.env` are read-only with a "from .env" badge. Saving sends only what changed, `null` for an emptied setting with a default, and an empty setting with no default, so the backend says it is needed. A `422` puts each `fields` message on its input. Test buttons save first, then show the result. Labels and descriptions come from `SettingFields.<key>` in `messages/*.json`, option labels from `SettingFields.<key>.options.<option>`; a setting without one shows its key, an option its value.
 * **Integrations** show Skip, and their test buttons. A step name or test without a translation under `Setup.steps` or `SettingFields.tests` shows its id.
 * **Finishing** sends the admin, already signed in by the admin step, to the dashboard.
+* **Restore from an export.** The token step offers **Restore from an export** next to **Continue**. It replaces the other steps with an upload, the passphrase, a summary and the restore itself (see [Restore](#restore)), and ends on the sign-in page.
 
 ## Admin settings
 
@@ -1598,7 +1602,7 @@ An agent stopping says nothing about its server: the server may be down, or only
 
 ## Export
 
-An export is one file (`.statusly`) that holds a complete Statusly master, so it can be restored on another server without setting anything up again. The code lives in `backend/internal/transfer`; restoring one is the next step.
+An export is one file (`.statusly`) that holds a complete Statusly master, so it can be [restored](#restore) on another server without setting anything up again. The code lives in `backend/internal/transfer`.
 
 Admins download one at `/admin/transfer`: enter a passphrase twice (at least 12 characters), choose whether to include history, and press **Download export**. On the server, the CLI does the same:
 
@@ -1620,6 +1624,46 @@ The file only appears once it is complete; until then it is `<file>.partial`.
 | Route | Who | What it does |
 | -- | -- | -- |
 | `POST /api/admin/transfer/export` | admin, CSRF (form field) | Streams an export file. A plain form post (`passphrase`, `history`, `csrf_token`), so the browser saves it to disk as it arrives. `422` with `fields` for a short passphrase. |
+
+### Restore
+
+Install Statusly on the new server as usual, with its own `.env`, and give it the export file: the new server then runs exactly like the old one. Everyone signs in with their old account.
+
+* **In the setup wizard.** Open `/setup`, enter the setup token and press **Restore from an export**. Upload the file (with a progress bar), enter its passphrase, check the summary (where it came from, when it was made, its size, whether history is in it) and press **Restore**. The page shows each step and ends on the sign-in page. The upload goes to the `transfer` volume, never to memory, and is deleted once it is restored.
+* **On the command line.** For a file too big to upload, such as behind Cloudflare, which takes at most 100 MB per request:
+
+  ```sh
+  # The passphrase comes from STATUSLY_EXPORT_PASSPHRASE, or is asked for once.
+  docker compose cp statusly.statusly backend:/var/lib/statusly/transfer/
+  docker compose exec backend statusly import /var/lib/statusly/transfer/statusly.statusly
+  ```
+
+  Remove the file from the volume afterwards. `statusly import` also runs on a database `serve` never started on.
+
+What a restore does, in order:
+
+1. **Checks the whole file** before it writes anything: the passphrase, the SHA-256 and size of every entry against the manifest, and the format. A wrong passphrase or a damaged file fails here.
+2. **Refuses a database that has data**: a row in any exported table besides the settings and the setup state, or a finished setup. A fresh install has its own web push key and setup token; the restore replaces them.
+3. **Migrates the empty database to the export's schema version**, down or up, so the data loads into the schema it came from.
+4. **Loads every table in one transaction** with `COPY … FROM STDIN`, in the order of `tables.go`, and moves every sequence past the rows it loaded.
+5. **Encrypts every secret under this server's `APP_SECRET_KEY`**, from `secrets.json`. The settings the old server set through its environment are stored as this server's own. `public_url` is dropped: it comes from this server's `PUBLIC_URL`.
+6. **Migrates to the newest schema.** An export from an older Statusly is the normal upgrade path: the migrations bring its data up to date.
+7. **Runs the `check-db` checks**, then **marks setup finished** and wakes the running backends, so their settings, checks and maintenance windows pick up the restored data without a restart.
+
+* **A failure leaves the database empty.** Steps 4 and 5 are one transaction, so a failure there writes nothing. A failure after them empties every exported table again and puts back the install's own settings and setup token, so the restore can be retried.
+* **This server's `.env` wins.** Settings it sets stay locked, as always; the restored values only apply to settings it leaves unset.
+* **A newer export is refused.** An export from a newer schema or file format than this binary fails with "update this server to vX.Y first".
+* **Kept by this server.** Its own instance id, its key check and its setup token until the restore finishes.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `POST /api/setup/import/upload` | setup token | Stores the request body (the file) in `STATUSLY_TRANSFER_DIR`, replacing an earlier upload. `409` with `"code": "not_empty"` when the database has data, `"restore_running"` while a check or restore runs. |
+| `POST /api/setup/import/check` | setup token | Starts checking the upload with `{"passphrase"}`. `202`; poll the status. |
+| `POST /api/setup/import/start` | setup token | Starts the restore of the checked upload. `202`; poll the status. `409` with `"code": "not_checked"` before a check passed. |
+| `GET /api/setup/import/status` | setup token | `{"state", "size", "summary", "progress", "error", "code", "version"}`. `state` is `none`, `uploaded`, `checking`, `checked`, `restoring`, `done` or `failed`. A failure's `code` is `passphrase_wrong`, `file_damaged`, `export_too_new` (with the `version` to update to), `not_empty`, `restore_running` or `restore_failed`. It keeps answering to the token the file came with once the restore finished setup. |
+| `DELETE /api/setup/import` | setup token | Deletes the upload. |
+
+Like the rest of the wizard, these answer `404` once setup is finished. An upload left behind by a restart is deleted when `serve` starts.
 
 ### The file format
 

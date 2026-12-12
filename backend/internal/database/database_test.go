@@ -124,3 +124,33 @@ func TestMigrateConcurrently(t *testing.T) {
 		t.Errorf("second migrate: %v", err)
 	}
 }
+
+// TestMigrateTo goes down to an older schema and back up, as a restore of
+// an older export does.
+func TestMigrateTo(t *testing.T) {
+	pool := dbtest.EmptyDB(t)
+	logger := slog.New(slog.DiscardHandler)
+	versions, err := database.Versions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest, older := versions[len(versions)-1], versions[len(versions)-2]
+	schemaAt := func(want int64) {
+		t.Helper()
+		s, err := database.ReadSchema(t.Context(), pool)
+		if err != nil || s.Current != want {
+			t.Fatalf("schema = %d, %v; want %d", s.Current, err, want)
+		}
+	}
+	if err := database.MigrateTo(t.Context(), pool, logger, older); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	schemaAt(older)
+	if err := database.MigrateTo(t.Context(), pool, logger, newest); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	schemaAt(newest)
+	if err := database.MigrateTo(t.Context(), pool, logger, newest+1); err == nil {
+		t.Fatal("MigrateTo a version this binary doesn't have passed")
+	}
+}

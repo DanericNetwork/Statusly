@@ -1,0 +1,140 @@
+# Production stack: Statusly on one server behind Caddy. Runs in a checkout
+# of the repo, next to a filled-in .env (copy .env.example).
+#
+#   docker compose build && docker compose up -d    # build from the checkout
+#   docker compose pull && docker compose up -d     # or use the released images
+#
+# IMAGE_TAG pins a release (default latest). Two ways to reach it, set in .env:
+#   - Behind a Cloudflare tunnel: leave SITE_ADDRESS unset (plain HTTP on :80)
+#     and bind HTTP_PORT=127.0.0.1:80 and HTTPS_PORT=127.0.0.1:443, so nothing
+#     is exposed beyond the tunnel.
+#   - Direct: SITE_ADDRESS=status.example.com gets a Let's Encrypt certificate
+#     and serves HTTPS and HTTP/3 on 443; keep the default ports.
+name: statusly
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    # The only service with published ports. Docker bypasses ufw for these.
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account: keep this volume.
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    depends_on:
+      web:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # Caddy's admin API answers on localhost inside the container.
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  web:
+    image: ghcr.io/danericnetwork/statusly-web:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      BACKEND_URL: http://backend:8080
+    networks:
+      - edge
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # The manifest is served without the setup gate or the backend.
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/manifest.webmanifest"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  backend:
+    image: ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}
+    build:
+      context: backend
+    restart: unless-stopped
+    mem_limit: 512m
+    # Time for serve to shut down cleanly.
+    stop_grace_period: 30s
+    # Lets every group open unprivileged ICMP sockets, so ping monitors work
+    # without root or CAP_NET_RAW.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    # Every setting except the database connection. Not required here, so a
+    # missing .env fails on the required values below, which say what to do.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://statusly@postgres:5432/statusly?sslmode=disable
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY in .env (openssl rand -base64 32)}
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env, for example https://status.example.com}
+    # edge for the checks and for Caddy; internal for Postgres.
+    networks:
+      - edge
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "statusly", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # serve applies the migrations before it listens.
+      start_period: 2m
+      start_interval: 2s
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: statusly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: statusly
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # internal only: no way out, and nothing outside the stack gets in.
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "statusly", "-d", "statusly"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
+networks:
+  # Caddy, web and backend; has internet access.
+  edge:
+  # Backend and Postgres; no internet access.
+  internal:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:

@@ -18,7 +18,9 @@
 	# compression buffers the stream. Every SSE route ends in /events.
 	# reverse_proxy needs no flush_interval for them: it flushes every
 	# text/event-stream answer at once.
-	@compress not path */events
+	# The agent API (/api/agent/*, with the config long poll) passes
+	# through unchanged as well.
+	@compress not path */events /api/agent/*
 	encode @compress zstd gzip
 
 	handle /api/* {

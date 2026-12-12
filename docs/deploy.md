@@ -93,6 +93,6 @@ Update the master first, then the agents.
 
   To install a given release, end the command with `| sh -s -- --version v1.2.3` instead.
 
-* **Docker:** in the agent's directory, `docker compose pull && docker compose up -d`. `IMAGE_TAG` in the `.env` next to `compose.yml` pins a release, as on the master.
+* **Docker:** in the agent's directory, `docker compose pull && docker compose up -d`. `IMAGE_TAG` in the `.env` next to `compose.yml` pins a release, as on the master. A `compose.yml` from before the socket proxy always ran keeps `docker-proxy` behind the profile `docker`: download `agent-compose.yml` again, or add `COMPOSE_PROFILES=docker` to that `.env`, so docker monitors keep working.
 
 `releases/latest` skips pre-releases, so agents only get a pre-release when you ask for it with `--version` or `IMAGE_TAG`.

@@ -5,8 +5,7 @@
 #   docker compose run --rm statusly-agent agent enroll --master https://status.example.com --token <token>
 #   docker compose up -d
 #
-# Docker monitors: also start the socket proxy, with
-# `COMPOSE_PROFILES=docker` in a .env next to this file (or in the shell).
+# docker-proxy, the socket proxy for docker monitors, starts with it.
 # Update: `docker compose pull && docker compose up -d`.
 # IMAGE_TAG pins a release (default latest); LOG_LEVEL sets the log level.
 name: statusly-agent
@@ -47,12 +46,15 @@ services:
       retries: 3
     networks: [default, docker-proxy]
 
-  # Optional, for docker monitors (profile "docker"). The Docker socket is
-  # root on this server, so the agent never gets it: the proxy answers only
-  # read-only GET requests on /containers.
+  # For docker monitors. The Docker socket is root on this server, so the
+  # agent never gets it: the proxy answers only read-only GET requests on
+  # /containers, on a network that only the agent reaches. It always runs:
+  # behind a profile, a plain `docker compose up -d` left it out, and the
+  # agent's docker monitors were down. (`--profile docker` and
+  # COMPOSE_PROFILES=docker, which older versions of this file needed, still
+  # work and change nothing.)
   docker-proxy:
     image: tecnativa/docker-socket-proxy:3.4
-    profiles: [docker]
     restart: unless-stopped
     mem_limit: 64m
     environment:

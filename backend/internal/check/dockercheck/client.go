@@ -25,6 +25,25 @@ const DefaultHost = "unix:///var/run/docker.sock"
 // tecnativa/docker-socket-proxy listens on too.
 const defaultTCPPort = "2375"
 
+// composeProxy is the socket proxy's host name in the agent's compose file
+// (deploy/agent/compose.yml), which points DOCKER_HOST at it.
+const composeProxy = "docker-proxy"
+
+// proxyNotRunning says what to do when the compose file's socket proxy
+// doesn't resolve: Docker's DNS knows a service's name only while its
+// container runs. Before the proxy ran by default it took the profile
+// "docker"; the command starts it with the old compose file and the new.
+// It fits check.MaxMessage.
+const proxyNotRunning = "Docker monitoring isn't enabled on this agent: the docker-proxy service isn't running. " +
+	"Start it with: docker compose --profile docker up -d (or set COMPOSE_PROFILES=docker in .env)"
+
+// ComposeProxy reports whether a DOCKER_HOST value names the compose
+// file's socket proxy, so the agent runs from that compose file.
+func ComposeProxy(dockerHost string) bool {
+	u, err := url.Parse(dockerHost)
+	return err == nil && u.Scheme == "tcp" && u.Hostname() == composeProxy
+}
+
 // maxAnswer bounds an answer read from Docker. An inspect answer is a few
 // KB; one with thousands of labels or mounts still fits.
 const maxAnswer = 4 << 20
@@ -39,6 +58,8 @@ type client struct {
 	base string
 	// where names Docker in messages: the socket's path or host:port.
 	where string
+	// composeProxy is set for tcp://docker-proxy, the compose file's proxy.
+	composeProxy bool
 }
 
 // newClient parses a DOCKER_HOST value: unix:///path/to/docker.sock, or
@@ -80,6 +101,7 @@ func newClient(host string) (*client, error) {
 			hostPort = net.JoinHostPort(u.Hostname(), defaultTCPPort)
 		}
 		c.base, c.where = "http://"+hostPort, hostPort
+		c.composeProxy = u.Hostname() == composeProxy
 	default:
 		return nil, fmt.Errorf("DOCKER_HOST %q: use unix:///path/to/docker.sock or tcp://host:port", host)
 	}
@@ -169,7 +191,7 @@ func (c *client) get(ctx context.Context, path string, v any) error {
 	req.Header.Set("Accept", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return &dialError{where: c.where, err: err}
+		return &dialError{where: c.where, err: err, composeProxy: c.composeProxy}
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxAnswer))
@@ -192,11 +214,21 @@ func (c *client) get(ctx context.Context, path string, v any) error {
 
 // dialError is a call that got no answer from Docker.
 type dialError struct {
-	where string
-	err   error
+	where        string
+	err          error
+	composeProxy bool
 }
 
-func (e *dialError) Error() string { return "can't reach Docker at " + e.where + ": " + reason(e.err) }
+// Error names where Docker was and why it didn't answer. When the compose
+// file's proxy isn't found, it says how to start the proxy instead: the
+// DNS error alone ("server misbehaving" from Docker's DNS) hides that.
+func (e *dialError) Error() string {
+	var dnsErr *net.DNSError
+	if e.composeProxy && errors.As(e.err, &dnsErr) {
+		return proxyNotRunning
+	}
+	return "can't reach Docker at " + e.where + ": " + reason(e.err)
+}
 
 func (e *dialError) Unwrap() error { return e.err }
 

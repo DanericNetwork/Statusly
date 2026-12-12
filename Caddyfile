@@ -19,8 +19,9 @@
 	# reverse_proxy needs no flush_interval for them: it flushes every
 	# text/event-stream answer at once.
 	# The agent API (/api/agent/*, with the config long poll) passes
-	# through unchanged as well.
-	@compress not path */events /api/agent/*
+	# through unchanged as well, and so do exports (/api/admin/transfer/*):
+	# they are encrypted, so compressing them only costs CPU.
+	@compress not path */events /api/agent/* /api/admin/transfer/*
 	encode @compress zstd gzip
 
 	handle /api/* {

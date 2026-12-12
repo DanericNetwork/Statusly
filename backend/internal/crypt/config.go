@@ -146,6 +146,28 @@ func (c ConfigSecrets) Open(config json.RawMessage) (json.RawMessage, error) {
 	})
 }
 
+// Plain decrypts the secrets of a stored config and returns them by path,
+// without the rest of the config. It is nil when the config holds none. An
+// export carries them, so another server can encrypt them under its key.
+func (c ConfigSecrets) Plain(config json.RawMessage) (map[string]string, error) {
+	var out map[string]string
+	_, err := c.mapSecrets(config, func(path, sealed string) (string, error) {
+		plain, err := c.Box.Decrypt(sealed, c.Context+path)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", path, err)
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[path] = string(plain)
+		return sealed, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Mask replaces the secrets of a stored config with their masks, for
 // showing. A secret that can't be decrypted shows as the bare mask mark.
 func (c ConfigSecrets) Mask(config json.RawMessage) (json.RawMessage, error) {

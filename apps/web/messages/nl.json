@@ -28,7 +28,8 @@
     "notifications": "Meldingen",
     "maintenance": "Onderhoud",
     "incidents": "Incidenten",
-    "agents": "Agenten"
+    "agents": "Agenten",
+    "transfer": "Verhuizen"
   },
   "UserMenu": {
     "label": "Je account",
@@ -181,7 +182,10 @@
     "mountTwice": "Vul elk koppelpunt één keer in.",
     "tooManyDisks": "Gebruik hoogstens 32 koppelpunten.",
     "locationsRequired": "Kies minstens één locatie om vanaf te controleren.",
-    "tooManyLocations": "Kies hoogstens 10 locaties."
+    "tooManyLocations": "Kies hoogstens 10 locaties.",
+    "passphraseRequired": "Vul een wachtzin in.",
+    "passphraseTooShort": "Gebruik minstens 12 tekens.",
+    "passphrasesDiffer": "De wachtzinnen zijn niet gelijk."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -768,6 +772,20 @@
     "localAlertsSaved": "Lokale meldingen voor {name} zijn opgeslagen.",
     "hostCheck": "Publiek bereikbaar",
     "history": "Geschiedenis"
+  },
+  "Transfer": {
+    "title": "Verhuizen",
+    "description": "Verhuis deze Statusly naar een andere server, of bewaar er een volledige kopie van.",
+    "exportTitle": "Exporteren",
+    "exportDescription": "Download één bestand met alles uit deze Statusly: instellingen, gebruikers, monitors, statuspagina’s, meldingskanalen, agents, incidenten en onderhoud. Een nieuwe server zet het terug zonder dat je iets opnieuw hoeft in te stellen. Iedereen logt daar opnieuw in.",
+    "passphrase": "Wachtzin",
+    "passphraseConfirm": "Wachtzin nog een keer",
+    "passphraseHint": "Minstens {min} tekens. Het bestand wordt ermee versleuteld en bevat alle opgeslagen geheimen, dus bewaar de wachtzin goed: zonder kan niemand het bestand openen, jij ook niet.",
+    "history": "Geschiedenis meenemen",
+    "historyDescription": "Checkresultaten, samenvattingen, servermetingen en het meldingslog. Zonder is het bestand veel kleiner.",
+    "download": "Export downloaden",
+    "started": "De download begint zo. Bij grote installaties duurt het even.",
+    "failed": "De export kon niet starten. Probeer het opnieuw."
   },
   "HostCheck": {
     "title": "Publiek bereikbaar: {name}",

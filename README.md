@@ -49,10 +49,11 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
   Dockerfile           production image: the standalone Next.js server
 backend/               Go module github.com/DanericNetwork/statusly/backend
-  cmd/statusly/        the one binary: serve, migrate, check-db, healthcheck, version, agent
+  cmd/statusly/        the one binary: serve, migrate, check-db, export, healthcheck, version, agent
   internal/server/     HTTP server, health probes, request log
   internal/database/   Postgres pool and migration runner
   internal/dbcheck/    checks that a database fits this build, for `statusly check-db` and the restore drill
+  internal/transfer/   export files: the whole instance in one encrypted file, for moving to another server
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
@@ -400,6 +401,8 @@ Three copies, kept apart: nightly dumps on the server, the same dumps in a bucke
 | The same dumps | an S3-compatible bucket in the EU, at another provider | the `offsite` service |
 | `.env`, with `APP_SECRET_KEY` | a password manager | you, with `scripts/env-backup.sh` |
 
+To move to another server instead, an [export](#export) is easier: one file that holds everything, secrets included, so the new server needs no copy of `APP_SECRET_KEY`.
+
 ### Dumps
 
 `backup` (`scripts/backup.sh`) dumps the database when it starts and every day at `BACKUP_TIME` (default `03:00`) in `TIME_ZONE`, and removes dumps older than `BACKUP_KEEP_DAYS` (default 14). There is no cron daemon: a loop sleeps until the next run and works the time out again each day, so daylight saving time doesn't move it.
@@ -518,6 +521,7 @@ The backend is one binary, `statusly`:
 | `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`), the [housekeeping](#housekeeping) ticker and the [outbox](#the-outbox) worker. Stops cleanly on SIGTERM: open requests and a running job get 20 seconds to finish. |
 | `statusly migrate` | Applies pending migrations and exits. |
 | `statusly check-db` | Checks that the schema has every migration of this release and that `APP_SECRET_KEY` opens every stored secret, prints one line per check and exits 0 when all pass, else 1. It changes nothing. The [restore drill](#restore-drill) runs it against a restored dump. |
+| `statusly export --out <file> [--no-history]` | Writes the whole instance to one encrypted file (see [Export](#export)). Reads one snapshot and changes nothing, so it is safe while `serve` runs. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
 | `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |
@@ -1591,6 +1595,44 @@ An agent stopping says nothing about its server: the server may be down, or only
 ### The agents page
 
 `/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired; an agent with local alerts on shows a **Local alerts** badge, so it is clear which agents hold channel secrets. **Add agent** asks for a name, then shows the token once with the commands to copy: the install script's for a Linux service (the default) and the compose commands for Docker (see [Installing an agent](#installing-an-agent)). Each row's menu makes a new enrollment token, renames the agent, sets its local alerts, sets whether it is publicly reachable, shows its history, or revokes it after asking (its monitors move to this server). **Publicly reachable** opens a dialog with a switch, the check (ping, TCP port or HTTP URL; the address starts as the one the agent last called from) and the places to check from (this server and other enrolled agents). An agent with the check shows a **Host reachable**, **Host unreachable** or **Checking host** badge next to its status, which follows the check's `monitor_state` events; the [server pages](#servers) show it too, next to an offline agent's status. **History** lists the agent's events with the check's message. **Local alerts** opens a dialog with a warning that the channels' secrets are copied to the agent's server, a switch, and the channels to pick from (a channel that is off is marked so); it can't be turned on without a channel. The status follows `agent_state` events live, and the list is read again on every reconnect of the event stream. The sidebar links to it for admins only.
+
+## Export
+
+An export is one file (`.statusly`) that holds a complete Statusly master, so it can be restored on another server without setting anything up again. The code lives in `backend/internal/transfer`; restoring one is the next step.
+
+Admins download one at `/admin/transfer`: enter a passphrase twice (at least 12 characters), choose whether to include history, and press **Download export**. On the server, the CLI does the same:
+
+```sh
+# The passphrase comes from STATUSLY_EXPORT_PASSPHRASE, or is asked for twice.
+docker compose exec backend statusly export --out /tmp/statusly.statusly
+docker compose cp backend:/tmp/statusly.statusly .
+```
+
+The file only appears once it is complete; until then it is `<file>.partial`.
+
+* **What's in it.** Settings (also those set through the environment, except `PUBLIC_URL`, `POSTGRES_PASSWORD` and `APP_SECRET_KEY`, which each server sets for itself), users, monitors and their locations, status pages and their logos, notification channels, agents (with their credential hashes, so they keep working), incidents, maintenance windows, push subscriptions and the setup state.
+* **History** (check results, rollups, server metrics, monitor and agent events, the notification log) is included by default. Leave it out with `--no-history` or the checkbox for a much smaller file.
+* **Never in it.** Sessions, login attempts, sign-in and reset links, the setup token, the mail outbox and the housekeeping state. Everyone signs in again on the new server.
+* **Secrets.** Stored secrets (encrypted settings, channel and monitor secrets, push tokens) are decrypted into the file, so the new server can encrypt them under its own `APP_SECRET_KEY`. The whole file is encrypted, so without the passphrase it shows nothing, not even user emails. Keep the passphrase safe: nobody can open the file without it.
+* **One snapshot.** Every table is read in one `REPEATABLE READ READ ONLY` transaction with `COPY … TO STDOUT`, so the export is consistent while the app keeps running, and it needs no `pg_dump`. It streams: the backend holds one 8 MiB part and scrypt's 64 MiB at a time, however big the instance is. One export runs at a time; a second gets `409` with `"code": "export_running"`.
+* **The schema must be current.** An export from a database whose migrations don't match the binary is refused, and so is one whose secrets `APP_SECRET_KEY` can't open (`statusly check-db` lists them).
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `POST /api/admin/transfer/export` | admin, CSRF (form field) | Streams an export file. A plain form post (`passphrase`, `history`, `csrf_token`), so the browser saves it to disk as it arrives. `422` with `fields` for a short passphrase. |
+
+### The file format
+
+An age file ([age-encryption.org](https://age-encryption.org), passphrase recipient, scrypt work factor 16) around a tar archive with, in order:
+
+| Entry | What it holds |
+| -- | -- |
+| `data/<table>/000001.csv`, … | One table, as `COPY (SELECT <columns> FROM <table>) TO STDOUT WITH (FORMAT csv, HEADER true)` writes it, in UTC and ISO dates, split into parts of at most 8 MiB. Join the parts in order to get the table back. |
+| `settings_env.json` | Settings set through the environment, by key, as JSON values. |
+| `secrets.json` | Every stored secret, decrypted: `settings` by key, `monitors` (push token and config secrets by path) and `notification_channels` (config secrets by path), by id. |
+| `manifest.json` | Format and version, app version, schema version, instance id, creation time, the source's `public_url`, whether history is included, every table with its columns, row count and parts, and the SHA-256 and size of every entry before it. It comes last because it holds their hashes. |
+
+Every table in the schema is listed in `backend/internal/transfer/tables.go`, either as exported (in restore order) or as excluded with a reason. A migration that adds a table must add it there: `TestEveryTableIsListed` fails otherwise, and an export refuses to run on a database with an unlisted table. Each instance has an id (the `instance` table, made by its migration), which the manifest names; a restored server keeps its own.
 
 ## Background queues
 

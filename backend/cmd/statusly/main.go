@@ -3,6 +3,7 @@
 //	serve        run the API (default for the Docker image)
 //	migrate      apply the database migrations and exit
 //	check-db     check the schema and that APP_SECRET_KEY opens every secret
+//	export       write the whole instance to one encrypted file (export.go)
 //	healthcheck  call the local /healthz and exit 0 or 1
 //	agent        run checks for a master on another server (agent.go)
 //
@@ -51,6 +52,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
 	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
+	"github.com/DanericNetwork/statusly/backend/internal/transfer"
 )
 
 // version is set at build time with -ldflags "-X main.version=${VERSION}".
@@ -65,14 +67,17 @@ Commands:
   serve        run the API
   migrate      apply the database migrations and exit
   check-db     check the schema and that APP_SECRET_KEY opens every secret
+  export       write the whole instance to one encrypted file:
+               statusly export --out <file> [--no-history]
   healthcheck  call the local /healthz and exit 0 or 1
   agent        run checks for a master on another server ("statusly agent help")
   version      print the version
 
 Settings (environment):
-  DATABASE_URL    Postgres URL without the password (serve, migrate, check-db)
-  PGPASSWORD      Postgres password (serve, migrate, check-db)
-  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve, check-db)
+  DATABASE_URL    Postgres URL without the password (serve, migrate, check-db, export)
+  PGPASSWORD      Postgres password (serve, migrate, check-db, export)
+  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve, check-db, export)
+  STATUSLY_EXPORT_PASSPHRASE  passphrase for export, at least 12 characters (asked when unset)
   LISTEN_ADDR     address to listen on (default :8080)
   LOG_LEVEL       debug, info, warn or error (default info)
   SETUP_TOKEN     setup wizard token instead of the generated one (serve)
@@ -108,6 +113,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		err = migrate(logger, getenv)
 	case "check-db":
 		err = checkDB(getenv, stdout)
+	case "export":
+		err = exportCommand(args[1:], logger, getenv, os.Stdin, stderr)
 	case "healthcheck":
 		err = healthcheck(addr)
 	case "agent":
@@ -231,6 +238,9 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
 		Logger:    logger,
 	})
+	transfers := transfer.New(pool, transfer.Source{
+		Box: box, Checks: checks, Notifiers: notifiers, Getenv: getenv, Version: version,
+	}, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
 	hub := events.New(pool, logger)
 	pages := statuspage.New(pool, logger)
 	incidents := incident.New(pool, logger)
@@ -312,7 +322,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Gate:    su.Gate,
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
-		registry.Routes()))
+		registry.Routes(), transfers.AdminRoutes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

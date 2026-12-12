@@ -58,9 +58,39 @@ func Open(ctx context.Context, pool *pgxpool.Pool, box *crypt.Box, getenv func(s
 		q:      store.New(pool),
 		box:    box,
 		logger: logger,
-		env:    map[string]any{},
 		db:     map[string]any{},
 	}
+	env, err := EnvValues(getenv)
+	if err != nil {
+		return nil, err
+	}
+	s.env = make(map[string]any, len(env))
+	for _, v := range env {
+		s.env[v.Key] = v.Value
+	}
+	if err := s.checkKey(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.Load(ctx); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// EnvValue is a setting set through its environment variable.
+type EnvValue struct {
+	// Key is the setting's name, such as "site_name".
+	Key string
+	// Value is the parsed value: a string, bool or int.
+	Value any
+	// Secret marks a secret setting, such as smtp_password.
+	Secret bool
+}
+
+// EnvValues parses every setting set through its environment variable, in
+// catalog order. It fails when a value is invalid, naming each variable.
+func EnvValues(getenv func(string) string) ([]EnvValue, error) {
+	var out []EnvValue
 	var errs []error
 	for _, e := range catalog {
 		raw := getenv(e.envVar())
@@ -72,18 +102,12 @@ func Open(ctx context.Context, pool *pgxpool.Pool, box *crypt.Box, getenv func(s
 			errs = append(errs, fmt.Errorf("%s: %w", e.envVar(), err))
 			continue
 		}
-		s.env[e.name()] = v
+		out = append(out, EnvValue{Key: e.name(), Value: v, Secret: e.secret()})
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	if err := s.checkKey(ctx); err != nil {
-		return nil, err
-	}
-	if err := s.Load(ctx); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return out, nil
 }
 
 // checkKey stores a known text encrypted on first start and decrypts it on

@@ -28,7 +28,8 @@
     "notifications": "Benachrichtigungen",
     "maintenance": "Wartung",
     "incidents": "Vorfälle",
-    "agents": "Agenten"
+    "agents": "Agenten",
+    "transfer": "Umzug"
   },
   "UserMenu": {
     "label": "Dein Konto",
@@ -181,7 +182,10 @@
     "mountTwice": "Gib jeden Einhängepunkt nur einmal ein.",
     "tooManyDisks": "Verwende höchstens 32 Einhängepunkte.",
     "locationsRequired": "Wähle mindestens einen Standort, von dem aus geprüft wird.",
-    "tooManyLocations": "Wähle höchstens 10 Standorte."
+    "tooManyLocations": "Wähle höchstens 10 Standorte.",
+    "passphraseRequired": "Gib eine Passphrase ein.",
+    "passphraseTooShort": "Verwende mindestens 12 Zeichen.",
+    "passphrasesDiffer": "Die Passphrasen stimmen nicht überein."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -768,6 +772,20 @@
     "localAlertsSaved": "Lokale Meldungen für {name} sind gespeichert.",
     "hostCheck": "Öffentlich erreichbar",
     "history": "Verlauf"
+  },
+  "Transfer": {
+    "title": "Umzug",
+    "description": "Ziehe dieses Statusly auf einen anderen Server um, oder bewahre eine vollständige Kopie auf.",
+    "exportTitle": "Exportieren",
+    "exportDescription": "Lade eine Datei mit allem aus diesem Statusly herunter: Einstellungen, Benutzer, Monitore, Statusseiten, Benachrichtigungskanäle, Agents, Vorfälle und Wartungen. Ein neuer Server stellt sie wieder her, ohne dass du etwas neu einrichten musst. Dort melden sich alle neu an.",
+    "passphrase": "Passphrase",
+    "passphraseConfirm": "Passphrase wiederholen",
+    "passphraseHint": "Mindestens {min} Zeichen. Die Datei wird damit verschlüsselt und enthält alle gespeicherten Geheimnisse, also bewahre die Passphrase gut auf: Ohne sie kann niemand die Datei öffnen, auch du nicht.",
+    "history": "Verlauf mitnehmen",
+    "historyDescription": "Prüfergebnisse, Zusammenfassungen, Servermetriken und das Benachrichtigungsprotokoll. Ohne ist die Datei viel kleiner.",
+    "download": "Export herunterladen",
+    "started": "Der Download beginnt gleich. Bei großen Instanzen dauert es eine Weile.",
+    "failed": "Der Export konnte nicht starten. Versuche es erneut."
   },
   "HostCheck": {
     "title": "Öffentlich erreichbar: {name}",

@@ -926,7 +926,11 @@
     "bannerLink": "Zu Umzug",
     "bannerMoved": "Dieser Server ist nach <link>{url}</link> umgezogen.",
     "bannerMovedBody": "Nutze ab jetzt den neuen Server. Hier ist alles schreibgeschützt.",
+    "bannerSameUrl": "Der neue Server ist unter dieser Adresse bereit. Stelle den DNS auf ihn um.",
+    "bannerSameUrlBody": "Hier ist alles schreibgeschützt.",
     "movedTo": "Umgezogen nach <link>{url}</link>.",
+    "sameUrl": "Der neue Server ist unter derselben Adresse bereit.",
+    "sameUrlBody": "Stelle den DNS auf den neuen Server um. Agents verbinden sich von selbst neu, sobald er dorthin zeigt: Es gibt keine neue Adresse, die sie erfahren müssen.",
     "announceTitle": "Agents die neue Adresse mitteilen",
     "announceDescription": "Sobald der Export auf dem neuen Server wiederhergestellt ist, gib seine URL ein. Dieser Server prüft, ob der neue dieselbe Instanz ist, und weist dann jeden Agent an, zu ihm zu wechseln. Agents müssen nicht neu registriert werden.",
     "announceUrl": "URL des neuen Servers",
@@ -1902,6 +1906,8 @@
     "cancelFailed": "Die Übertragung konnte nicht abgebrochen werden. Versuche es erneut.",
     "done": "Umgezogen nach <link>{url}</link>.",
     "doneBody": "Dieser Server bleibt im Umzugsmodus und nimmt also keine Änderungen an. Schalte ihn ab, sobald der neue Server läuft, und übergib die Agents an ihn.",
+    "doneSameUrl": "Umgezogen. Der neue Server behält diese Adresse.",
+    "doneSameUrlBody": "Dieser Server bleibt im Umzugsmodus und nimmt also keine Änderungen an. Stelle den DNS auf den neuen Server um: Agents verbinden sich von selbst neu. Schalte diesen danach ab.",
     "failed": "Die Übertragung ist fehlgeschlagen. Dieser Server arbeitet wieder wie vorher, sobald der Umzugsmodus geendet hat.",
     "expired": "Der letzte Code ist abgelaufen, bevor er verwendet wurde."
   }

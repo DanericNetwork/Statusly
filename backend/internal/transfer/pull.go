@@ -67,8 +67,9 @@ var errUnreachable = "The old server can't be reached at %s: %v. Check that this
 
 type connectForm struct {
 	Code string `json:"code"`
-	// NewURL is the URL this server's admin opened it at; the old master
-	// shows it after the move.
+	// NewURL is the URL this server's admin opened it at. It is reported
+	// to the old master only when this server has no public URL of its own:
+	// the wizard is often opened through a tunnel or by IP.
 	NewURL string `json:"new_url"`
 }
 
@@ -89,6 +90,11 @@ func (s *Restorer) serveConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newURL := strings.TrimRight(strings.TrimSpace(in.NewURL), "/")
+	if s.publicURL != nil {
+		if own := strings.TrimRight(strings.TrimSpace(s.publicURL()), "/"); own != "" {
+			newURL = own
+		}
+	}
 	if err := checkURLs(code.URL, newURL); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, apiError{Error: err.Error(), Code: "insecure_url"})
 		return

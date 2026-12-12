@@ -15,8 +15,9 @@ export const MOVING_CODE = "moving";
 
 // moved_to is the new server's URL once a direct transfer to it finished,
 // or once an admin announced it; announced_at is when agents started being
-// told to follow it there.
-export type MoveState = { moving: boolean; since?: string; moved_to?: string; announced_at?: string };
+// told to follow it there. same_url is set when moved_to is this server's
+// own URL: the move kept the domain, so only the DNS has to change.
+export type MoveState = { moving: boolean; since?: string; moved_to?: string; announced_at?: string; same_url?: boolean };
 
 export const NOT_MOVING: MoveState = { moving: false };
 

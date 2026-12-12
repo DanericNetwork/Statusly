@@ -412,3 +412,50 @@ func TestAnnounce(t *testing.T) {
 		t.Errorf("agents still told after cancelling: %d, %v", stillTold, err)
 	}
 }
+
+// A direct transfer that kept the domain reports this server's own URL:
+// the state says so, and the admin is not offered to tell agents.
+func TestMovedToSameURL(t *testing.T) {
+	ctx := t.Context()
+	m, err := Load(ctx, dbtest.EmptyDB(t), discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.UseFollow(Follow{PublicURL: func() string { return "https://status.example.com/" }})
+	if _, err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.state(); st.SameURL {
+		t.Errorf("same_url before the report: %+v", st)
+	}
+	if err := m.MarkMoved(ctx, "https://new.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.state(); st.SameURL {
+		t.Errorf("same_url for another domain: %+v", st)
+	}
+	if err := m.MarkMoved(ctx, "https://STATUS.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.state(); !st.SameURL || st.MovedTo != "https://STATUS.example.com" {
+		t.Errorf("same domain: %+v, want same_url", st)
+	}
+}
+
+func TestSameURL(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"https://status.example.com", "https://status.example.com/", true},
+		{"https://Status.Example.com", "https://status.example.com", true},
+		{"https://status.example.com", "http://status.example.com", false},
+		{"https://status.example.com", "https://new.example.com", false},
+		{"", "", false},
+		{"https://status.example.com", "", false},
+	} {
+		if got := SameURL(tc.a, tc.b); got != tc.want {
+			t.Errorf("SameURL(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}

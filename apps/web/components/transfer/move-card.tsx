@@ -63,7 +63,12 @@ export function MoveCard() {
         {move.moving ? (
           <>
             {/* Once announced, the form below names the new server. */}
-            {move.moved_to && !move.announced_at ? (
+            {move.same_url ? (
+              <div className="flex flex-col gap-1">
+                <p className="font-medium">{t("sameUrl")}</p>
+                <p>{t("sameUrlBody")}</p>
+              </div>
+            ) : move.moved_to && !move.announced_at ? (
               <p className="font-medium">
                 {t.rich("movedTo", {
                   url: move.moved_to,
@@ -86,7 +91,8 @@ export function MoveCard() {
                 {t("cancel")}
               </Button>
             </div>
-            <AnnounceForm />
+            {/* Same domain: agents follow the DNS, there is nothing to announce. */}
+            {move.same_url ? null : <AnnounceForm />}
           </>
         ) : (
           <>

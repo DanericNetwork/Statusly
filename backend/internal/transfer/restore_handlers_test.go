@@ -41,6 +41,7 @@ func fakeWizard(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 type restoreAPI struct {
 	t   *testing.T
 	mux *http.ServeMux
+	r   *Restorer
 }
 
 func newRestoreAPI(t *testing.T, pool *pgxpool.Pool, dir string) restoreAPI {
@@ -50,7 +51,7 @@ func newRestoreAPI(t *testing.T, pool *pgxpool.Pool, dir string) restoreAPI {
 	for pattern, h := range r.Routes(fakeWizard(pool)) {
 		mux.Handle(pattern, h)
 	}
-	return restoreAPI{t: t, mux: mux}
+	return restoreAPI{t: t, mux: mux, r: r}
 }
 
 func (a restoreAPI) call(method, path, token string, body []byte) (int, statusView) {

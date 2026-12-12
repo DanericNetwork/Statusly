@@ -56,6 +56,10 @@ type Restorer struct {
 	job *restoreJob
 	// uploading is set while a file arrives, so a second upload is refused.
 	uploading bool
+	// publicURL is this server's own URL, which a direct transfer reports
+	// to the old master as where it moved. Nil or empty falls back to the
+	// address the wizard was opened at.
+	publicURL func() string
 }
 
 // restoreJob is the one restore the wizard knows of.
@@ -92,6 +96,13 @@ func NewRestorer(ctx context.Context, pool *pgxpool.Pool, src Source, dir string
 		_ = os.Remove(f)
 	}
 	return &Restorer{ctx: ctx, pool: pool, src: src, dir: dir, log: logger}
+}
+
+// UsePublicURL sets where this server's own URL comes from. Call it before
+// serving.
+func (s *Restorer) UsePublicURL(f func() string) *Restorer {
+	s.publicURL = f
+	return s
 }
 
 // Routes returns the /api/setup/import routes. wizard is the setup's token

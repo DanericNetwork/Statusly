@@ -164,4 +164,16 @@ describe("MoveCard", () => {
     expect(sent).toEqual([{ url: "https://wrong.example.com" }, { url: "https://new.example.com" }]);
     expect(toastSuccess).toHaveBeenCalledWith("Agents are told to switch to the new server.");
   });
+
+  it("says to switch the DNS when the new server kept this address", () => {
+    renderWithProviders(
+      <Page initial={{ moving: true, since: SINCE, moved_to: "https://status.example.com", same_url: true }} />,
+    );
+    expect(screen.getByText("The new server is ready at this same address.")).toBeInTheDocument();
+    expect(screen.getByText(/Agents reconnect by themselves/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "https://status.example.com" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "New server's URL" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check and tell agents" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel move" })).toBeInTheDocument();
+  });
 });

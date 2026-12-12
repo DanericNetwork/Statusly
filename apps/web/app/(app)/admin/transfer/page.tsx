@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 
 import { AdminOnly } from "@/components/app-shell/admin-only";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { ConfigFileCard } from "@/components/transfer/config-file-card";
 import { ExportCard } from "@/components/transfer/export-card";
 import { MoveCard } from "@/components/transfer/move-card";
 import { ScheduledExportsCard } from "@/components/transfer/scheduled-exports-card";
@@ -29,6 +30,7 @@ export default async function TransferPage() {
         <MoveCard />
         <ExportCard />
         <ScheduledExportsCard />
+        <ConfigFileCard />
       </div>
     </AdminOnly>
   );

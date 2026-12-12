@@ -341,10 +341,15 @@ func accent(v values) *string {
 // create stores a new page. A validation problem, or a slug another page
 // uses, is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.StatusPage, error) {
+	return s.createIn(ctx, s.q, v)
+}
+
+// createIn is create through q, such as in a transaction.
+func (s *Service) createIn(ctx context.Context, q *store.Queries, v values) (store.StatusPage, error) {
 	if fields := validate(v); fields != nil {
 		return store.StatusPage{}, &invalidError{fields: fields}
 	}
-	row, err := s.q.CreateStatusPage(ctx, store.CreateStatusPageParams{
+	row, err := q.CreateStatusPage(ctx, store.CreateStatusPageParams{
 		Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 		Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
 		HistoryDays: int32(v.historyDays), FooterText: v.footerText, Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
@@ -358,6 +363,17 @@ func (s *Service) create(ctx context.Context, v values) (store.StatusPage, error
 func (s *Service) update(ctx context.Context, id int64, in input) (store.StatusPage, error) {
 	var row store.StatusPage
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		row, err = s.updateIn(ctx, q, id, in)
+		return err
+	})
+	return row, err
+}
+
+// updateIn is update in q's transaction.
+func (s *Service) updateIn(ctx context.Context, q *store.Queries, id int64, in input) (store.StatusPage, error) {
+	var row store.StatusPage
+	err := func() error {
 		old, err := lock(ctx, q, id)
 		if err != nil {
 			return err
@@ -374,7 +390,7 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.StatusP
 			Now: s.now(),
 		})
 		return err
-	})
+	}()
 	return row, slugTaken(err)
 }
 

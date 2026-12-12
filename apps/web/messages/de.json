@@ -813,6 +813,50 @@
     "fileSize": "Größe",
     "download": "Herunterladen"
   },
+  "ConfigFile": {
+    "title": "Konfigurationsdatei",
+    "description": "Monitore, Statusseiten, Benachrichtigungskanäle und Wartungsfenster als lesbares JSON, für Vorlagen, Testumgebungen oder um die Konfiguration in Git abzulegen. Ohne Geheimnisse und ohne Verlauf; für eine vollständige Kopie nutze den Export oben.",
+    "download": "Konfigurationsdatei herunterladen",
+    "file": "Konfigurationsdatei importieren",
+    "fileHint": "Du siehst zuerst, was sich ändert, bevor etwas importiert wird. Objekte werden über ihre Ref zugeordnet; nichts wird gelöscht.",
+    "tooLarge": "Die Datei ist größer als 8 MB.",
+    "checking": "Datei wird geprüft…",
+    "checkFailed": "Die Datei konnte nicht geprüft werden. Versuche es erneut.",
+    "problemsTitle": "Die Datei enthält Fehler",
+    "problemsDescription": "Es wurde nichts importiert. Korrigiere diese Stellen in der Datei und wähle sie erneut aus:",
+    "problemsWarnings": "Ausgelassen, was sie erklären kann:",
+    "previewTitle": "Was der Import macht",
+    "empty": "Die Datei enthält nichts zum Importieren.",
+    "count": {
+      "create": "{n, plural, one {# neu} other {# neu}}",
+      "update": "{n, plural, one {# geändert} other {# geändert}}",
+      "unchanged": "{n, plural, one {# unverändert} other {# unverändert}}",
+      "skip": "{n, plural, one {# übersprungen} other {# übersprungen}}"
+    },
+    "nameColumn": "Name",
+    "actionColumn": "Beim Import",
+    "kind": {
+      "monitor": "Monitore",
+      "status_page": "Statusseiten",
+      "channel": "Benachrichtigungskanäle",
+      "maintenance_window": "Wartungsfenster"
+    },
+    "action": {
+      "create": "Neu",
+      "update": "Geändert",
+      "unchanged": "Unverändert",
+      "skip": "Übersprungen"
+    },
+    "secretsTitle": "Geheimnisse, die noch einen Wert brauchen",
+    "secretsDescription": "Die Datei enthält keine Geheimnisse. Trage sie danach im Editor ein oder setze den Wert an der gezeigten Stelle in die Datei. Ein Kanal, der ohne sein Geheimnis nicht funktioniert, wird übersprungen.",
+    "secret": "{name}: Einstellung {path}",
+    "warningsTitle": "Ausgelassen",
+    "import": "{n, plural, one {# Änderung importieren} other {# Änderungen importieren}}",
+    "nothingToImport": "Nichts zu importieren",
+    "cancel": "Abbrechen",
+    "imported": "Importiert: {create} neu, {update} geändert, {unchanged} unverändert.",
+    "importFailed": "Der Import ist fehlgeschlagen. Es wurde nichts geändert. Versuche es erneut."
+  },
   "Move": {
     "title": "Umzugsmodus",
     "active": "An",

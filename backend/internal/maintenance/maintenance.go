@@ -547,6 +547,17 @@ func (s *Service) create(ctx context.Context, v values) (store.MaintenanceWindow
 	var row store.MaintenanceWindow
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		var err error
+		row, err = s.createIn(ctx, q, v)
+		return err
+	})
+	return row, err
+}
+
+// createIn is create of validated values, in q's transaction.
+func (s *Service) createIn(ctx context.Context, q *store.Queries, v values) (store.MaintenanceWindow, error) {
+	var row store.MaintenanceWindow
+	err := func() error {
+		var err error
 		row, err = q.CreateMaintenanceWindow(ctx, store.CreateMaintenanceWindowParams{
 			Title: v.title, Description: v.description, Recurrence: string(v.recurrence), StartsAt: v.startsAt,
 			DurationMinutes: int32(v.duration), Weekdays: weekdays(v), DayOfMonth: dayOfMonth(v), //nolint:gosec // validated
@@ -559,7 +570,7 @@ func (s *Service) create(ctx context.Context, v values) (store.MaintenanceWindow
 			return err
 		}
 		return q.NotifyMaintenanceChanged(ctx)
-	})
+	}()
 	return row, err
 }
 
@@ -569,6 +580,17 @@ func (s *Service) create(ctx context.Context, v values) (store.MaintenanceWindow
 func (s *Service) update(ctx context.Context, id int64, in input) (store.MaintenanceWindow, error) {
 	var row store.MaintenanceWindow
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		row, err = s.updateIn(ctx, q, id, in)
+		return err
+	})
+	return row, err
+}
+
+// updateIn is update in q's transaction.
+func (s *Service) updateIn(ctx context.Context, q *store.Queries, id int64, in input) (store.MaintenanceWindow, error) {
+	var row store.MaintenanceWindow
+	err := func() error {
 		old, err := lock(ctx, q, id)
 		if err != nil {
 			return err
@@ -600,7 +622,7 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Mainten
 			}
 		}
 		return q.NotifyMaintenanceChanged(ctx)
-	})
+	}()
 	return row, err
 }
 

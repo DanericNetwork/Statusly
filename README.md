@@ -50,6 +50,7 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   public/icons/        app icons
   PRODUCT.md           who Statusly is for and what copy may claim
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
+  Dockerfile           production image: the standalone Next.js server
 backend/               Go module github.com/DanericNetwork/statusly/backend
   cmd/statusly/        the one binary: serve, migrate, healthcheck, agent
   internal/server/     HTTP server, health probes, request log
@@ -267,7 +268,18 @@ docker buildx build --platform linux/amd64,linux/arm64 -t statusly-backend backe
 
 `/var/lib/statusly-agent` in the image belongs to `nonroot` with mode `0700`, so a new volume mounted there takes that owner and an agent can write to it.
 
-The web image: _TODO._
+`apps/web/Dockerfile` builds `statusly-web` from the repo root, because it needs the pnpm workspace and its lockfile. It runs `pnpm install --frozen-lockfile --filter web...` and `pnpm --filter web build`, with BuildKit caches for the pnpm store and `.next/cache`. The final stage is `node:24-alpine` running as `node`. It copies `.next/standalone`, `.next/static` and `public` and runs `node apps/web/server.js` on port 3000. The health check fetches `/manifest.webmanifest`, which loads without the backend. The app files belong to root. The one exception is `apps/web/.next/cache`, which `node` owns because Next writes its runtime cache there. Point it at the backend with `BACKEND_URL`:
+
+```sh
+docker build -f apps/web/Dockerfile -t statusly-web .
+docker run -p 3000:3000 -e BACKEND_URL=http://backend:8080 statusly-web
+```
+
+`make images` builds both images for your own machine as `statusly-backend:$VERSION` and `statusly-web:$VERSION`. `VERSION` defaults to `dev` and is stamped into the backend binary:
+
+```sh
+make images VERSION=v1.2.3
+```
 
 ## Server
 

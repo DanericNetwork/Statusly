@@ -70,8 +70,9 @@ dev-logs: ## Follow the dev stack logs
 dev-reset: ## Stop the dev stack and delete its volumes, the database included
 	$(DEV) down --volumes --remove-orphans
 
-images: ## Build the production images
-	@echo "TODO: docker compose build"
+images: ## Build the production images statusly-backend and statusly-web for this machine (set VERSION to stamp the backend)
+	docker build -t statusly-backend:$(VERSION) --build-arg VERSION=$(VERSION) $(BACKEND)
+	docker build -t statusly-web:$(VERSION) -f apps/web/Dockerfile .
 
 check: ## Run exactly what CI runs
 	$(MAKE) check-scripts

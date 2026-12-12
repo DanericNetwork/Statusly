@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { StatusDot } from "@/components/monitors/status-dot";
-import { bucketShade } from "@/components/monitors/uptime-bar";
+import { bucketShade, bucketState } from "@/components/monitors/uptime-bar";
 import type { PublicDay, PublicMonitor } from "@/lib/public-status";
 
 import type { StyleProps } from ".";
@@ -18,7 +18,7 @@ export function BarsStyle({ page }: StyleProps) {
   return (
     <Groups page={page}>
       {(group) => (
-        <ul className="divide-y border bg-card shadow-node">
+        <ul className="sl-monitors divide-y rounded-lg border bg-card shadow-node">
           {group.monitors.map((monitor, j) => (
             <MonitorRow
               key={j}
@@ -50,25 +50,25 @@ function MonitorRow({
   const percent = useUptimeFormat()(monitor.uptime);
 
   return (
-    <li className="flex flex-col gap-3 p-4">
+    <li className="sl-monitor flex flex-col gap-3 p-4" data-status={monitor.status}>
       <div className="flex items-center gap-3">
-        <StatusDot status={monitor.status} label={t(`monitor.${monitor.status}`)} />
-        <span className="min-w-0 truncate font-medium">{monitor.name}</span>
+        <StatusDot className="sl-status-dot" status={monitor.status} label={t(`monitor.${monitor.status}`)} />
+        <span className="sl-monitor-name min-w-0 truncate font-medium">{monitor.name}</span>
         <IncidentMark monitor={monitor} />
         <MaintenanceMark monitor={monitor} />
         <span className="flex-1" />
-        <span className="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums">
+        <span className="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums">
           {showLatency && monitor.latency_ms !== null && (
-            <span>{t("latency", { ms: format.number(Math.round(monitor.latency_ms)) })}</span>
+            <span className="sl-latency">{t("latency", { ms: format.number(Math.round(monitor.latency_ms)) })}</span>
           )}
-          {showUptime && percent !== null && <span>{t("uptime", { percent })}</span>}
+          {showUptime && percent !== null && <span className="sl-uptime">{t("uptime", { percent })}</span>}
         </span>
       </div>
       <DayBar
         days={monitor.days}
         label={percent === null ? t("historyNone", { days }) : t("historyLabel", { days, percent })}
       />
-      <div className="flex justify-between font-mono text-[0.6875rem] text-muted-foreground">
+      <div className="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground">
         <span>{t("daysAgo", { days })}</span>
         <span>{t("today")}</span>
       </div>
@@ -107,23 +107,27 @@ function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
   const date = day && format.dateTime(new Date(day.at), { dateStyle: "medium", timeZone: "UTC" });
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="sl-bar relative">
       <div
         role="img"
         aria-label={label}
-        className="flex h-8 items-stretch gap-px"
+        className="sl-bar-days flex h-8 items-stretch gap-px"
         onPointerMove={pick}
         onPointerDown={pick}
         onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
       >
         {days.map((d, i) => (
-          <span key={d.at} className={cn("min-w-0 flex-1", bucketShade(d), i === active && "opacity-70")} />
+          <span
+            key={d.at}
+            className={cn("sl-bar-day min-w-0 flex-1", bucketShade(d), i === active && "opacity-70")}
+            data-status={bucketState(d)}
+          />
         ))}
       </div>
       {day && active !== null && (
         <div
           aria-hidden
-          className="pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-64 border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-node"
+          className="sl-bar-tooltip pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-64 rounded-lg border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-node"
           style={{
             left: `${((active + 0.5) / days.length) * 100}%`,
             transform: `translateX(-${days.length > 1 ? (active / (days.length - 1)) * 100 : 50}%)`,

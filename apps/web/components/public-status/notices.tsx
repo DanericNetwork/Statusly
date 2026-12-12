@@ -16,7 +16,7 @@ export function Notices({ page }: { page: Pick<PublicStatusPage, "incidents" | "
   const t = useTranslations("PublicStatus");
   if (page.incidents.length === 0 && page.maintenance.length === 0) return null;
   return (
-    <section aria-label={t("notices")} className="flex flex-col gap-3">
+    <section aria-label={t("notices")} className="sl-notices flex flex-col gap-3">
       {page.incidents.map((incident, i) => (
         <IncidentCard key={`i${i}`} incident={incident} />
       ))}
@@ -31,7 +31,7 @@ function Update({ update }: { update: PublicIncidentUpdate }) {
   const t = useTranslations("Incidents");
   const time = useVisitorTime();
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="sl-notice-update flex flex-col gap-1.5">
       <IncidentMarkdown>{update.message}</IncidentMarkdown>
       <p className="font-mono text-xs text-muted-foreground">
         {t(`status.${update.status}`)} · <time dateTime={update.created_at}>{time.moment(update.created_at)}</time>
@@ -44,7 +44,7 @@ function Affects({ monitors }: { monitors: string[] }) {
   const t = useTranslations("PublicStatus");
   const format = useFormatter();
   if (monitors.length === 0) return null;
-  return <p className="text-sm text-muted-foreground">{t("affects", { monitors: format.list(monitors, { type: "conjunction" }) })}</p>;
+  return <p className="sl-notice-affects text-sm text-muted-foreground">{t("affects", { monitors: format.list(monitors, { type: "conjunction" }) })}</p>;
 }
 
 // An incident with its impact colour. An open one shows its latest update,
@@ -59,17 +59,21 @@ export function IncidentCard({ incident, past = false }: { incident: PublicIncid
   const Heading = past ? "h3" : "h2";
 
   return (
-    <article className={cn("flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node", tone.border)}>
+    <article
+      className={cn("sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node", tone.border)}
+      data-impact={incident.impact}
+      data-state={incident.status}
+    >
       <header className="flex flex-col gap-1">
         <div className="flex items-start gap-2">
           <TriangleAlertIcon className={cn("mt-0.5 size-4 shrink-0", tone.text)} aria-hidden />
-          <Heading className="font-medium text-balance">{incident.title}</Heading>
+          <Heading className="sl-notice-title font-medium text-balance">{incident.title}</Heading>
         </div>
-        <p className="label-caps">
+        <p className="sl-notice-state label-caps">
           <span className={tone.text}>{t(`impact.${incident.impact}`)}</span> · {ti(`status.${incident.status}`)}
         </p>
         {past && incident.resolved_at && (
-          <p className="font-mono text-xs text-muted-foreground">{time.range(incident.started_at, incident.resolved_at)}</p>
+          <p className="sl-notice-time font-mono text-xs text-muted-foreground">{time.range(incident.started_at, incident.resolved_at)}</p>
         )}
       </header>
       <Affects monitors={incident.monitors} />
@@ -113,18 +117,21 @@ export function MaintenanceCard({ maintenance, past = false }: { maintenance: Pu
   const Heading = past ? "h3" : "h2";
 
   return (
-    <article className="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node">
+    <article
+      className="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+      data-state={state}
+    >
       <header className="flex flex-col gap-1">
         <div className="flex items-start gap-2">
           <WrenchIcon className="mt-0.5 size-4 shrink-0 text-maintenance" aria-hidden />
-          <Heading className="font-medium text-balance">{maintenance.title}</Heading>
+          <Heading className="sl-notice-title font-medium text-balance">{maintenance.title}</Heading>
         </div>
-        <p className="label-caps">
+        <p className="sl-notice-state label-caps">
           <span className="text-maintenance">{t(`maintenance.${state}`)}</span>
         </p>
-        <p className="font-mono text-xs text-muted-foreground">{time.range(maintenance.starts_at, maintenance.ends_at)}</p>
+        <p className="sl-notice-time font-mono text-xs text-muted-foreground">{time.range(maintenance.starts_at, maintenance.ends_at)}</p>
       </header>
-      {maintenance.description && <p className="text-sm whitespace-pre-line">{maintenance.description}</p>}
+      {maintenance.description && <p className="sl-notice-description text-sm whitespace-pre-line">{maintenance.description}</p>}
       <Affects monitors={maintenance.monitors} />
     </article>
   );

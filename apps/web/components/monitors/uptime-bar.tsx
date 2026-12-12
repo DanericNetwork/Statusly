@@ -8,10 +8,24 @@ import type { UptimeHour } from "@/lib/monitors";
 // The colour of one bucket: all checks up, some down, mostly down, or none.
 // The public status page shades its days the same way.
 export function bucketShade(bucket: UptimeHour): string {
-  if (bucket.checks === 0) return "bg-muted";
-  if (bucket.up === bucket.checks) return "bg-success";
-  if (bucket.up * 2 >= bucket.checks) return "bg-warning";
-  return "bg-destructive";
+  return SHADES[bucketState(bucket)];
+}
+
+export type BucketState = "none" | "up" | "degraded" | "down";
+
+const SHADES: Record<BucketState, string> = {
+  none: "bg-muted",
+  up: "bg-success",
+  degraded: "bg-warning",
+  down: "bg-destructive",
+};
+
+// How a bucket went: no checks, all up, at least half up, or mostly down.
+export function bucketState(bucket: UptimeHour): BucketState {
+  if (bucket.checks === 0) return "none";
+  if (bucket.up === bucket.checks) return "up";
+  if (bucket.up * 2 >= bucket.checks) return "degraded";
+  return "down";
 }
 
 // One slim bar per bucket, oldest on the left: the last 24 hours, or with

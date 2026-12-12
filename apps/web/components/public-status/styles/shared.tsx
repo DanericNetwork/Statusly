@@ -13,12 +13,12 @@ import { IMPACT_TONES } from "../impact";
 // monitors don't show.
 export function Groups({ page, children }: { page: PublicStatusPage; children: (group: PublicGroup) => React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="sl-groups flex flex-col gap-8">
       {page.groups
         .filter((group) => group.monitors.length > 0)
         .map((group, i) => (
-          <section key={i} className="flex flex-col gap-2">
-            {group.name && <h2 className="label-caps">{group.name}</h2>}
+          <section key={i} className="sl-group flex flex-col gap-2">
+            {group.name && <h2 className="sl-group-name label-caps">{group.name}</h2>}
             {children(group)}
           </section>
         ))}
@@ -39,7 +39,10 @@ export function IncidentMark({ monitor }: { monitor: PublicMonitor }) {
   const t = useTranslations("PublicStatus");
   if (!monitor.incident_impact) return null;
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-medium", IMPACT_TONES[monitor.incident_impact].text)}>
+    <span
+      className={cn("sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium", IMPACT_TONES[monitor.incident_impact].text)}
+      data-impact={monitor.incident_impact}
+    >
       <TriangleAlertIcon className="size-3.5" aria-hidden />
       {t("incidentMark")}
     </span>
@@ -52,7 +55,7 @@ export function MaintenanceMark({ monitor }: { monitor: PublicMonitor }) {
   const t = useTranslations("PublicStatus");
   if (monitor.status !== "maintenance") return null;
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance">
+    <span className="sl-maintenance-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance">
       <WrenchIcon className="size-3.5" aria-hidden />
       {t("monitor.maintenance")}
     </span>

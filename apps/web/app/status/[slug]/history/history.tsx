@@ -20,20 +20,20 @@ export function StatusHistory({ slug, page, history }: { slug: string; page: Pub
 
   return (
     <main className="flex flex-1 flex-col">
-      <StatusPageFrame page={page} className="flex-1" toolbar={<LanguageSwitcher />}>
-        <div className="flex flex-col gap-2">
-          <Link href={base} className={`inline-flex items-center gap-1.5 self-start ${LINK}`}>
+      <StatusPageFrame page={page} className="sl-history-page flex-1" toolbar={<LanguageSwitcher />}>
+        <div className="sl-history-header flex flex-col gap-2">
+          <Link href={base} className={`sl-history-back inline-flex items-center gap-1.5 self-start ${LINK}`}>
             <ArrowLeftIcon className="size-3.5" aria-hidden />
             {t("historyBack")}
           </Link>
-          <h2 className="font-heading text-lg font-medium">{t("historyTitle")}</h2>
+          <h2 className="sl-history-title font-heading text-lg font-medium">{t("historyTitle")}</h2>
           <p className="text-sm text-muted-foreground">{t("historyDescription")}</p>
         </div>
 
         {history.items.length === 0 ? (
-          <p className="text-center text-sm text-muted-foreground">{t("historyEmpty")}</p>
+          <p className="sl-empty text-center text-sm text-muted-foreground">{t("historyEmpty")}</p>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="sl-history-items flex flex-col gap-3">
             {history.items.map((item, i) =>
               "incident" in item ? (
                 <IncidentCard key={i} incident={item.incident} past />
@@ -45,7 +45,7 @@ export function StatusHistory({ slug, page, history }: { slug: string; page: Pub
         )}
 
         {history.pages > 1 && (
-          <nav aria-label={t("historyPages")} className="grid grid-cols-3 items-center">
+          <nav aria-label={t("historyPages")} className="sl-history-pages grid grid-cols-3 items-center">
             <span>
               {history.page > 1 && (
                 <Link href={pageHref(history.page - 1)} className={LINK}>

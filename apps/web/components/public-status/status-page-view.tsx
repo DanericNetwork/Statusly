@@ -60,40 +60,49 @@ export function StatusPageFrame({
   toolbar,
   children,
 }: {
-  page: Pick<PublicStatusPage, "title" | "description" | "footer_text" | "theme" | "accent_color" | "logo_url">;
+  page: Pick<PublicStatusPage, "title" | "description" | "footer_text" | "theme" | "accent_color" | "logo_url" | "style">;
   className?: string;
   toolbar?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const themeClass = useThemeClass(page.theme);
+  // The page's accent colour is the theme's --primary, which --sl-accent
+  // takes as its default; a custom stylesheet can still override that.
   const accent = page.accent_color
     ? ({
         "--primary": page.accent_color,
         "--primary-foreground": accentForeground(page.accent_color),
-        "--ring": page.accent_color,
       } as React.CSSProperties)
     : undefined;
 
+  // The sl- classes and data- attributes are hooks for custom CSS, a public
+  // contract (docs/status-page-css.md): nothing in Statusly styles with
+  // them, and changing one is a breaking change.
   return (
-    <div className={cn(themeClass, "bg-background text-foreground", className)} style={accent}>
-      <div className="h-1 bg-primary" />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6">
-        {toolbar && <div className="-mt-4 flex items-center justify-end gap-3">{toolbar}</div>}
-        <header className="flex flex-col items-center gap-3 text-center">
+    <div
+      className={cn("sl-page", themeClass, "status-theme", className)}
+      style={accent}
+      data-style={page.style}
+      data-theme={page.theme}
+    >
+      <div className="sl-accent-bar h-1 bg-primary" />
+      <div className="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6">
+        {toolbar && <div className="sl-toolbar -mt-4 flex items-center justify-end gap-3">{toolbar}</div>}
+        <header className="sl-header flex flex-col items-center gap-3 text-center">
           {page.logo_url && (
             // The logo is any size and type the backend accepts (SVG too), so
             // it is shown as it is rather than through next/image.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={page.logo_url} alt="" className="h-12 w-auto max-w-60 object-contain" />
+            <img src={page.logo_url} alt="" className="sl-logo h-12 w-auto max-w-60 object-contain" />
           )}
-          <h1 className="font-heading text-2xl font-medium tracking-tight text-balance">{page.title}</h1>
-          {page.description && <p className="max-w-prose whitespace-pre-line text-muted-foreground">{page.description}</p>}
+          <h1 className="sl-title font-heading text-2xl font-medium tracking-tight text-balance">{page.title}</h1>
+          {page.description && <p className="sl-description max-w-prose whitespace-pre-line text-muted-foreground">{page.description}</p>}
         </header>
 
         {children}
 
         {page.footer_text && (
-          <footer className="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground">{page.footer_text}</footer>
+          <footer className="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground">{page.footer_text}</footer>
         )}
       </div>
     </div>
@@ -120,9 +129,13 @@ export function StatusPageView({
 
   return (
     <StatusPageFrame page={page} className={className} toolbar={toolbar}>
-      <div role="status" className={cn("flex items-center gap-3 border p-4 shadow-node", banner.className)}>
-        <banner.icon className="size-5 shrink-0" aria-hidden />
-        <p className="font-medium">{t(`overall.${page.status}`)}</p>
+      <div
+        role="status"
+        className={cn("sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node", banner.className)}
+        data-status={page.status}
+      >
+        <banner.icon className="sl-banner-icon size-5 shrink-0" aria-hidden />
+        <p className="sl-banner-text font-medium">{t(`overall.${page.status}`)}</p>
       </div>
 
       <Notices page={page} />
@@ -130,13 +143,13 @@ export function StatusPageView({
       {page.groups.some((g) => g.monitors.length > 0) ? (
         <style.View page={page} />
       ) : (
-        <p className="text-center text-sm text-muted-foreground">{t("empty")}</p>
+        <p className="sl-empty text-center text-sm text-muted-foreground">{t("empty")}</p>
       )}
 
       {historyHref && (
         <Link
           href={historyHref}
-          className="inline-flex items-center gap-1.5 self-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          className="sl-history-link inline-flex items-center gap-1.5 self-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           {t("historyLink")}
           <ArrowRightIcon className="size-3.5" aria-hidden />

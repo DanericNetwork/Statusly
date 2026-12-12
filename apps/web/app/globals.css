@@ -176,6 +176,45 @@
   background-image: linear-gradient(to bottom, oklch(1 0 0 / 5%), oklch(1 0 0 / 0%));
 }
 
+/*
+ * A status page's theme variables (docs/status-page-css.md), a public
+ * contract. status-theme goes on the page's root: it gives each --sl-
+ * variable the theme's value and paints the root with them. Its children
+ * point the theme's own tokens back at the --sl- variables, so every
+ * utility inside follows them, and overriding one variable restyles the
+ * whole page. Being utilities, they sit in a layer: a custom stylesheet
+ * (unlayered) wins over them whatever its specificity.
+ */
+@utility status-theme {
+  --sl-up: var(--success);
+  --sl-down: var(--destructive);
+  --sl-degraded: var(--warning);
+  --sl-maintenance: var(--maintenance);
+  --sl-bg: var(--background);
+  --sl-fg: var(--foreground);
+  --sl-muted: var(--muted-foreground);
+  --sl-accent: var(--primary);
+  --sl-radius: var(--radius);
+  --sl-font: var(--font-sans);
+  background-color: var(--sl-bg);
+  color: var(--sl-fg);
+  font-family: var(--sl-font);
+
+  & > * {
+    --success: var(--sl-up);
+    --destructive: var(--sl-down);
+    --warning: var(--sl-degraded);
+    --maintenance: var(--sl-maintenance);
+    --background: var(--sl-bg);
+    --foreground: var(--sl-fg);
+    --muted-foreground: var(--sl-muted);
+    --primary: var(--sl-accent);
+    --ring: var(--sl-accent);
+    --radius: var(--sl-radius);
+    --font-sans: var(--sl-font);
+  }
+}
+
 /* Small mono caps for group labels, like STUDIO or FIRST MESSAGE. */
 @utility label-caps {
   font-family: var(--font-mono);

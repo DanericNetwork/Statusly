@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PublicHistory, PublishedStatusPage } from "@/lib/public-status";
+import { expectDocumentedHooks } from "@/test/css-hooks";
 import { renderWithProviders } from "@/test/render";
 
 import { StatusHistory } from "./history";
@@ -71,6 +72,23 @@ describe("StatusHistory", () => {
     // Every update shows, none folded away.
     expect(within(incident).getAllByRole("listitem")).toHaveLength(2);
     expect(incident.querySelector("details")).toBeNull();
+  });
+
+  it("has every documented CSS hook", () => {
+    const full = renderWithProviders(
+      <StatusHistory
+        slug="acme"
+        page={{ ...PAGE, logo_url: "/logo.svg", description: "Our services.", footer_text: "Questions? Mail us." }}
+        history={{
+          ...HISTORY,
+          items: HISTORY.items.map((item) =>
+            "maintenance" in item ? { maintenance: { ...item.maintenance, description: "Faster queries." } } : item,
+          ),
+        }}
+      />,
+    ).container;
+    const empty = renderWithProviders(<StatusHistory slug="acme" page={PAGE} history={{ page: 1, pages: 1, items: [] }} />).container;
+    expectDocumentedHooks([full, empty], "history");
   });
 
   it("links to the newer and older pages", () => {

@@ -303,10 +303,12 @@ Open `PUBLIC_URL` and finish the [setup wizard](#the-setup-wizard). Its token is
 | `web` | `ghcr.io/danericnetwork/statusly-web:${IMAGE_TAG:-latest}` | 512 MB | `edge` | `BACKEND_URL=http://backend:8080` |
 | `backend` | `ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}` | 512 MB | `edge`, `internal` | Reads `.env`; applies the migrations before it listens; `stop_grace_period: 30s`; the [ping sysctl](#ping-monitors) |
 | `postgres` | `postgres:16` | 1 GB | `internal` | Data in the `postgres_data` volume |
+| `backup` | `postgres:16` | 256 MB | `internal` | `pg_dump` at start and daily into `BACKUP_DIR`; see [Backups](#backups) |
+| `offsite` | `rclone/rclone:1` | 256 MB | `offsite` | Copies new dumps to an S3-compatible bucket; see [Backups](#backups) |
 
-* **Health and order.** Every service has a health check, `restart: unless-stopped` and a `mem_limit`, and starts once the services it depends on are healthy: Postgres, then the backend, then web, then Caddy.
-* **Images.** Each service has both `image:` and `build:`, so `docker compose build` works before the first release. `IMAGE_TAG` in `.env` pins a release; it defaults to `latest`.
-* **Networks.** `internal` is an `internal: true` network: Postgres can't reach the internet, and nothing outside the stack can reach Postgres. `edge` carries Caddy, web and the backend's own checks.
+* **Health and order.** Every service has a health check, `restart: unless-stopped` and a `mem_limit`, and starts once the services it depends on are healthy: Postgres, then the backend, then web, then Caddy. `backup` waits for Postgres; `offsite` for nothing.
+* **Images.** `web` and `backend` have both `image:` and `build:`, so `docker compose build` works before the first release. `IMAGE_TAG` in `.env` pins a release; it defaults to `latest`.
+* **Networks.** `internal` is an `internal: true` network: Postgres can't reach the internet, and nothing outside the stack can reach Postgres. `edge` carries Caddy, web and the backend's own checks. `offsite` has only the `offsite` service, so the one container holding the bucket key can't reach Postgres.
 * **Settings.** Compose sets `DATABASE_URL` and `PGPASSWORD` (from `POSTGRES_PASSWORD`) on the backend; everything else comes from `.env`. A missing required value stops compose before anything starts, with the fix in the message:
 
   ```text
@@ -314,7 +316,7 @@ Open `PUBLIC_URL` and finish the [setup wizard](#the-setup-wizard). Its token is
   error while interpolating services.backend.environment.APP_SECRET_KEY: required variable APP_SECRET_KEY is missing a value: set APP_SECRET_KEY in .env (openssl rand -base64 32)
   ```
 
-* **Volumes.** `postgres_data` holds the database and `caddy_data` the certificates. Keep both.
+* **Volumes.** `postgres_data` holds the database and `caddy_data` the certificates. Keep both. The dumps go in `BACKUP_DIR` on the host (`./backups`).
 
 Two ways to reach it, chosen in `.env`:
 
@@ -333,7 +335,54 @@ _TODO._
 
 ## Backups
 
-_TODO._
+Three copies, kept apart: nightly dumps on the server, the same dumps in a bucket at another provider, and `.env` in a password manager.
+
+| What | Where | Made by |
+| -- | -- | -- |
+| Database dumps (`pg_dump -Fc`) | `BACKUP_DIR` on the server (default `./backups`) | the `backup` service |
+| The same dumps | an S3-compatible bucket in the EU, at another provider | the `offsite` service |
+| `.env`, with `APP_SECRET_KEY` | a password manager | you, with `scripts/env-backup.sh` |
+
+### Dumps
+
+`backup` (`scripts/backup.sh`) dumps the database when it starts and every day at `BACKUP_TIME` (default `03:00`) in `TIME_ZONE`, and removes dumps older than `BACKUP_KEEP_DAYS` (default 14). There is no cron daemon: a loop sleeps until the next run and works the time out again each day, so daylight saving time doesn't move it.
+
+* **Files.** `statusly-<UTC time>.dump`, readable by root only. A dump is written to a `.partial` file and renamed once `pg_restore --list` reads it back, so a `.dump` file is always complete. A failed dump is tried again 15 minutes later and old dumps are kept.
+* **Health.** After each good dump the service touches `BACKUP_DIR/.last-good`. When that file is more than 25 hours old the service turns unhealthy, so a stopped schedule shows up in `docker compose ps` and in any monitor that watches container health.
+* **By hand.** `docker compose restart backup` makes a dump now. `docker compose logs backup` says when the next one runs.
+
+### Offsite copy
+
+`offsite` (`scripts/offsite.sh`) checks every 5 minutes for a dump it hasn't copied yet, and copies it with `rclone copy --immutable` to `OFFSITE_BUCKET` (a bucket, optionally with a path: `statusly-backups/status.example.com`). It never deletes or overwrites: files removed on the server stay in the bucket, and a file that already exists there is never changed. Without `OFFSITE_BUCKET` it logs a warning once a day and does nothing else. After a failed copy it turns unhealthy until a later copy succeeds.
+
+The remote comes from the `RCLONE_CONFIG_OFFSITE_*` variables in `.env` (see `.env.example`): type `s3` and the provider's endpoint, region and key. Compose passes only these to the container, not the rest of `.env`. Set up the bucket like this:
+
+1. **Another provider, in the EU.** A bucket at the server's own provider goes down with the server's account. Pick an EU region for the GDPR.
+2. **A lifecycle rule.** Old dumps expire through a rule on the bucket, since `offsite` never deletes anything. For example: expire objects under the prefix after 90 days. Turn on versioning too, and expire noncurrent versions after 30 days: then a stolen key can't destroy a dump by uploading over it. Object lock in governance mode does the same, where the provider offers it.
+3. **A key that can't delete.** Give `offsite` a key limited to that bucket that can put, get and list, but not delete. Someone who takes over the server can then add files to the bucket, but can't remove the history. On AWS-style policies:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": "arn:aws:s3:::statusly-backups" },
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"], "Resource": "arn:aws:s3:::statusly-backups/*" }
+     ]
+   }
+   ```
+
+   Check it: `docker compose exec offsite rclone deletefile offsite:<bucket>/<a dump>` must fail with `AccessDenied`. `offsite` doesn't create the bucket, so the key needs no rights for that either.
+
+### .env
+
+The dumps hold the database, including the secrets stored in it (the SMTP password, the VAPID key, push tokens and secret monitor settings), encrypted with `APP_SECRET_KEY`. That key lives only in `.env`, and the split is on purpose: someone who gets a dump, from the server or the bucket, can't read those secrets without the key, and a leaked `.env` holds no data. So keep `.env` somewhere else than the dumps: in a password manager.
+
+```sh
+scripts/env-backup.sh          # prints .env to copy into the password manager, and records its fingerprint
+scripts/env-backup.sh check    # says whether .env changed since: exit 0 unchanged, 1 changed, 2 never backed up
+```
+
+The fingerprint (a SHA-256 of `.env`) goes in `.env.fingerprint`, next to `.env`. Run `check` after changing `.env`, or from a login script, to know when the copy in the password manager is out of date. A dump is no use without its key: the backend checks the key on start and refuses a database that was set up with another one.
 
 ## Database
 

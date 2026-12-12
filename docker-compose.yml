@@ -127,12 +127,77 @@ services:
       start_period: 30s
       start_interval: 2s
 
+  # pg_dump at start and daily at BACKUP_TIME; see Backups in README.md.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    mem_limit: 256m
+    # tini as PID 1, so docker stop ends the sleep at once.
+    init: true
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: statusly
+      PGDATABASE: statusly
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TIME_ZONE: ${TIME_ZONE:-Europe/Amsterdam}
+    volumes:
+      - ./scripts/backup.sh:/scripts/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Unhealthy when the last good dump is more than 25 hours old.
+      test: ["CMD-SHELL", "test -n \"$$(find /backups/.last-good -mmin -1500 2>/dev/null)\""]
+      interval: 5m
+      timeout: 5s
+      retries: 1
+      start_period: 15m
+      start_interval: 5s
+
+  # Copies new dumps to an S3-compatible bucket; see Backups in README.md.
+  offsite:
+    image: rclone/rclone:1
+    restart: unless-stopped
+    mem_limit: 256m
+    init: true
+    entrypoint: ["sh", "/scripts/offsite.sh"]
+    # Only these, not .env: this container never sees APP_SECRET_KEY.
+    environment:
+      OFFSITE_BUCKET: ${OFFSITE_BUCKET:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-s3}
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${RCLONE_CONFIG_OFFSITE_PROVIDER:-}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${RCLONE_CONFIG_OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${RCLONE_CONFIG_OFFSITE_REGION:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY:-}
+    volumes:
+      - ./scripts/offsite.sh:/scripts/offsite.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+    networks:
+      - offsite
+    healthcheck:
+      # Unhealthy while the last copy failed.
+      test: ["CMD-SHELL", "! grep -qx fail /tmp/offsite-status"]
+      interval: 5m
+      timeout: 5s
+      retries: 1
+      start_period: 1m
+      start_interval: 5s
+
 networks:
   # Caddy, web and backend; has internet access.
   edge:
   # Backend and Postgres; no internet access.
   internal:
     internal: true
+  # offsite only; reaches the bucket and nothing else in the stack.
+  offsite:
 
 volumes:
   caddy_data:

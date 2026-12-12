@@ -149,7 +149,8 @@ func readHeader(ctx context.Context, tx pgx.Tx, m *Manifest) error {
 			s.Current, s.Newest)
 	}
 	m.SchemaVersion = s.Current
-	if err := tx.QueryRow(ctx, `SELECT id::text, now() FROM instance`).Scan(&m.InstanceID, &m.CreatedAt); err != nil {
+	err = tx.QueryRow(ctx, `SELECT id::text, now(), moving_since IS NOT NULL FROM instance`).Scan(&m.InstanceID, &m.CreatedAt, &m.Final)
+	if err != nil {
 		return fmt.Errorf("read the instance id: %w", err)
 	}
 	m.CreatedAt = m.CreatedAt.UTC()

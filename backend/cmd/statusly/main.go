@@ -45,6 +45,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/maintenance"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
+	"github.com/DanericNetwork/statusly/backend/internal/move"
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/email"
 	"github.com/DanericNetwork/statusly/backend/internal/notify/webpush"
@@ -187,6 +188,15 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		return err
 	}
 	go cfg.Watch(ctx)
+	// moving freezes this server during a move to a new one: it refuses
+	// writes and the agent API, and the background work below claims
+	// nothing until the move is cancelled.
+	moving, err := move.Load(ctx, pool, logger)
+	if err != nil {
+		return err
+	}
+	// A cancel wakes these workers, so they resume at once.
+	moving.WakeOnCancel(mail.Channel, notification.WakeChannel, monitor.ChangedChannel)
 
 	mailer := mail.New(pool, cfg, logger)
 	a := auth.New(pool, auth.Config{
@@ -310,14 +320,16 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		// has its host checked in the same tick.
 		housekeeping.Job{Name: "probe_agent_hosts", Every: housekeeping.Tick / 2, Run: registry.ProbeHosts},
 	)
-	background.Go(func() { hk.Run(ctx) })
-	background.Go(func() { mailer.Worker().Run(ctx) })
-	background.Go(func() { alerts.Worker().Run(ctx) })
+	background.Go(func() { moving.Run(ctx) })
+	background.Go(func() { hk.PauseWhile(moving.Moving).Run(ctx) })
+	background.Go(func() { mailer.Worker().PauseWhile(moving.Moving).Run(ctx) })
+	background.Go(func() { alerts.Worker().PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() {
-		monitors.Worker(func() int { return settings.Get(cfg, settings.CheckConcurrency) }).Run(ctx)
+		monitors.Worker(func() int { return settings.Get(cfg, settings.CheckConcurrency) }).PauseWhile(moving.Moving).Run(ctx)
 	})
 	background.Go(func() { hub.Run(ctx) })
-	background.Go(func() { windows.Run(ctx) })
+	// monitors_changed (woken on a cancel) wakes the windows too.
+	background.Go(func() { windows.PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() { registry.Run(ctx) })
 
 	srv := server.New(server.Config{
@@ -325,10 +337,11 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Version: version,
 		Logger:  logger,
 		Ready:   pool.Ping,
-		Gate:    su.Gate,
+		// The setup gate comes first: before setup nothing can move.
+		Gate: func(h http.Handler) http.Handler { return su.Gate(moving.Gate(h)) },
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
-		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard)))
+		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

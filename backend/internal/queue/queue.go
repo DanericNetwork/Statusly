@@ -71,6 +71,8 @@ type Worker[J any] struct {
 	now  func() time.Time
 	// grace is Grace; tests shorten it.
 	grace time.Duration
+	// paused, when set and true, stops the worker claiming jobs.
+	paused func() bool
 }
 
 // NewWorker returns a Worker for q. A nil logger means slog.Default().
@@ -84,6 +86,16 @@ func NewWorker[J any](pool *pgxpool.Pool, q Queue[J], logger *slog.Logger) *Work
 // SetClock replaces the worker's clock, for tests that move time.
 func (w *Worker[J]) SetClock(now func() time.Time) { w.now = now }
 
+// PauseWhile stops the worker claiming jobs while paused returns true, as
+// during a move. A job already running finishes. The worker checks again
+// at least every MaxIdle and whenever its channel is notified.
+func (w *Worker[J]) PauseWhile(paused func() bool) *Worker[J] {
+	w.paused = paused
+	return w
+}
+
+func (w *Worker[J]) isPaused() bool { return w.paused != nil && w.paused() }
+
 // Run works the queue until ctx ends, then returns once the running job,
 // if any, has finished or its grace has run out.
 func (w *Worker[J]) Run(ctx context.Context) {
@@ -96,17 +108,20 @@ func (w *Worker[J]) Run(ctx context.Context) {
 	defer func() { <-listening }()
 
 	for ctx.Err() == nil {
+		// While paused it sleeps MaxIdle: a cancel notifies the channel.
 		wait := MaxIdle
-		if err := w.Drain(ctx); err != nil {
-			if ctx.Err() != nil {
-				return
+		if !w.isPaused() {
+			if err := w.Drain(ctx); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				w.log.ErrorContext(ctx, "queue worker failed; retrying", "error", err)
+				wait = retryDelay
+			} else if at, ok, err := w.nextRun(ctx); err != nil {
+				w.log.WarnContext(ctx, "queue worker can't read the next run time", "error", err)
+			} else if ok && !w.isPaused() {
+				wait = min(max(at.Sub(w.now()), 0), MaxIdle)
 			}
-			w.log.ErrorContext(ctx, "queue worker failed; retrying", "error", err)
-			wait = retryDelay
-		} else if at, ok, err := w.nextRun(ctx); err != nil {
-			w.log.WarnContext(ctx, "queue worker can't read the next run time", "error", err)
-		} else if ok {
-			wait = min(max(at.Sub(w.now()), 0), MaxIdle)
 		}
 		t := time.NewTimer(wait)
 		select {
@@ -140,6 +155,9 @@ func (w *Worker[J]) next(ctx context.Context) (ran bool, err error) {
 			err = fmt.Errorf("panic: %v", p)
 		}
 	}()
+	if w.isPaused() {
+		return false, nil
+	}
 	job, ok, err := w.q.Claim(ctx, w.now())
 	if err != nil {
 		return false, fmt.Errorf("claim: %w", err)

@@ -74,6 +74,9 @@ type Manifest struct {
 	PublicURL string `json:"public_url"`
 	// History says whether the history tables are in it.
 	History bool `json:"history"`
+	// Final says the export was taken in move mode: the old server took no
+	// changes after it, so it holds everything up to the move.
+	Final bool `json:"final,omitempty"`
 	// Tables lists the tables in it, in the order a restore loads them.
 	Tables []TableData `json:"tables"`
 	// Entries lists every entry of the archive before the manifest.

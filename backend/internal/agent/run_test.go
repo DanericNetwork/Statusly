@@ -36,6 +36,9 @@ const (
 	masterUp   = iota
 	masterDown // every call fails with 503, as behind a proxy while it restarts
 	masterLoss // results are stored, but the answer never reaches the agent
+	// masterMoving is move mode: every agent call answers 503 with code
+	// "moving" until the move is cancelled or the new master is up.
+	masterMoving
 )
 
 // fakeMaster serves the agent API from memory, with the master's rules for
@@ -91,6 +94,10 @@ func (m *fakeMaster) serveConfig(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	if mode == masterMoving {
+		writeMoving(w)
+		return
+	}
 	if r.Header.Get("If-None-Match") == `"`+cfg.Revision+`"` {
 		// The real master waits; a short wait keeps the poll loop calm.
 		time.Sleep(20 * time.Millisecond)
@@ -111,6 +118,10 @@ func (m *fakeMaster) serveResults(w http.ResponseWriter, r *http.Request) {
 	defer m.mu.Unlock()
 	if m.mode == masterDown {
 		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if m.mode == masterMoving {
+		writeMoving(w)
 		return
 	}
 	if r.UserAgent() != agentapi.UserAgent("test") {
@@ -236,6 +247,40 @@ func TestOutageIsBackfilledWithoutGapsOrRepeats(t *testing.T) {
 	total := stopChecks(t, m, c, "r2")
 	// A check stopped halfway by the config change is dropped, so the
 	// last number may never arrive.
+	wantInOrder(t, m.messages(), max(checked, total-1))
+}
+
+// writeMoving answers the way a master in move mode does.
+func writeMoving(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = w.Write([]byte(`{"error":"This server is moving to a new one.","code":"moving"}`))
+}
+
+// Acceptance: while the master is in move mode the agent goes on checking
+// and keeps its results, and once the move is cancelled it sends every one
+// of them to the old master, none missing and none twice.
+func TestMoveModeKeepsResultsUntilCancelled(t *testing.T) {
+	m := newFakeMaster(t)
+	c := &counter{}
+	checks := check.NewRegistry()
+	checks.Register("counter", c)
+	run := startAgent(t, enrolledDir(t, m.srv.URL), checks)
+	defer run.stop(t)
+
+	waitFor(t, "the first results", func() bool { return len(m.messages()) >= 1 })
+	m.set(masterMoving)
+	stored := len(m.messages())
+	before := c.n.Load()
+	waitFor(t, "checks during the move", func() bool { return c.n.Load() >= before+3 })
+	// A batch already in flight when the move started may still land.
+	if got := len(m.messages()); got > stored+1 {
+		t.Errorf("the master stored %d results during the move", got-stored)
+	}
+	m.set(masterUp) // the move is cancelled
+	checked := c.n.Load()
+
+	total := stopChecks(t, m, c, "r2")
 	wantInOrder(t, m.messages(), max(checked, total-1))
 }
 

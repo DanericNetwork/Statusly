@@ -98,7 +98,7 @@ func (s *Service) serveExport(w http.ResponseWriter, r *http.Request, u auth.Use
 		s.log.ErrorContext(r.Context(), "export failed while streaming", "error", err)
 		panic(http.ErrAbortHandler)
 	}
-	s.log.InfoContext(r.Context(), "export downloaded", "user_id", u.ID, "history", m.History,
+	s.log.InfoContext(r.Context(), "export downloaded", "user_id", u.ID, "history", m.History, "final", m.Final,
 		"tables", len(m.Tables), "duration", time.Since(start).Round(time.Millisecond))
 }
 

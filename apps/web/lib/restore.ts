@@ -17,6 +17,8 @@ export type RestoreSummary = {
   app_version: string;
   schema_version: number;
   history: boolean;
+  // Taken in move mode: the old server took no changes after it.
+  final: boolean;
   size: number;
   tables: number;
   rows: number;

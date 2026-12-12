@@ -6,6 +6,8 @@ import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
+import { MOVE_ALLOWED_ATTR } from "@/components/app-shell/move-banner";
+import { useMove } from "@/components/app-shell/session-context";
 import { TextField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +22,7 @@ const EMPTY: ExportInput = { passphrase: "", passphrase_confirm: "", history: tr
 export function ExportCard() {
   const t = useTranslations("Transfer");
   const historyId = useId();
+  const move = useMove();
   const form = useForm<ExportInput>({ resolver: zodResolver(exportSchema), defaultValues: EMPTY });
 
   async function submit(values: ExportInput) {
@@ -39,7 +42,11 @@ export function ExportCard() {
         <CardDescription>{t("exportDescription")}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-6">
+        {/* The final export of a move is taken while everything else is frozen. */}
+        <form onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-6" {...{ [MOVE_ALLOWED_ATTR]: "" }}>
+          {move.moving ? (
+            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{t("finalNote")}</p>
+          ) : null}
           <FieldGroup>
             <TextField control={form.control} name="passphrase" type="password" label={t("passphrase")} autoComplete="new-password" />
             <TextField

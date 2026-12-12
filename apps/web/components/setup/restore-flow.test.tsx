@@ -53,6 +53,7 @@ const SUMMARY = {
   app_version: "v0.2.0",
   schema_version: 24,
   history: true,
+  final: true,
   size: 1_400_000,
   tables: 30,
   rows: 1234,

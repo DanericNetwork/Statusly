@@ -420,3 +420,28 @@ func TestAgentOnlyMonitor(t *testing.T) {
 		t.Errorf("results %v, want one down with %q", r, agentOnlyMessage)
 	}
 }
+
+// While the instance moves, the check engine claims nothing; the checks
+// run once the move is cancelled.
+func TestPausedWorkerChecksNothing(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	m := e.monitorWith("paused", nil)
+	e.checker.answer = func(context.Context, string) check.Result { return check.Result{Status: check.Up} }
+
+	paused := true
+	w := e.worker(32).PauseWhile(func() bool { return paused })
+	if err := w.drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(e.results(m.ID)); got != 0 {
+		t.Fatalf("%d results while paused, want 0", got)
+	}
+	paused = false
+	if err := w.drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(e.results(m.ID)); got != 1 {
+		t.Errorf("%d results after the pause, want 1", got)
+	}
+}

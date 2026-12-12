@@ -158,3 +158,23 @@ func TestRunStopsOnCancel(t *testing.T) {
 		t.Fatal("Run did not return after cancel")
 	}
 }
+
+func TestPausedRunnerStartsNothing(t *testing.T) {
+	pool := dbtest.EmptyDB(t)
+	var runs atomic.Int32
+	var paused atomic.Bool
+	paused.Store(true)
+	r := New(pool, quiet, Job{Name: "count", Every: time.Hour, Run: func(context.Context) error {
+		runs.Add(1)
+		return nil
+	}}).PauseWhile(paused.Load)
+	r.RunDue(t.Context())
+	if n := runs.Load(); n != 0 {
+		t.Fatalf("%d runs while paused, want 0", n)
+	}
+	paused.Store(false)
+	r.RunDue(t.Context())
+	if n := runs.Load(); n != 1 {
+		t.Errorf("%d runs after the pause, want 1", n)
+	}
+}

@@ -200,4 +200,8 @@
   ::selection {
     @apply bg-foreground/20;
   }
+  /* A form made read-only while the server moves (see move-banner.tsx). */
+  form[data-move-frozen] {
+    @apply opacity-60;
+  }
 }

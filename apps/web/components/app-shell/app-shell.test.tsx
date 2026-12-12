@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetCsrfToken } from "@/lib/session";
+import { MOVING_EVENT, resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { AppShell } from "./app-shell";
@@ -15,7 +15,7 @@ type Answer = { status: number; body: unknown };
 
 // A backend whose /api/auth/me answers with the current `me`.
 function mockBackend(initial: typeof ADMIN | null) {
-  const backend = { me: initial, siteName: "Statusly" };
+  const backend = { me: initial, siteName: "Statusly", moving: false };
   const fetchMock = vi.fn(async (url: string): Promise<Response> => {
     const answers: Record<string, Answer> = {
       "/api/auth/me": backend.me
@@ -23,6 +23,7 @@ function mockBackend(initial: typeof ADMIN | null) {
         : { status: 401, body: { error: "You are not signed in.", code: "unauthenticated" } },
       "/api/auth/options": { status: 200, body: { email_links: false, signup_open: false, site_name: backend.siteName } },
       "/api/auth/csrf": { status: 200, body: { csrf_token: "t" } },
+      "/api/move": { status: 200, body: backend.moving ? { moving: true, since: "2026-12-12T10:00:00Z" } : { moving: false } },
       "/api/auth/logout": { status: 200, body: { csrf_token: "t2" } },
     };
     const answer = answers[url] ?? { status: 404, body: {} };
@@ -112,5 +113,40 @@ describe("AppShell", () => {
     await user.click(await screen.findByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("page")).toBeInTheDocument();
+  });
+
+  it("shows a banner and makes forms read-only while the server moves", async () => {
+    const { backend } = mockBackend(ADMIN);
+    backend.moving = true;
+    renderWithProviders(
+      <AppShell>
+        <form aria-label="edit">
+          <input aria-label="name" />
+        </form>
+        <form aria-label="export" data-move-allowed="">
+          <input aria-label="passphrase" />
+        </form>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText("This server is moving.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Transfer" })).toHaveAttribute("href", "/admin/transfer");
+    await waitFor(() => expect(screen.getByLabelText("edit", { selector: "form" })).toHaveAttribute("inert"));
+    expect(screen.getByLabelText("export", { selector: "form" })).not.toHaveAttribute("inert");
+  });
+
+  it("notices a move when a write is refused with code moving", async () => {
+    const { backend } = mockBackend(MEMBER);
+    renderWithProviders(<AppShell>page</AppShell>);
+    expect(await screen.findByText("page")).toBeInTheDocument();
+    expect(screen.queryByText("This server is moving.")).not.toBeInTheDocument();
+
+    backend.moving = true;
+    act(() => {
+      window.dispatchEvent(new Event(MOVING_EVENT));
+    });
+
+    expect(await screen.findByText("This server is moving.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to Transfer" })).not.toBeInTheDocument();
   });
 });

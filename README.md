@@ -1784,7 +1784,7 @@ Move without handling a file: the new server pulls everything straight from the 
 | `POST /api/setup/transfer/connect` | setup token | `{"code", "new_url"}`: reads the code and asks the old server what it is. Answers with the restore status, `state` `connected` and the old server in `source`. A refusal has `code` `code_invalid`, `code_wrong`, `code_expired`, `code_used`, `transfer_locked`, `insecure_url`, `unreachable`, `export_too_new` or `not_empty`. |
 | `POST /api/setup/transfer/start` | setup token | Starts the transfer. `202`; poll `GET /api/setup/import/status`, whose `state` goes `receiving` (with `received` bytes), `checking`, `restoring`, then `done` (with `report_failed` when the old server didn't hear of it) or `failed` (`transfer_broken` when the connection broke). `DELETE /api/setup/import` clears a failed transfer. |
 
-The old server's transfer routes pass the Caddy proxy uncompressed. In the dev stack, a transfer code names `localhost`, which inside the backend's container is the container itself: `STATUSLY_TRANSFER_LOCALHOST=host.docker.internal` makes the backend dial the host instead. To try a transfer between two dev stacks, run the second one with its own `HTTP_PORT` and `PUBLIC_URL=http://localhost:<HTTP_PORT>`.
+The old server's transfer routes pass the Caddy proxy uncompressed. In the dev stack, a transfer code names `localhost`, which inside the backend's container is the container itself: `STATUSLY_TRANSFER_LOCALHOST=host.docker.internal` makes the backend dial the host instead, both for the transfer and for the identity check of **Tell agents the new address**. To try a transfer between two dev stacks, run the second one with its own `HTTP_PORT` and `PUBLIC_URL=http://localhost:<HTTP_PORT>`.
 
 ### The file format
 

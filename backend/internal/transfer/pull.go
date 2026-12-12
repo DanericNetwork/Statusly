@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -16,12 +15,13 @@ import (
 	"time"
 
 	"github.com/DanericNetwork/statusly/backend/internal/database"
+	"github.com/DanericNetwork/statusly/backend/internal/localdial"
 )
 
 // LocalhostEnv names a host that "localhost" in a transfer code stands for
 // when this server dials it. The dev stack sets host.docker.internal, so a
 // backend in a container reaches a second dev stack on the same machine.
-const LocalhostEnv = "STATUSLY_TRANSFER_LOCALHOST"
+const LocalhostEnv = localdial.Env
 
 // The timings of a pull from the old master.
 const (
@@ -362,17 +362,8 @@ func (s *Restorer) request(ctx context.Context, method string, code Code, path s
 // for the stream. It never follows a redirect: the bearer token goes to the
 // URL in the code, nowhere else.
 func (s *Restorer) client(timeout time.Duration) *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := localdial.Transport(s.src.Getenv(LocalhostEnv), connectTimeout)
 	transport.ResponseHeaderTimeout = time.Minute
-	if alias := s.src.Getenv(LocalhostEnv); alias != "" {
-		dialer := &net.Dialer{Timeout: connectTimeout}
-		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if host, port, err := net.SplitHostPort(addr); err == nil && isLocalhost(host) {
-				addr = net.JoinHostPort(alias, port)
-			}
-			return dialer.DialContext(ctx, network, addr)
-		}
-	}
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: transport,

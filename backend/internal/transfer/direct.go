@@ -22,10 +22,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/DanericNetwork/statusly/backend/internal/localdial"
 )
 
 // CodeTTL is how long a transfer code works.
@@ -106,20 +107,10 @@ func checkURLs(oldURL, newURL string) error {
 	if err != nil || n.Host == "" {
 		return ErrInsecureURL
 	}
-	if isLocalhost(o.Hostname()) && isLocalhost(n.Hostname()) {
+	if localdial.IsLocalhost(o.Hostname()) && localdial.IsLocalhost(n.Hostname()) {
 		return nil
 	}
 	return ErrInsecureURL
-}
-
-// isLocalhost reports whether host names this machine.
-func isLocalhost(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // SourceInfo is what the old master says about itself before a transfer,

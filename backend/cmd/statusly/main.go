@@ -44,6 +44,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/identity"
 	"github.com/DanericNetwork/statusly/backend/internal/incident"
 	"github.com/DanericNetwork/statusly/backend/internal/kuma"
+	"github.com/DanericNetwork/statusly/backend/internal/localdial"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/maintenance"
@@ -248,6 +249,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	// ident is the instance identity: agents keep its public key and follow
 	// a move only when it is signed with it.
 	ident := identity.New(pool, cfg, logger)
+	ident.SetLocalhostAlias(getenv(localdial.Env))
 	if err := ident.EnsureKey(ctx); err != nil {
 		return err
 	}

@@ -22,13 +22,13 @@ export const HISTORY_DAYS = [30, 60, 90] as const;
 export const MAX_SLUG_LENGTH = 64;
 export const MAX_TITLE_LENGTH = 100;
 export const MAX_DESCRIPTION_LENGTH = 1000;
-export const MAX_FOOTER_LENGTH = 500;
 export const MAX_GROUPS = 50;
 export const MAX_PAGE_MONITORS = 200;
 export const MAX_GROUP_NAME_LENGTH = 100;
 export const MAX_DISPLAY_NAME_LENGTH = 100;
 export const MAX_IMAGE_SIZE = 512 * 1024;
 export const MAX_CUSTOM_CSS_BYTES = 64 * 1024;
+export const MAX_CUSTOM_HTML_BYTES = 16 * 1024;
 
 // The image types the backend accepts, for the file picker.
 export const IMAGE_TYPES = "image/png,image/svg+xml,image/webp";
@@ -51,7 +51,8 @@ export type StatusPage = {
   show_uptime: boolean;
   show_response_times: boolean;
   history_days: number;
-  footer_text: string;
+  header_html: string;
+  footer_html: string;
   published: boolean;
   noindex: boolean;
   custom_css: string;
@@ -83,7 +84,8 @@ export type StatusPageInput = Partial<{
   show_uptime: boolean;
   show_response_times: boolean;
   history_days: number;
-  footer_text: string;
+  header_html: string;
+  footer_html: string;
   published: boolean;
   noindex: boolean;
   custom_css: string;
@@ -126,6 +128,14 @@ const customCss = z
     if (problem) ctx.addIssue({ code: "custom", message: problem });
   });
 
+// Header and footer HTML are only limited in size here: the backend
+// sanitizes them, and is the only place that does (htmlPreview shows its
+// result).
+const customHtml = z
+  .string()
+  .trim()
+  .refine((html) => new TextEncoder().encode(html).length <= MAX_CUSTOM_HTML_BYTES, "customHtmlTooLong");
+
 const title = z.string().trim().min(1, "titleRequired").max(MAX_TITLE_LENGTH, "titleTooLong");
 
 // A new page: only what it needs to exist. The rest has defaults and is set
@@ -138,7 +148,6 @@ export const statusPageSchema = z.object({
   title,
   slug,
   description: z.string().trim().max(MAX_DESCRIPTION_LENGTH, "descriptionTooLong"),
-  footer_text: z.string().trim().max(MAX_FOOTER_LENGTH, "footerTooLong"),
   style: z.string(),
   theme: z.enum(THEMES),
   accent_color: z.union([z.literal(""), z.string().regex(/^#[0-9a-fA-F]{6}$/, "accentInvalid")]),
@@ -149,6 +158,8 @@ export const statusPageSchema = z.object({
   noindex: z.boolean(),
   custom_css: customCss,
   allow_external_resources: z.boolean(),
+  header_html: customHtml,
+  footer_html: customHtml,
 });
 
 export type StatusPageValues = z.infer<typeof statusPageSchema>;
@@ -158,7 +169,6 @@ export function valuesFrom(page: StatusPage): StatusPageValues {
     title: page.title,
     slug: page.slug,
     description: page.description,
-    footer_text: page.footer_text,
     style: page.style,
     theme: page.theme,
     accent_color: page.accent_color ?? "",
@@ -169,6 +179,8 @@ export function valuesFrom(page: StatusPage): StatusPageValues {
     noindex: page.noindex,
     custom_css: page.custom_css,
     allow_external_resources: page.allow_external_resources,
+    header_html: page.header_html,
+    footer_html: page.footer_html,
   };
 }
 
@@ -205,6 +217,14 @@ export async function createStatusPage(input: StatusPageInput): Promise<StatusPa
 
 export async function updateStatusPage(id: number, input: StatusPageInput): Promise<StatusPage> {
   return (await change<{ status_page: StatusPage }>("PATCH", `/api/status-pages/${id}`, input)).status_page;
+}
+
+export type CustomHtml = { header_html: string; footer_html: string };
+
+// The header and footer HTML as the backend sanitizes them on save, for the
+// editor's preview. A 422 has fields.header_html or fields.footer_html.
+export async function htmlPreview(html: CustomHtml): Promise<CustomHtml> {
+  return change<CustomHtml>("POST", "/api/status-pages/html-preview", html);
 }
 
 export async function deleteStatusPage(id: number): Promise<void> {

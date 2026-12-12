@@ -12,12 +12,12 @@ SELECT * FROM status_pages WHERE id = $1 FOR UPDATE;
 -- name: CreateStatusPage :one
 INSERT INTO status_pages (
     slug, title, description, style, accent_color, theme, show_uptime, show_response_times,
-    history_days, footer_text, published, noindex, custom_css, allow_external_resources,
+    history_days, header_html, footer_html, published, noindex, custom_css, allow_external_resources,
     created_at, updated_at
 ) VALUES (
     sqlc.arg(slug), sqlc.arg(title), sqlc.arg(description), sqlc.arg(style), sqlc.narg(accent_color),
     sqlc.arg(theme), sqlc.arg(show_uptime), sqlc.arg(show_response_times), sqlc.arg(history_days),
-    sqlc.arg(footer_text), sqlc.arg(published), sqlc.arg(noindex), sqlc.arg(custom_css),
+    sqlc.arg(header_html), sqlc.arg(footer_html), sqlc.arg(published), sqlc.arg(noindex), sqlc.arg(custom_css),
     sqlc.arg(allow_external_resources), sqlc.arg(now), sqlc.arg(now)
 )
 RETURNING *;
@@ -33,7 +33,8 @@ UPDATE status_pages SET
     show_uptime = sqlc.arg(show_uptime),
     show_response_times = sqlc.arg(show_response_times),
     history_days = sqlc.arg(history_days),
-    footer_text = sqlc.arg(footer_text),
+    header_html = sqlc.arg(header_html),
+    footer_html = sqlc.arg(footer_html),
     published = sqlc.arg(published),
     noindex = sqlc.arg(noindex),
     custom_css = sqlc.arg(custom_css),

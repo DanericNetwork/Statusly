@@ -12,7 +12,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const PAGE: PublishedStatusPage = {
   title: "Acme Cloud",
   description: "",
-  footer_text: "",
+  header_html: "",
+  footer_html: "",
   style: "bars",
   theme: "light",
   accent_color: null,
@@ -79,7 +80,7 @@ describe("StatusHistory", () => {
     const full = renderWithProviders(
       <StatusHistory
         slug="acme"
-        page={{ ...PAGE, logo_url: "/logo.svg", description: "Our services.", footer_text: "Questions? Mail us." }}
+        page={{ ...PAGE, logo_url: "/logo.svg", description: "Our services.", header_html: "<p>Main site</p>", footer_html: "<p>Questions? Mail us.</p>" }}
         history={{
           ...HISTORY,
           items: HISTORY.items.map((item) =>

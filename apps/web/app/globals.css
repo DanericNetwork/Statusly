@@ -215,6 +215,54 @@
   }
 }
 
+/*
+ * A status page's own header and footer HTML. Preflight takes the look off
+ * lists, links and headings; this gives a plain one back. A utility, so it
+ * sits in a layer and custom CSS wins over it.
+ */
+@utility custom-html {
+  overflow-wrap: anywhere;
+
+  & :where(p, ul, ol, h2, h3, h4) {
+    margin-block: 0.5em;
+  }
+  & :where(h2) {
+    font-size: 1.25em;
+    font-weight: 500;
+  }
+  & :where(h3) {
+    font-size: 1.125em;
+    font-weight: 500;
+  }
+  & :where(h4) {
+    font-weight: 500;
+  }
+  & :where(ul) {
+    list-style: disc;
+    padding-inline-start: 1.5em;
+  }
+  & :where(ol) {
+    list-style: decimal;
+    padding-inline-start: 1.5em;
+  }
+  & :where(a) {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  & :where(img) {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+  }
+  & > :where(:first-child) {
+    margin-block-start: 0;
+  }
+  & > :where(:last-child) {
+    margin-block-end: 0;
+  }
+}
+
 /* Small mono caps for group labels, like STUDIO or FIRST MESSAGE. */
 @utility label-caps {
   font-family: var(--font-mono);

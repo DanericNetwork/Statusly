@@ -199,8 +199,8 @@ func export(ctx context.Context, d Deps, q *store.Queries) (Document, error) {
 		doc.StatusPages = append(doc.StatusPages, StatusPage{
 			Ref: p.Slug, Title: p.Title, Description: new(p.Description), Style: new(p.Style), AccentColor: p.AccentColor,
 			Theme: new(p.Theme), ShowUptime: new(p.ShowUptime), ShowResponseTimes: new(p.ShowResponseTimes),
-			HistoryDays: new(int(p.HistoryDays)), FooterText: new(p.FooterText), Published: new(p.Published),
-			Noindex: new(p.Noindex), CustomCSS: new(p.CustomCss), AllowExternal: new(p.AllowExternalResources),
+			HistoryDays: new(int(p.HistoryDays)), HeaderHTML: new(p.HeaderHtml), FooterHTML: new(p.FooterHtml),
+			Published: new(p.Published), Noindex: new(p.Noindex), CustomCSS: new(p.CustomCss), AllowExternal: new(p.AllowExternalResources),
 			Groups: &groups,
 		})
 	}

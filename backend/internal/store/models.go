@@ -374,13 +374,14 @@ type StatusPage struct {
 	ShowUptime             bool
 	ShowResponseTimes      bool
 	HistoryDays            int32
-	FooterText             string
 	Published              bool
 	Noindex                bool
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
 	CustomCss              string
 	AllowExternalResources bool
+	HeaderHtml             string
+	FooterHtml             string
 }
 
 type StatusPageGroup struct {

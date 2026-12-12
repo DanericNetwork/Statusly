@@ -46,6 +46,7 @@ import {
 } from "@/lib/status-pages";
 
 import { CustomCssTab } from "./custom-css-tab";
+import { CustomHtmlTab } from "./custom-html-tab";
 import { ImageField } from "./image-field";
 import { LayoutEditor } from "./layout-editor";
 import { sameLayout, toLayout, toLayoutInput, type Layout } from "./layout-state";
@@ -54,14 +55,13 @@ import { Preview } from "./preview";
 type Loaded = { page: StatusPage; groups: PageGroup[]; monitors: MonitorSummary[] };
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "failed" } | ({ kind: "ready" } & Loaded);
 
-type Tab = "general" | "appearance" | "css" | "layout";
+type Tab = "general" | "appearance" | "html" | "css" | "layout";
 
 // The tab each form field is on, to open the one with a problem.
 const FIELD_TABS: Record<keyof StatusPageValues, Tab> = {
   title: "general",
   slug: "general",
   description: "general",
-  footer_text: "general",
   published: "general",
   noindex: "general",
   style: "appearance",
@@ -70,6 +70,8 @@ const FIELD_TABS: Record<keyof StatusPageValues, Tab> = {
   show_uptime: "appearance",
   show_response_times: "appearance",
   history_days: "appearance",
+  header_html: "html",
+  footer_html: "html",
   custom_css: "css",
   allow_external_resources: "css",
 };
@@ -252,7 +254,7 @@ function EditorForm({ initialPage, initialGroups, monitors }: { initialPage: Sta
           <form id={formId} onSubmit={form.handleSubmit(submit, showFirstError)} noValidate className="min-w-0">
             <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-6">
               <TabsList>
-                {(["general", "appearance", "css", "layout"] as const).map((name) => (
+                {(["general", "appearance", "html", "css", "layout"] as const).map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {t(`tabs.${name}`)}
                     {errorTabs.has(name) && (
@@ -266,6 +268,9 @@ function EditorForm({ initialPage, initialGroups, monitors }: { initialPage: Sta
               </TabsContent>
               <TabsContent value="appearance" forceMount className="data-[state=inactive]:hidden">
                 <AppearanceTab />
+              </TabsContent>
+              <TabsContent value="html" forceMount className="data-[state=inactive]:hidden">
+                <CustomHtmlTab />
               </TabsContent>
               <TabsContent value="css" forceMount className="data-[state=inactive]:hidden">
                 <CustomCssTab />
@@ -293,7 +298,6 @@ function GeneralTab({ page, onPageChange, slug }: { page: StatusPage; onPageChan
         <TextInputField name="title" label={t("title")} />
         <TextInputField name="slug" label={t("slug")} description={t("slugDescription", { path: publicPath(slug.trim() || "…") })} />
         <TextareaField name="description" label={t("description")} description={t("descriptionDescription")} prose rows={3} />
-        <TextareaField name="footer_text" label={t("footer")} description={t("footerDescription")} prose rows={2} />
       </FieldGroup>
       <FieldSet>
         <FieldLegend>{t("images")}</FieldLegend>

@@ -530,7 +530,13 @@ func (im *importer) pages(ctx context.Context, doc Document) error {
 		setIf(&st.ShowUptime, p.ShowUptime)
 		setIf(&st.ShowResponseTimes, p.ShowResponseTimes)
 		setIf(&st.HistoryDays, p.HistoryDays)
-		setIf(&st.FooterText, p.FooterText)
+		setIf(&st.HeaderHTML, p.HeaderHTML)
+		switch {
+		case p.FooterHTML != nil:
+			st.FooterHTML = *p.FooterHTML
+		case p.FooterText != nil:
+			st.FooterHTML = statuspage.TextToHTML(*p.FooterText)
+		}
 		setIf(&st.Published, p.Published)
 		setIf(&st.Noindex, p.Noindex)
 		setIf(&st.CustomCSS, p.CustomCSS)
@@ -622,7 +628,7 @@ func (im *importer) pageState(ctx context.Context, q *store.Queries, id int64) (
 	}
 	return canonical([]any{
 		row.Slug, row.Title, row.Description, row.Style, row.AccentColor, row.Theme, row.ShowUptime,
-		row.ShowResponseTimes, row.HistoryDays, row.FooterText, row.Published, row.Noindex,
+		row.ShowResponseTimes, row.HistoryDays, row.HeaderHtml, row.FooterHtml, row.Published, row.Noindex,
 		row.CustomCss, row.AllowExternalResources, entries,
 	})
 }

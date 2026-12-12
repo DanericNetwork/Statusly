@@ -23,7 +23,8 @@ type Settings struct {
 	ShowUptime        bool
 	ShowResponseTimes bool
 	HistoryDays       int
-	FooterText        string
+	HeaderHTML        string
+	FooterHTML        string
 	Published         bool
 	Noindex           bool
 	CustomCSS         string
@@ -56,7 +57,7 @@ func (st Settings) input() input {
 	return input{
 		Slug: &st.Slug, Title: &st.Title, Description: &st.Description, Style: &st.Style, AccentColor: &st.AccentColor,
 		Theme: &st.Theme, ShowUptime: &st.ShowUptime, ShowResponseTimes: &st.ShowResponseTimes,
-		HistoryDays: &st.HistoryDays, FooterText: &st.FooterText, Published: &st.Published, Noindex: &st.Noindex,
+		HistoryDays: &st.HistoryDays, HeaderHTML: &st.HeaderHTML, FooterHTML: &st.FooterHTML, Published: &st.Published, Noindex: &st.Noindex,
 		CustomCSS: &st.CustomCSS, AllowExternal: &st.AllowExternal,
 	}
 }

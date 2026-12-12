@@ -66,21 +66,25 @@ type Monitor struct {
 // StatusPage is a status page; its ref is its slug. Groups left out leave
 // a matched page's layout as it is.
 type StatusPage struct {
-	Ref               string   `json:"ref"`
-	Title             string   `json:"title"`
-	Description       *string  `json:"description,omitempty"`
-	Style             *string  `json:"style,omitempty"`
-	AccentColor       *string  `json:"accent_color,omitempty"`
-	Theme             *string  `json:"theme,omitempty"`
-	ShowUptime        *bool    `json:"show_uptime,omitempty"`
-	ShowResponseTimes *bool    `json:"show_response_times,omitempty"`
-	HistoryDays       *int     `json:"history_days,omitempty"`
-	FooterText        *string  `json:"footer_text,omitempty"`
-	Published         *bool    `json:"published,omitempty"`
-	Noindex           *bool    `json:"noindex,omitempty"`
-	CustomCSS         *string  `json:"custom_css,omitempty"`
-	AllowExternal     *bool    `json:"allow_external_resources,omitempty"`
-	Groups            *[]Group `json:"groups,omitempty"`
+	Ref               string  `json:"ref"`
+	Title             string  `json:"title"`
+	Description       *string `json:"description,omitempty"`
+	Style             *string `json:"style,omitempty"`
+	AccentColor       *string `json:"accent_color,omitempty"`
+	Theme             *string `json:"theme,omitempty"`
+	ShowUptime        *bool   `json:"show_uptime,omitempty"`
+	ShowResponseTimes *bool   `json:"show_response_times,omitempty"`
+	HistoryDays       *int    `json:"history_days,omitempty"`
+	HeaderHTML        *string `json:"header_html,omitempty"`
+	FooterHTML        *string `json:"footer_html,omitempty"`
+	// FooterText is the plain footer of files from before footer_html; it
+	// is read as footer_html when that is left out, and never written.
+	FooterText    *string  `json:"footer_text,omitempty"`
+	Published     *bool    `json:"published,omitempty"`
+	Noindex       *bool    `json:"noindex,omitempty"`
+	CustomCSS     *string  `json:"custom_css,omitempty"`
+	AllowExternal *bool    `json:"allow_external_resources,omitempty"`
+	Groups        *[]Group `json:"groups,omitempty"`
 }
 
 // Group is a section of a status page, in order; an empty name shows its

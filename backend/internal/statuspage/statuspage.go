@@ -32,7 +32,6 @@ const (
 	MaxSlugLength        = 64
 	MaxTitleLength       = 100
 	MaxDescriptionLength = 1000
-	MaxFooterLength      = 500
 	DefaultHistoryDays   = 90
 )
 
@@ -111,7 +110,8 @@ type Page struct {
 	ShowUptime        bool      `json:"show_uptime"`
 	ShowResponseTimes bool      `json:"show_response_times"`
 	HistoryDays       int       `json:"history_days"`
-	FooterText        string    `json:"footer_text"`
+	HeaderHTML        string    `json:"header_html"`
+	FooterHTML        string    `json:"footer_html"`
 	Published         bool      `json:"published"`
 	Noindex           bool      `json:"noindex"`
 	CustomCSS         string    `json:"custom_css"`
@@ -134,7 +134,8 @@ func pageFrom(row store.StatusPage, images []store.ListStatusPageImageInfoRow) P
 		ShowUptime:        row.ShowUptime,
 		ShowResponseTimes: row.ShowResponseTimes,
 		HistoryDays:       int(row.HistoryDays),
-		FooterText:        row.FooterText,
+		HeaderHTML:        SanitizeHTML(row.HeaderHtml),
+		FooterHTML:        SanitizeHTML(row.FooterHtml),
 		Published:         row.Published,
 		Noindex:           row.Noindex,
 		CustomCSS:         row.CustomCss,
@@ -170,7 +171,8 @@ type input struct {
 	ShowUptime        *bool   `json:"show_uptime"`
 	ShowResponseTimes *bool   `json:"show_response_times"`
 	HistoryDays       *int    `json:"history_days"`
-	FooterText        *string `json:"footer_text"`
+	HeaderHTML        *string `json:"header_html"`
+	FooterHTML        *string `json:"footer_html"`
 	Published         *bool   `json:"published"`
 	Noindex           *bool   `json:"noindex"`
 	CustomCSS         *string `json:"custom_css"`
@@ -193,7 +195,8 @@ type values struct {
 	showUptime        bool
 	showResponseTimes bool
 	historyDays       int
-	footerText        string
+	headerHTML        string
+	footerHTML        string
 	published         bool
 	noindex           bool
 	customCSS         string
@@ -211,7 +214,7 @@ func valuesFrom(row store.StatusPage) values {
 	v := values{
 		slug: row.Slug, title: row.Title, description: row.Description, style: Style(row.Style),
 		theme: row.Theme, showUptime: row.ShowUptime, showResponseTimes: row.ShowResponseTimes,
-		historyDays: int(row.HistoryDays), footerText: row.FooterText, published: row.Published, noindex: row.Noindex,
+		historyDays: int(row.HistoryDays), headerHTML: row.HeaderHtml, footerHTML: row.FooterHtml, published: row.Published, noindex: row.Noindex,
 		customCSS: row.CustomCss, allowExternal: row.AllowExternalResources,
 	}
 	if row.AccentColor != nil {
@@ -248,7 +251,8 @@ func (v *values) apply(in input) {
 	if in.HistoryDays != nil {
 		v.historyDays = *in.HistoryDays
 	}
-	setString(&v.footerText, in.FooterText)
+	setString(&v.headerHTML, in.HeaderHTML)
+	setString(&v.footerHTML, in.FooterHTML)
 	setBool(&v.published, in.Published)
 	setBool(&v.noindex, in.Noindex)
 	setString(&v.customCSS, in.CustomCSS)
@@ -271,7 +275,6 @@ func validate(v values) map[string]string {
 	}
 	checkText(fields, "title", v.title, MaxTitleLength, "Enter a title.")
 	checkText(fields, "description", v.description, MaxDescriptionLength, "")
-	checkText(fields, "footer_text", v.footerText, MaxFooterLength, "")
 	if !slices.Contains(Styles, v.style) {
 		fields["style"] = "Choose one of: " + join(Styles) + "."
 	}
@@ -286,6 +289,12 @@ func validate(v values) map[string]string {
 	}
 	if msg := checkCSS(v.customCSS); msg != "" {
 		fields["custom_css"] = msg
+	}
+	if msg := checkHTML(v.headerHTML); msg != "" {
+		fields["header_html"] = msg
+	}
+	if msg := checkHTML(v.footerHTML); msg != "" {
+		fields["footer_html"] = msg
 	}
 	if len(fields) == 0 {
 		return nil
@@ -366,7 +375,7 @@ func (s *Service) createIn(ctx context.Context, q *store.Queries, v values) (sto
 	row, err := q.CreateStatusPage(ctx, store.CreateStatusPageParams{
 		Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 		Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
-		HistoryDays: int32(v.historyDays), FooterText: v.footerText, Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
+		HistoryDays: int32(v.historyDays), HeaderHtml: SanitizeHTML(v.headerHTML), FooterHtml: SanitizeHTML(v.footerHTML), Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
 		CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, Now: s.now(),
 	})
 	return row, slugTaken(err)
@@ -400,7 +409,7 @@ func (s *Service) updateIn(ctx context.Context, q *store.Queries, id int64, in i
 		row, err = q.UpdateStatusPage(ctx, store.UpdateStatusPageParams{
 			ID: id, Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 			Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
-			HistoryDays: int32(v.historyDays), FooterText: v.footerText, Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
+			HistoryDays: int32(v.historyDays), HeaderHtml: SanitizeHTML(v.headerHTML), FooterHtml: SanitizeHTML(v.footerHTML), Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
 			CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, Now: s.now(),
 		})
 		return err

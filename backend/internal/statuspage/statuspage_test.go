@@ -177,12 +177,12 @@ func TestCRUD(t *testing.T) {
 
 	got := e.do(http.MethodPatch, pagePath(p.ID, ""), map[string]any{
 		"style": "cards", "accent_color": "#16A34A", "theme": "dark", "history_days": 30,
-		"show_response_times": true, "published": true, "footer_text": "Run by Acme",
+		"show_response_times": true, "published": true, "footer_html": "Run by <strong>Acme</strong>",
 	})
 	want(t, got, http.StatusOK)
 	up := pageOf(t, got)
 	if up.Style != StyleCards || up.AccentColor == nil || *up.AccentColor != "#16a34a" || up.Theme != "dark" ||
-		up.HistoryDays != 30 || !up.ShowResponseTimes || !up.Published || up.FooterText != "Run by Acme" {
+		up.HistoryDays != 30 || !up.ShowResponseTimes || !up.Published || up.FooterHTML != "Run by <strong>Acme</strong>" {
 		t.Errorf("after PATCH: %+v", up)
 	}
 	if up.Slug != "acme-status" || up.Title != "Acme" || !up.ShowUptime {
@@ -238,7 +238,9 @@ func TestValidation(t *testing.T) {
 		{"no title", map[string]any{"slug": "a", "title": "  "}, "title"},
 		{"title too long", map[string]any{"slug": "a", "title": strings.Repeat("é", MaxTitleLength+1)}, "title"},
 		{"description too long", map[string]any{"slug": "a", "title": "A", "description": strings.Repeat("x", MaxDescriptionLength+1)}, "description"},
-		{"footer too long", map[string]any{"slug": "a", "title": "A", "footer_text": strings.Repeat("x", MaxFooterLength+1)}, "footer_text"},
+		{"header too long", map[string]any{"slug": "a", "title": "A", "header_html": strings.Repeat("x", MaxCustomHTMLBytes+1)}, "header_html"},
+		{"footer too long", map[string]any{"slug": "a", "title": "A", "footer_html": strings.Repeat("x", MaxCustomHTMLBytes+1)}, "footer_html"},
+		{"footer too long once escaped", map[string]any{"slug": "a", "title": "A", "footer_html": strings.Repeat("&", MaxCustomHTMLBytes/2)}, "footer_html"},
 		{"unknown style", map[string]any{"slug": "a", "title": "A", "style": "grid"}, "style"},
 		{"short accent colour", map[string]any{"slug": "a", "title": "A", "accent_color": "#abc"}, "accent_color"},
 		{"named accent colour", map[string]any{"slug": "a", "title": "A", "accent_color": "red"}, "accent_color"},

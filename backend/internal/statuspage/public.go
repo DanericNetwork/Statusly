@@ -115,7 +115,8 @@ func impactOverall(impact string) Overall {
 type PublicPage struct {
 	Title             string              `json:"title"`
 	Description       string              `json:"description"`
-	FooterText        string              `json:"footer_text"`
+	HeaderHTML        string              `json:"header_html"`
+	FooterHTML        string              `json:"footer_html"`
 	Style             Style               `json:"style"`
 	Theme             string              `json:"theme"`
 	AccentColor       *string             `json:"accent_color"`
@@ -286,7 +287,8 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 	p := PublicPage{
 		Title:             row.Title,
 		Description:       row.Description,
-		FooterText:        row.FooterText,
+		HeaderHTML:        SanitizeHTML(row.HeaderHtml),
+		FooterHTML:        SanitizeHTML(row.FooterHtml),
 		Style:             Style(row.Style),
 		Theme:             row.Theme,
 		AccentColor:       row.AccentColor,

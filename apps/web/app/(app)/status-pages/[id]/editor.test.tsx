@@ -25,7 +25,8 @@ const PAGE: StatusPage = {
   show_uptime: true,
   show_response_times: false,
   history_days: 90,
-  footer_text: "",
+  header_html: "",
+  footer_html: "",
   published: false,
   noindex: false,
   custom_css: "",
@@ -52,7 +53,8 @@ type Call = { method: string; url: string; body: unknown };
 
 // The backend with one page and the monitors above. PATCH answers the page
 // changed, or 422 for the slug "admin"; PUT …/layout answers the layout
-// with the monitors' names.
+// with the monitors' names. The HTML preview stands in for the backend's
+// sanitizer by dropping script elements, and tags its answer.
 function mockBackend(groups: PageGroup[] = [], page: StatusPage = PAGE) {
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -73,7 +75,14 @@ function mockBackend(groups: PageGroup[] = [], page: StatusPage = PAGE) {
         if (typeof body.custom_css === "string" && body.custom_css.includes("http://")) {
           return json(422, { error: "Check the highlighted fields.", fields: { custom_css: "@import only https:// addresses." } });
         }
+        if (typeof body.footer_html === "string" && body.footer_html.includes("too long")) {
+          return json(422, { error: "Check the highlighted fields.", fields: { footer_html: "Use at most 16 KB of HTML." } });
+        }
         return json(200, { status_page: { ...page, ...body } });
+      }
+      if (url === "/api/status-pages/html-preview") {
+        const clean = (html: string) => html.replace(/<script>.*?<\/script>/g, "").replace(/<p>/g, '<p class="sanitized">');
+        return json(200, { header_html: clean(body.header_html), footer_html: clean(body.footer_html) });
       }
       if (url === "/api/status-pages/1/layout") {
         const named = (body.groups as { name: string; monitors: { monitor_id: number; display_name: string | null }[] }[]).map((g) => ({
@@ -248,6 +257,49 @@ describe("StatusPageEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Acme Cloud is saved."));
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", body: { custom_css: css, allow_external_resources: true } });
+  });
+
+  it("shows the header and footer HTML in the preview as the backend sanitizes it", async () => {
+    const calls = mockBackend([], { ...PAGE, header_html: "<p>Main site</p><script>alert(1)</script>", footer_html: "<p>Support</p>" });
+    const { user } = renderWithProviders(<StatusPageEditor id="1" />);
+
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    await waitFor(() => expect(preview.querySelector(".sl-custom-header p.sanitized")).toHaveTextContent("Main site"));
+    expect(preview.querySelector(".sl-custom-header")!.innerHTML).not.toContain("script");
+    expect(preview.querySelector(".sl-footer .sl-custom-footer p.sanitized")).toHaveTextContent("Support");
+    expect(calls.filter((c) => c.url === "/api/status-pages/html-preview")).toEqual([
+      {
+        method: "POST",
+        url: "/api/status-pages/html-preview",
+        body: { header_html: "<p>Main site</p><script>alert(1)</script>", footer_html: "<p>Support</p>" },
+      },
+    ]);
+
+    await user.click(screen.getByRole("tab", { name: "Custom HTML" }));
+    expect(screen.getByText(/Allowed: a, p, br/)).toBeVisible();
+    expect(screen.getByText("Header HTML")).toBeVisible();
+    expect(screen.getByText("Footer HTML")).toBeVisible();
+  });
+
+  it("asks nothing of the backend for a page without header and footer HTML", async () => {
+    const calls = mockBackend();
+    renderWithProviders(<StatusPageEditor id="1" />);
+
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    await waitFor(() => expect(preview.querySelector(".sl-title")).toHaveTextContent("Acme Cloud"));
+    expect(preview.querySelector(".sl-custom-header, .sl-footer")).toBeNull();
+    expect(calls.some((c) => c.url === "/api/status-pages/html-preview")).toBe(false);
+  });
+
+  it("opens the HTML tab when the backend refuses the HTML", async () => {
+    mockBackend([], { ...PAGE, footer_html: "<p>too long</p>" });
+    const { user } = renderWithProviders(<StatusPageEditor id="1" />);
+
+    await screen.findByRole("link", { name: "Back to status pages" });
+    await user.click(screen.getByRole("switch", { name: /Published/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use at most 16 KB of HTML.")).toBeVisible();
+    expect(screen.getByRole("tab", { name: /HTML/ })).toHaveAttribute("data-state", "active");
   });
 
   it("opens the Custom CSS tab when the backend refuses the CSS", async () => {

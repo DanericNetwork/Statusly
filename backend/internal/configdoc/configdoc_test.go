@@ -218,6 +218,8 @@ const seedFile = `{
   "status_pages": [
     {"ref": "public", "title": "Example status", "accent_color": "#336699", "published": true,
      "custom_css": ".sl-page { --sl-radius: 0; }", "allow_external_resources": true,
+     "header_html": "<a href=\"https://example.com\" onclick=\"alert(1)\">Home</a>",
+     "footer_text": "Questions? Mail us & we'll answer.",
      "groups": [
        {"name": "Services", "monitors": [{"monitor": "api", "display_name": "Public API"}, {"monitor": "website-shop"}]},
        {"name": "", "monitors": [{"monitor": "api-2"}]}
@@ -271,6 +273,15 @@ func TestExportImportRoundTrip(t *testing.T) {
 	if w.StartsAt != "2026-12-14T02:00" || w.Weekdays == nil || len(*w.Weekdays) != 1 || (*w.Weekdays)[0] != 1 ||
 		strings.Join(*w.Agents, ",") != "Amsterdam" || *w.Master || *w.TimeZone != "Europe/Amsterdam" {
 		t.Errorf("window: %+v", w)
+	}
+
+	// The header is sanitized; the old footer_text comes out as footer_html.
+	page := doc.StatusPages[0]
+	if page.HeaderHTML == nil || *page.HeaderHTML != `<a href="https://example.com" rel="nofollow noopener" target="_blank">Home</a>` {
+		t.Errorf("header_html: %v", page.HeaderHTML)
+	}
+	if page.FooterHTML == nil || *page.FooterHTML != "Questions? Mail us &amp; we&#39;ll answer." || page.FooterText != nil {
+		t.Errorf("footer_html %v, footer_text %v", page.FooterHTML, page.FooterText)
 	}
 
 	t.Run("into another instance, the preview lists the secrets", func(t *testing.T) {

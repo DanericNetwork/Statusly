@@ -162,7 +162,10 @@ type SendStatus struct {
 	// SentBytes counts what went out so far, when this backend sends.
 	SentBytes *int64 `json:"sent_bytes,omitempty"`
 	NewURL    string `json:"new_url,omitempty"`
-	Error     string `json:"error,omitempty"`
+	// SameURL is set when NewURL is this server's own URL: the move kept
+	// the domain, so only the DNS has to change.
+	SameURL bool   `json:"same_url,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 func utc(t *time.Time) *time.Time {
@@ -191,6 +194,7 @@ func (s *Sender) view(c codeRow) SendStatus {
 	}
 	if c.newURL != nil {
 		v.NewURL = *c.newURL
+		v.SameURL = move.SameURL(v.NewURL, s.cfg.PublicURL())
 	}
 	if c.errText != nil {
 		v.Error = *c.errText

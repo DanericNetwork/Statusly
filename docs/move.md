@@ -111,9 +111,9 @@ Then delete every other copy of the file. It holds every secret of the instance,
 1. On the **old server**, at `/admin/transfer`, press **Create transfer code** and copy the code. It works once, for one hour. Nothing freezes yet.
 2. On the **new server**, open `/setup`, enter the setup token, press **Transfer from another Statusly server**, paste the code and press **Connect**. Check the name, address and version it shows.
 3. Press **Start transfer**. The old server freezes now and streams everything. The new server checks it, restores it and ends on the sign-in page.
-4. The old server's transfer page now says **Moved to &lt;URL&gt;**. That URL is the address you opened the new server's wizard at.
-   * **Same domain:** ignore it, and skip step 6 below. If you opened the wizard through an SSH tunnel, it says `http://localhost:8080`.
-   * **New domain:** it should be the new domain. Step 6 uses it.
+4. The old server's transfer page now names the new server's `PUBLIC_URL`, however you opened its wizard.
+   * **Same domain:** it says the new server kept this address, and to switch the DNS. Skip step 6.
+   * **New domain:** it says **Moved to &lt;new domain&gt;**. Step 6 uses it.
 
 If the transfer fails, the new server's database is empty again and the old server leaves move mode by itself. Create a new code and try again.
 
@@ -223,4 +223,4 @@ Both rehearsals ended with every monitor, status page, channel (secrets included
 
 A small instance moves in seconds. On real servers, expect longer for pulling the images (a minute or two), the export and restore of a big history (they stream, so time grows with size), and the DNS change. What the rehearsal didn't cover: real DNS, Let's Encrypt and Cloudflare. Do one rehearsal on two test servers before a real move.
 
-Rough edges found, filed as issues: the old server can't check the new one with **Tell agents the new address** when both are local dev stacks (AAL-363), and after a same-domain transfer the old server shows the address the wizard was opened at as **Moved to** and offers to tell the agents (AAL-364).
+Rough edges found, filed as issues and since fixed: the old server couldn't check the new one with **Tell agents the new address** when both were local dev stacks (AAL-363), and after a same-domain transfer it showed the address the wizard was opened at as **Moved to** and offered to tell the agents (AAL-364).

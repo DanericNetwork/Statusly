@@ -87,6 +87,8 @@ export type TransferCodeStatus = {
   deadline?: string;
   sent_bytes?: number;
   new_url?: string;
+  // Set when new_url is this server's own URL: the move kept the domain.
+  same_url?: boolean;
   error?: string;
 };
 

@@ -107,6 +107,10 @@ type State struct {
 	MovedTo string `json:"moved_to,omitempty"`
 	// AnnouncedAt is when agents started being told to follow MovedTo.
 	AnnouncedAt *time.Time `json:"announced_at,omitempty"`
+	// SameURL is set when MovedTo is this server's own URL: the move kept
+	// the domain, so only the DNS has to change, and agents reconnect by
+	// themselves.
+	SameURL bool `json:"same_url,omitempty"`
 }
 
 func (m *Mode) state() State {
@@ -115,6 +119,7 @@ func (m *Mode) state() State {
 		return State{}
 	}
 	st := State{Moving: true, Since: &since, MovedTo: m.MovedTo()}
+	st.SameURL = st.MovedTo != "" && m.follow != nil && SameURL(st.MovedTo, m.follow.PublicURL())
 	if _, at, ok := m.Announced(); ok {
 		st.AnnouncedAt = &at
 	}
@@ -192,7 +197,7 @@ func (m *Mode) serveAnnounce(w http.ResponseWriter, r *http.Request, u auth.User
 		writeJSON(w, http.StatusUnprocessableEntity, apiError{Error: "Enter the new server's URL, such as https://status.example.com.", Code: "url"})
 		return
 	}
-	if own, ok := NormalizeURL(m.follow.PublicURL()); ok && strings.EqualFold(own, to) {
+	if SameURL(to, m.follow.PublicURL()) {
 		writeJSON(w, http.StatusUnprocessableEntity, apiError{Error: "That is this server's own URL. Agents reconnect by themselves when only the DNS changes.", Code: "same_url"})
 		return
 	}
@@ -232,6 +237,17 @@ func NormalizeURL(raw string) (string, bool) {
 		return "", false
 	}
 	return raw, true
+}
+
+// SameURL reports whether a and b are the same server URL, ignoring case
+// and a trailing slash. An empty or invalid URL is never the same.
+func SameURL(a, b string) bool {
+	na, ok := NormalizeURL(a)
+	if !ok {
+		return false
+	}
+	nb, ok := NormalizeURL(b)
+	return ok && strings.EqualFold(na, nb)
 }
 
 // apiError is the API's error format (see internal/server).

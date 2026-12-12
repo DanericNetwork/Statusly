@@ -101,6 +101,19 @@ describe("TransferCodeCard", () => {
     await waitFor(() => expect(session().moved_to).toBe("https://new.example.com"));
   });
 
+  it("doesn't name its own address when the new server kept it", async () => {
+    mockBackend(({ url }) =>
+      url === "/api/move"
+        ? { status: 200, body: { moving: true, since: EXPIRES, moved_to: "https://status.example.com", same_url: true } }
+        : { status: 200, body: { state: "done", new_url: "https://status.example.com", same_url: true } },
+    );
+    renderWithProviders(<Page />);
+
+    expect(await screen.findByText("Moved. The new server keeps this address.")).toBeInTheDocument();
+    expect(screen.getByText(/Switch the DNS to the new server: agents reconnect by themselves/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "https://status.example.com" })).not.toBeInTheDocument();
+  });
+
   it("says when the public URL is missing", async () => {
     mockBackend(({ method }) =>
       method === "POST" ? { status: 409, body: { error: "x", code: "no_public_url" } } : { status: 200, body: { state: "none" } },

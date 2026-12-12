@@ -15,7 +15,7 @@ type Answer = { status: number; body: unknown };
 
 // A backend whose /api/auth/me answers with the current `me`.
 function mockBackend(initial: typeof ADMIN | null) {
-  const backend = { me: initial, siteName: "Statusly", moving: false, movedTo: "" };
+  const backend = { me: initial, siteName: "Statusly", moving: false, movedTo: "", sameUrl: false };
   const fetchMock = vi.fn(async (url: string): Promise<Response> => {
     const answers: Record<string, Answer> = {
       "/api/auth/me": backend.me
@@ -26,7 +26,12 @@ function mockBackend(initial: typeof ADMIN | null) {
       "/api/move": {
         status: 200,
         body: backend.moving
-          ? { moving: true, since: "2026-12-12T10:00:00Z", ...(backend.movedTo ? { moved_to: backend.movedTo } : {}) }
+          ? {
+              moving: true,
+              since: "2026-12-12T10:00:00Z",
+              ...(backend.movedTo ? { moved_to: backend.movedTo } : {}),
+              ...(backend.sameUrl ? { same_url: true } : {}),
+            }
           : { moving: false },
       },
       "/api/auth/logout": { status: 200, body: { csrf_token: "t2" } },
@@ -149,6 +154,18 @@ describe("AppShell", () => {
     expect(await screen.findByRole("link", { name: "https://new.example.com" })).toHaveAttribute("href", "https://new.example.com");
     expect(screen.getByText(/Use the new server from now on/)).toBeInTheDocument();
     expect(screen.queryByText("This server is moving.")).not.toBeInTheDocument();
+  });
+
+  it("says to switch the DNS, not where it moved, when the domain stays", async () => {
+    const { backend } = mockBackend(MEMBER);
+    backend.moving = true;
+    backend.movedTo = "https://status.example.com";
+    backend.sameUrl = true;
+    renderWithProviders(<AppShell>page</AppShell>);
+
+    expect(await screen.findByText(/Switch the DNS to it/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "https://status.example.com" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Use the new server from now on/)).not.toBeInTheDocument();
   });
 
   it("notices a move when a write is refused with code moving", async () => {

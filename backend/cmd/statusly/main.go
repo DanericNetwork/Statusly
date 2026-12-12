@@ -273,7 +273,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	transferSrc := transfer.Source{Box: box, Checks: checks, Notifiers: notifiers, Getenv: getenv, Version: version}
 	transfers := transfer.New(pool, transferSrc, func() string { return settings.Get(cfg, settings.PublicURL) }, logger).
 		UseSchedule(transfer.Schedule{Settings: cfg, Dir: getenv(transfer.ExportDirEnv)})
-	restores := transfer.NewRestorer(ctx, pool, transferSrc, getenv(transfer.DirEnv), logger)
+	restores := transfer.NewRestorer(ctx, pool, transferSrc, getenv(transfer.DirEnv), logger).
+		UsePublicURL(func() string { return settings.Get(cfg, settings.PublicURL) })
 	sender := transfer.NewSender(pool, transferSrc, moving, transfer.SenderConfig{
 		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
 		SiteName:  func() string { return settings.Get(cfg, settings.SiteName) },

@@ -132,6 +132,32 @@ func newServer(t *testing.T) (restoreAPI, *pgxpool.Pool, *crypt.Box) {
 
 const newURL = "http://localhost:8081"
 
+// TestDirectTransferSameDomain: the new server reports its own public URL,
+// not the address its wizard was opened at (often a tunnel). When that is
+// the old master's URL, the move kept the domain.
+func TestDirectTransferSameDomain(t *testing.T) {
+	old := newOldMaster(t)
+	api, _, _ := newServer(t)
+	api.r.UsePublicURL(func() string { return old.srv.URL + "/" })
+	code := old.code(t)
+	if status, v := connect(t, api, code.String()); status != http.StatusOK {
+		t.Fatalf("connect = %d %+v", status, v)
+	}
+	if status, v := api.call(http.MethodPost, "/api/setup/transfer/start", wizardToken, nil); status != http.StatusAccepted {
+		t.Fatalf("start = %d %+v", status, v)
+	}
+	if v := api.wait(wizardToken); v.State != stateDone || v.ReportFailed {
+		t.Fatalf("transfer ended in %+v", v)
+	}
+	s := old.state(t)
+	if s.State != sendDone || s.NewURL != old.srv.URL || !s.SameURL {
+		t.Errorf("code state = %+v, want done at %s with same_url", s, old.srv.URL)
+	}
+	if got := old.moving.MovedTo(); got != old.srv.URL {
+		t.Errorf("moved to %q, want %q", got, old.srv.URL)
+	}
+}
+
 func connect(t *testing.T, api restoreAPI, code string) (int, statusView) {
 	t.Helper()
 	body, _ := json.Marshal(connectForm{Code: code, NewURL: newURL})
@@ -176,6 +202,12 @@ func TestDirectTransfer(t *testing.T) {
 		}
 		if !old.moving.Moving() || old.moving.MovedTo() != newURL {
 			t.Errorf("moving %v, moved to %q", old.moving.Moving(), old.moving.MovedTo())
+		}
+	})
+
+	t.Run("other domain", func(t *testing.T) {
+		if s := old.state(t); s.SameURL {
+			t.Errorf("same_url for another domain: %+v", s)
 		}
 	})
 

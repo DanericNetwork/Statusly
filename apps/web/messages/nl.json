@@ -926,7 +926,11 @@
     "bannerLink": "Naar Verhuizen",
     "bannerMoved": "Deze server is verhuisd naar <link>{url}</link>.",
     "bannerMovedBody": "Gebruik vanaf nu de nieuwe server. Alles hier is alleen-lezen.",
+    "bannerSameUrl": "De nieuwe server staat klaar op dit adres. Zet de DNS om naar die server.",
+    "bannerSameUrlBody": "Alles hier is alleen-lezen.",
     "movedTo": "Verhuisd naar <link>{url}</link>.",
+    "sameUrl": "De nieuwe server staat klaar op hetzelfde adres.",
+    "sameUrlBody": "Zet de DNS om naar de nieuwe server. Agents verbinden vanzelf opnieuw zodra die ernaar wijst: er is geen nieuw adres om ze te vertellen.",
     "announceTitle": "Geef agents het nieuwe adres",
     "announceDescription": "Zet de export terug op de nieuwe server en vul daarna de URL in. Deze server controleert of de nieuwe dezelfde installatie is en vertelt dan elke agent over te stappen. Agents hoeven niet opnieuw te koppelen.",
     "announceUrl": "URL van de nieuwe server",
@@ -1902,6 +1906,8 @@
     "cancelFailed": "De overdracht kon niet worden geannuleerd. Probeer het opnieuw.",
     "done": "Verhuisd naar <link>{url}</link>.",
     "doneBody": "Deze server blijft in verhuismodus en neemt dus geen wijzigingen aan. Zet hem uit zodra de nieuwe server werkt, en draag de agents aan die over.",
+    "doneSameUrl": "Verhuisd. De nieuwe server houdt dit adres.",
+    "doneSameUrlBody": "Deze server blijft in verhuismodus en neemt dus geen wijzigingen aan. Zet de DNS om naar de nieuwe server: agents verbinden vanzelf opnieuw. Zet deze daarna uit.",
     "failed": "De overdracht is mislukt. Deze server werkt weer als voorheen zodra de verhuismodus is afgelopen.",
     "expired": "De laatste code is verlopen voordat hij werd gebruikt."
   }

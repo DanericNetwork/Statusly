@@ -926,7 +926,11 @@
     "bannerLink": "Go to Transfer",
     "bannerMoved": "This server moved to <link>{url}</link>.",
     "bannerMovedBody": "Use the new server from now on. Everything here is read-only.",
+    "bannerSameUrl": "The new server is ready at this address. Switch the DNS to it.",
+    "bannerSameUrlBody": "Everything here is read-only.",
     "movedTo": "Moved to <link>{url}</link>.",
+    "sameUrl": "The new server is ready at this same address.",
+    "sameUrlBody": "Switch the DNS to the new server. Agents reconnect by themselves once it points there: there is no new address to tell them.",
     "announceTitle": "Tell agents the new address",
     "announceDescription": "Once the export is restored on the new server, enter its URL. This server checks that the new one is the same instance, then tells every agent to switch to it. Agents need no new enrollment.",
     "announceUrl": "New server's URL",
@@ -1902,6 +1906,8 @@
     "cancelFailed": "The transfer couldn't be cancelled. Try again.",
     "done": "Moved to <link>{url}</link>.",
     "doneBody": "This server stays in move mode, so it takes no changes. Switch it off once the new server works, and hand the agents over to it.",
+    "doneSameUrl": "Moved. The new server keeps this address.",
+    "doneSameUrlBody": "This server stays in move mode, so it takes no changes. Switch the DNS to the new server: agents reconnect by themselves. Then switch this one off.",
     "failed": "The transfer failed. This server works as before once move mode has ended.",
     "expired": "The last code expired before it was used."
   }

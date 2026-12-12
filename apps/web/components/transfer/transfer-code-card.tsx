@@ -173,7 +173,12 @@ export function TransferCodeCard() {
           </>
         ) : (
           <>
-            {status.state === "done" ? (
+            {status.state === "done" && status.same_url ? (
+              <p className="flex items-center gap-2">
+                <CheckCircle2Icon className="size-4 text-success" aria-hidden />
+                <span>{t("doneSameUrl")}</span>
+              </p>
+            ) : status.state === "done" ? (
               <p className="flex items-center gap-2">
                 <CheckCircle2Icon className="size-4 text-success" aria-hidden />
                 <span>
@@ -188,7 +193,9 @@ export function TransferCodeCard() {
                 </span>
               </p>
             ) : null}
-            {status.state === "done" ? <p className="text-muted-foreground">{t("doneBody")}</p> : null}
+            {status.state === "done" ? (
+              <p className="text-muted-foreground">{t(status.same_url ? "doneSameUrlBody" : "doneBody")}</p>
+            ) : null}
             {status.state === "failed" ? (
               <div role="alert" className="flex flex-col gap-1">
                 <p className="text-destructive">{t("failed")}</p>

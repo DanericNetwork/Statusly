@@ -101,6 +101,11 @@ func TestRunArguments(t *testing.T) {
 		{"unknown agent command", []string{"agent", "nope"}, nil, 2, ""},
 		{"enroll with an extra argument", []string{"agent", "enroll", "--master", "https://status.example.com", "extra"}, nil, 2, ""},
 		{"bad buffer limit", []string{"agent", "run"}, map[string]string{"STATUSLY_AGENT_BUFFER_MB": "0"}, 2, ""},
+		{"export without --out", []string{"export"}, nil, 2, ""},
+		{"export with an extra argument", []string{"export", "--out", "x.statusly", "extra"}, nil, 2, ""},
+		{"export with a short passphrase", []string{"export", "--out", "x.statusly"}, map[string]string{
+			"APP_SECRET_KEY": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)), "STATUSLY_EXPORT_PASSPHRASE": "short",
+		}, 1, ""},
 		{"agent healthcheck without a running agent", []string{"agent", "healthcheck"},
 			map[string]string{"STATUSLY_AGENT_STATE_DIR": "/nonexistent/statusly-agent"}, 1, ""},
 	}

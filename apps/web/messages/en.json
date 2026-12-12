@@ -28,7 +28,8 @@
     "notifications": "Notifications",
     "maintenance": "Maintenance",
     "incidents": "Incidents",
-    "agents": "Agents"
+    "agents": "Agents",
+    "transfer": "Transfer"
   },
   "UserMenu": {
     "label": "Your account",
@@ -181,7 +182,10 @@
     "mountTwice": "Enter each mount once.",
     "tooManyDisks": "Use at most 32 mounts.",
     "locationsRequired": "Pick at least one location to run from.",
-    "tooManyLocations": "Pick at most 10 locations."
+    "tooManyLocations": "Pick at most 10 locations.",
+    "passphraseRequired": "Enter a passphrase.",
+    "passphraseTooShort": "Use at least 12 characters.",
+    "passphrasesDiffer": "The passphrases don't match."
   },
   "LinkRequest": {
     "email": "Email",
@@ -768,6 +772,20 @@
     "localAlertsSaved": "Local alerts for {name} are saved.",
     "hostCheck": "Publicly reachable",
     "history": "History"
+  },
+  "Transfer": {
+    "title": "Transfer",
+    "description": "Move this Statusly to another server, or keep a full copy of it.",
+    "exportTitle": "Export",
+    "exportDescription": "Download one file with everything in this Statusly: settings, users, monitors, status pages, notification channels, agents, incidents and maintenance. A new server restores it without setting anything up again. Everyone signs in again there.",
+    "passphrase": "Passphrase",
+    "passphraseConfirm": "Passphrase again",
+    "passphraseHint": "At least {min} characters. The file is encrypted with it and holds every stored secret, so keep the passphrase safe: without it, nobody can open the file, you included.",
+    "history": "Include history",
+    "historyDescription": "Check results, rollups, server metrics and the notification log. Without them the file is much smaller.",
+    "download": "Download export",
+    "started": "The download starts in a moment. Big instances take a while.",
+    "failed": "The export couldn't start. Try again."
   },
   "HostCheck": {
     "title": "Publicly reachable: {name}",

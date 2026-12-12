@@ -11,8 +11,9 @@ export const SIGNED_OUT_EVENT = "statusly:signed-out";
 let token: string | null = null;
 let pending: Promise<string> | null = null;
 
-// Fetches the token once and shares it between concurrent writes.
-function csrfToken(): Promise<string> {
+// Fetches the token once and shares it between concurrent writes. A plain
+// form post (such as the export download) sends it as a form field.
+export function csrfToken(): Promise<string> {
   if (token) return Promise.resolve(token);
   pending ??= request<{ csrf_token: string }>("GET", "/api/auth/csrf")
     .then((answer) => {

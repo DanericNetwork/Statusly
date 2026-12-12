@@ -23,6 +23,8 @@ package transfer
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/DanericNetwork/statusly/backend/internal/settings"
 )
 
 // Extension is an export file's extension.
@@ -36,7 +38,8 @@ const Format = "statusly-export"
 const FormatVersion = 1
 
 // MinPassphrase is the shortest passphrase an export takes, in characters.
-const MinPassphrase = 12
+// The export_passphrase setting checks the same length.
+const MinPassphrase = settings.MinExportPassphrase
 
 // ScryptWorkFactor is the log2 of scrypt's cost when a passphrase is turned
 // into the file key. scrypt needs 128 * 8 * 2^factor bytes: 16 takes 64 MiB

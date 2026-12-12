@@ -13,7 +13,8 @@ import (
 // it was offline; hostUnreachableReason also the check's message, and the
 // hostStayed texts nothing: they end agentOnline's). downFrom takes how many locations
 // are down, of how many, and their names; the seenFrom texts take the
-// agent's name after the monitor's.
+// agent's name after the monitor's. exportFailed takes why the scheduled
+// export failed.
 type texts struct {
 	down, downReason, up, test           string
 	downFrom, downFromReason             string
@@ -27,6 +28,7 @@ type texts struct {
 	hostStayedReachable                  string
 	hostWasUnreachable                   string
 	masterUnreachable, masterReachable   string
+	exportFailed                         string
 	// downtime and openMonitor label the parts of a message that channels
 	// with a layout, such as Slack, show on their own.
 	downtime, openMonitor string
@@ -58,6 +60,7 @@ var languages = map[string]texts{
 		hostWasUnreachable:    "Its host was unreachable.",
 		masterUnreachable:     "Agent %s can't reach the Statusly server. It sends the alerts of its monitors itself until it can.",
 		masterReachable:       "Agent %s reaches the Statusly server again.",
+		exportFailed:          "The scheduled export failed: %s. Check the transfer page.",
 		downtime:              "Downtime: %s",
 		openMonitor:           "Open the monitor",
 		units:                 [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
@@ -84,6 +87,7 @@ var languages = map[string]texts{
 		hostWasUnreachable:    "Zijn host was onbereikbaar.",
 		masterUnreachable:     "Agent %s kan de Statusly-server niet bereiken. Hij verstuurt de meldingen van zijn monitors zelf tot dat weer lukt.",
 		masterReachable:       "Agent %s bereikt de Statusly-server weer.",
+		exportFailed:          "De geplande export is mislukt: %s. Kijk op de pagina Verhuizen.",
 		downtime:              "Storingsduur: %s",
 		openMonitor:           "Monitor openen",
 		units:                 [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
@@ -110,6 +114,7 @@ var languages = map[string]texts{
 		hostWasUnreachable:    "Sein Host war nicht erreichbar.",
 		masterUnreachable:     "Agent %s erreicht den Statusly-Server nicht. Er sendet die Benachrichtigungen seiner Monitore selbst, bis es wieder klappt.",
 		masterReachable:       "Agent %s erreicht den Statusly-Server wieder.",
+		exportFailed:          "Der geplante Export ist fehlgeschlagen: %s. Siehe die Seite Umzug.",
 		downtime:              "Ausfallzeit: %s",
 		openMonitor:           "Monitor öffnen",
 		units:                 [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},

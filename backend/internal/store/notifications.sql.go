@@ -539,6 +539,29 @@ func (q *Queries) QueueChannelNotifications(ctx context.Context, arg QueueChanne
 	return result.RowsAffected(), nil
 }
 
+const queueDefaultChannelNotifications = `-- name: QueueDefaultChannelNotifications :execrows
+INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
+SELECT c.id, $1::text, $2::jsonb, $3::timestamptz, $3::timestamptz
+FROM notification_channels c
+WHERE c.is_default AND c.enabled
+`
+
+type QueueDefaultChannelNotificationsParams struct {
+	Event   string
+	Payload []byte
+	Now     time.Time
+}
+
+// One notification per enabled default channel, about no monitor, such as
+// a scheduled export that failed.
+func (q *Queries) QueueDefaultChannelNotifications(ctx context.Context, arg QueueDefaultChannelNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueDefaultChannelNotifications, arg.Event, arg.Payload, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const queueMonitorNotifications = `-- name: QueueMonitorNotifications :one
 WITH queued AS (
     INSERT INTO notifications (channel_id, monitor_id, event, payload, next_attempt_at, sent_at, sent_by, created_at)

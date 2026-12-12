@@ -95,6 +95,29 @@ var (
 	RetentionRollupDays = define(spec[int]{Name: "retention_rollup_days", Env: "RETENTION_ROLLUP_DAYS", Default: 400, Check: daysBetween(90, 3650)})
 )
 
+// Scheduled exports: a full export file written on a schedule into the
+// export directory, next to the nightly database dumps (see package
+// transfer).
+var (
+	// ExportSchedule is how often a scheduled export is written.
+	ExportSchedule = define(spec[string]{Name: "export_schedule", Env: "EXPORT_SCHEDULE", Default: "off", Options: []string{"off", "daily", "weekly"}})
+	// ExportTime is when it is written, HH:MM in time_zone.
+	ExportTime = define(spec[string]{Name: "export_time", Env: "EXPORT_TIME", Default: "04:00", Check: clockTime})
+	// ExportKeep is how many scheduled export files are kept on the server.
+	// Copies in the offsite bucket are never removed.
+	ExportKeep = define(spec[int]{Name: "export_keep", Env: "EXPORT_KEEP", Default: 7, Check: between(1, 365)})
+	// ExportIncludeHistory puts the history in scheduled exports, as the
+	// export on the transfer page does by default.
+	ExportIncludeHistory = define(spec[bool]{Name: "export_include_history", Env: "EXPORT_INCLUDE_HISTORY", Default: true})
+	// ExportPassphrase encrypts every scheduled export. Required while the
+	// schedule is on; keep it in the password manager next to .env.
+	ExportPassphrase = define(spec[string]{Name: "export_passphrase", Env: "EXPORT_PASSPHRASE", Secret: true, Check: exportPassphrase})
+)
+
+// MinExportPassphrase is the shortest export passphrase, in characters. It
+// matches transfer.MinPassphrase, which imports this package.
+const MinExportPassphrase = 12
+
 func siteName(s string) error {
 	switch n := utf8.RuneCountInString(strings.TrimSpace(s)); {
 	case n == 0:
@@ -205,4 +228,30 @@ func daysBetween(lo, hi int) func(int) error {
 		}
 		return nil
 	}
+}
+
+// clockTime takes a time of day as HH:MM, 24-hour.
+func clockTime(s string) error {
+	if _, err := time.Parse("15:04", s); err != nil || len(s) != 5 {
+		return errors.New("must be a time such as 04:00 (HH:MM, 24-hour)")
+	}
+	return nil
+}
+
+func between(lo, hi int) func(int) error {
+	return func(n int) error {
+		if n < lo || n > hi {
+			return fmt.Errorf("must be between %d and %d", lo, hi)
+		}
+		return nil
+	}
+}
+
+// exportPassphrase takes no passphrase (the schedule is then off) or one of
+// at least MinExportPassphrase characters.
+func exportPassphrase(s string) error {
+	if s != "" && utf8.RuneCountInString(s) < MinExportPassphrase {
+		return fmt.Errorf("must be at least %d characters", MinExportPassphrase)
+	}
+	return nil
 }

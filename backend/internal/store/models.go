@@ -263,6 +263,15 @@ type PushSubscription struct {
 	CreatedAt time.Time
 }
 
+type ScheduledExport struct {
+	ID         int64
+	StartedAt  time.Time
+	FinishedAt *time.Time
+	FileName   *string
+	SizeBytes  *int64
+	Error      *string
+}
+
 type SecretKeyCheck struct {
 	ID         bool
 	Ciphertext string

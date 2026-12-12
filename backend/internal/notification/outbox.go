@@ -91,6 +91,26 @@ func QueueChannelsEvent(ctx context.Context, q *store.Queries, monitorIDs []int6
 	return q.NotifyNotifications(ctx)
 }
 
+// QueueDefaultChannelsEvent queues ev once for every enabled default
+// channel, about no monitor, such as a scheduled export that failed: the
+// default channels are the ones that hear about everything.
+func QueueDefaultChannelsEvent(ctx context.Context, q *store.Queries, ev notify.Event) error {
+	payload, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	n, err := q.QueueDefaultChannelNotifications(ctx, store.QueueDefaultChannelNotificationsParams{
+		Event: string(ev.Kind), Payload: payload, Now: ev.At,
+	})
+	if err != nil {
+		return fmt.Errorf("queue notifications: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	return q.NotifyNotifications(ctx)
+}
+
 // permanentError is a send that can't succeed by trying again, such as one
 // to a channel that was turned off. It is given up on at once.
 type permanentError struct{ err error }

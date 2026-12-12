@@ -165,3 +165,11 @@ LIMIT 1;
 -- name: PruneNotifications :execrows
 -- Sent notifications and those given up on, created before the cutoff.
 DELETE FROM notifications WHERE next_attempt_at IS NULL AND created_at < sqlc.arg(before)::timestamptz;
+
+-- name: QueueDefaultChannelNotifications :execrows
+-- One notification per enabled default channel, about no monitor, such as
+-- a scheduled export that failed.
+INSERT INTO notifications (channel_id, event, payload, next_attempt_at, created_at)
+SELECT c.id, sqlc.arg(event)::text, sqlc.arg(payload)::jsonb, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz
+FROM notification_channels c
+WHERE c.is_default AND c.enabled;

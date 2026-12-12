@@ -792,6 +792,27 @@
     "failed": "Der Export konnte nicht starten. Versuche es erneut.",
     "finalNote": "Dieser Server ist im Umzugsmodus, also ist dies der letzte Export: Er enthält alles bis zum Umzug, und die Datei ist als letzter Export markiert."
   },
+  "ScheduledExports": {
+    "title": "Geplante Exporte",
+    "description": "Halte einen aktuellen Export auf diesem Server bereit, neben den nächtlichen Datenbank-Dumps, für einen Umzug oder eine vollständige Wiederherstellung. Die Dateien gehen mit den Dumps in den Offsite-Bucket. Ältere Dateien werden nur von diesem Server entfernt.",
+    "unavailable": "Dieser Server hat kein Verzeichnis für geplante Exporte. Im Produktions-Stack schreibt das Backend sie nach BACKUP_DIR/exports (STATUSLY_EXPORT_DIR).",
+    "loadFailed": "Die geplanten Exporte konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "lastFailed": "Der geplante Export vom {when} ist fehlgeschlagen",
+    "lastRun": "Letzter Export",
+    "never": "Noch keiner",
+    "running": "Läuft seit {when}",
+    "failedAt": "Fehlgeschlagen, {when}",
+    "nextRun": "Nächster Export",
+    "off": "Der Zeitplan ist aus",
+    "saved": "Zeitplan gespeichert.",
+    "filesTitle": "Dateien auf diesem Server",
+    "filesError": "Das Exportverzeichnis konnte nicht gelesen werden: {error}",
+    "noFiles": "Noch keine geplanten Exporte.",
+    "fileCreated": "Erstellt",
+    "fileSize": "Größe",
+    "download": "Herunterladen"
+  },
   "Move": {
     "title": "Umzugsmodus",
     "active": "An",
@@ -1183,6 +1204,31 @@
     "retention_rollup_days": {
       "label": "Uptime-Verlauf aufbewahren (Tage)",
       "description": "Wie lange die Uptime-Summen pro Stunde und pro Tag aufbewahrt werden."
+    },
+    "export_schedule": {
+      "label": "Zeitplan",
+      "description": "Wie oft ein vollständiger Export geschrieben wird.",
+      "options": {
+        "off": "Aus",
+        "daily": "Täglich",
+        "weekly": "Wöchentlich"
+      }
+    },
+    "export_time": {
+      "label": "Uhrzeit",
+      "description": "HH:MM in der Zeitzone der Website. Ein wöchentlicher Export läuft alle sieben Tage um diese Uhrzeit."
+    },
+    "export_keep": {
+      "label": "Aufzubewahrende Dateien",
+      "description": "Wie viele Exportdateien auf diesem Server bleiben. Kopien im Offsite-Bucket werden nie entfernt."
+    },
+    "export_include_history": {
+      "label": "Verlauf einschließen",
+      "description": "Prüfergebnisse, Zusammenfassungen, Servermetriken und das Benachrichtigungsprotokoll. Ohne sie sind die Dateien viel kleiner."
+    },
+    "export_passphrase": {
+      "label": "Passphrase",
+      "description": "Mindestens 12 Zeichen, erforderlich, solange der Zeitplan an ist. Bewahre sie in deinem Passwortmanager neben .env auf: ohne sie kann niemand die Dateien öffnen."
     },
     "tests": {
       "email": "Sende dir eine Testmail"

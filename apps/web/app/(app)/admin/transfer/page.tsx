@@ -5,6 +5,7 @@ import { AdminOnly } from "@/components/app-shell/admin-only";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ExportCard } from "@/components/transfer/export-card";
 import { MoveCard } from "@/components/transfer/move-card";
+import { ScheduledExportsCard } from "@/components/transfer/scheduled-exports-card";
 import { TransferCodeCard } from "@/components/transfer/transfer-code-card";
 
 // The app shell renders this page only once the browser knows the session,
@@ -27,6 +28,7 @@ export default async function TransferPage() {
         <TransferCodeCard />
         <MoveCard />
         <ExportCard />
+        <ScheduledExportsCard />
       </div>
     </AdminOnly>
   );

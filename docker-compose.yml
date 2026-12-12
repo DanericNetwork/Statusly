@@ -93,8 +93,13 @@ services:
       # An export uploaded in the setup wizard waits here until it is
       # restored, on a volume so a big one never fills the container.
       STATUSLY_TRANSFER_DIR: /var/lib/statusly/transfer
+      # Scheduled exports go to BACKUP_DIR/exports, next to the dumps, so
+      # offsite copies them too. Only that folder: the backend can't touch
+      # the dumps. The backup service makes it and gives it to the backend.
+      STATUSLY_EXPORT_DIR: /var/lib/statusly/exports
     volumes:
       - transfer:/var/lib/statusly/transfer
+      - ${BACKUP_DIR:-./backups}/exports:/var/lib/statusly/exports
     # edge for the checks and for Caddy; internal for Postgres.
     networks:
       - edge
@@ -165,7 +170,8 @@ services:
       start_period: 15m
       start_interval: 5s
 
-  # Copies new dumps to an S3-compatible bucket; see Backups in README.md.
+  # Copies new dumps and scheduled exports to an S3-compatible bucket; see
+  # Backups in README.md.
   offsite:
     image: rclone/rclone:1
     restart: unless-stopped

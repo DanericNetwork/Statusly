@@ -55,6 +55,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/dbcheck/    checks that a database fits this build, for `statusly check-db` and the restore drill
   internal/transfer/   export files: the whole instance in one encrypted file, and restoring one on another server
   internal/configdoc/  the config file: monitors, status pages, channels and maintenance windows as readable JSON
+  internal/kuma/       the Uptime Kuma import: a kuma.db or JSON backup turned into a config file
   internal/move/       move mode: freezes the old master during a move, and tells agents the new URL
   internal/identity/   the instance identity: the Ed25519 key agents check a move with
   internal/settings/   the settings catalog: env, database or default, live reload
@@ -240,7 +241,7 @@ Services start in health order: `postgres`, then `backend`, then `web`, then `ca
 The `Caddyfile` serves both the dev stack and production, so it holds no dev-only settings.
 
 * `/api/*` goes to `backend:8080`, everything else to `web:3000`. Both send `X-Forwarded-For` with exactly one entry: the visitor's address.
-* Request bodies to `/api/*` are limited to 32 MB, except the setup wizard's restore upload (`/api/setup/import/upload`), which takes up to 100 GB. The backend streams it to disk.
+* Request bodies to `/api/*` are limited to 32 MB, except the setup wizard's restore upload (`/api/setup/import/upload`), which takes up to 100 GB, and the Uptime Kuma import (`/api/admin/kuma/import*`), which takes up to 2 GiB. The backend streams both to disk.
 * Responses are compressed with zstd or gzip, except on paths ending in `/events` and on `/api/agent/*`. Server-Sent Events routes must end in `/events`, because compression buffers the stream. The [agent API](#syncing), with its config long poll, passes through unchanged. `reverse_proxy` flushes every `text/event-stream` answer at once, so the stream needs no `flush_interval`.
 * The site address is `{$SITE_ADDRESS::80}`: plain HTTP on port 80 when `SITE_ADDRESS` is unset. Set it to a domain to get a Let's Encrypt certificate. Leave it out rather than empty: an empty `SITE_ADDRESS` breaks the config.
 * Forwarding headers are trusted only from private networks (`trusted_proxies static private_ranges`, `trusted_proxies_strict`). The visitor's address comes from `Cf-Connecting-Ip`, else `X-Forwarded-For`.
@@ -1847,6 +1848,24 @@ docker compose exec backend statusly config import /tmp/config.json
 | `GET /api/admin/config/export` | admin | Downloads the config file (`statusly-config-<date>.json`). |
 | `POST /api/admin/config/import/preview` | admin, CSRF | Takes a config file as the body (at most 8 MiB) and answers what importing it would do: `items` (each with `kind`, `ref`, `name`, `action` `create`/`update`/`unchanged`/`skip` and its JSON path `at`), `counts`, `secrets` and `warnings`. Changes nothing. `422` for a file with problems. |
 | `POST /api/admin/config/import` | admin, CSRF | Imports a config file and answers the same report, with `"applied": true`. `422` for a file with problems. |
+
+## Import from Uptime Kuma
+
+Switching from Uptime Kuma takes a few minutes: admins pick its data on `/admin/transfer` under **Import from Uptime Kuma** and get matching monitors, status pages, notification channels and maintenance windows. The code lives in `backend/internal/kuma`. It converts the Kuma file into a [config file](#config-file) and imports that, so the preview, the matching by name, the single transaction and "nothing is deleted" all work the same. Importing the same file again changes nothing.
+
+* **Files.** It reads `kuma.db` from Uptime Kuma 1.23 and 2.x (SQLite), or the JSON backup from 1.x (**Settings → Backup → Export**). The backup has no status pages or maintenance windows. `kuma.db` is in Kuma's data folder, the volume at `/app/data` in Docker. Stop Kuma before copying it: while it runs, its latest changes wait in `kuma.db-wal`, which the import doesn't read. Kuma 2.x on MariaDB isn't supported; use a JSON backup or a SQLite copy instead. Uploads go up to 2 GiB (the history makes `kuma.db` large) and are streamed to a temporary file, which is deleted afterwards.
+* **Monitors.** http, keyword and json-query become HTTP monitors (a keyword check, an inverted one as "absent", and a JSON check when the query is a plain path compared with `==` or `contains`). port becomes TCP, and ping, dns and push keep their type. docker becomes a Docker monitor on the agent chosen in the import; without one, Docker monitors are skipped. Interval, retries, timeout, accepted status codes, method, headers, body, basic auth, TLS errors, redirects, paused state and notifications are kept. A tag with a value becomes `name:value`. Kuma's upside-down monitors are imported paused. Groups and the other types are skipped.
+* **Push monitors** get new URLs, since Statusly makes its own tokens. The preview lists them, and the result after the import shows each new URL to put in the cron jobs.
+* **Notifications.** Discord, Slack, Telegram, webhook, ntfy, Gotify and SMTP become channels of the same kind, with their secrets (stored encrypted). SMTP becomes an email channel that sends through Statusly's own mail settings; it is skipped until those are filled in. Every other type is skipped.
+* **Status pages.** Slug, title, description, theme, published and search engine settings, groups in order, the footer text, and the custom CSS, copied as it is (its selectors are Kuma's: change them to the [`sl-` hooks](docs/status-page-css.md)). A slug Statusly reserves, such as `status`, becomes `status-page`.
+* **Maintenance windows.** Single, weekly, monthly and daily windows, with their time zone and monitors. A window on several days of the month becomes one per day. Manual and cron windows, and windows every N days, are skipped.
+* **Left out, never silently.** The preview lists each object that isn't imported, with the reason, and what was changed on the way in. An object Statusly refuses, such as a monitor with a URL it can't check, is skipped with the problem rather than refusing the whole file. History isn't imported.
+* **Size.** Reading SQLite adds `modernc.org/sqlite` (pure Go, so `CGO_ENABLED=0` builds keep working), imported only by `internal/kuma`. It adds about 3.9 MB to the binary.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `POST /api/admin/kuma/import/preview[?docker_agent=<name>]` | admin, CSRF | Takes a `kuma.db` or JSON backup as the body and answers what importing it would do: the config import's report, plus `source` (`format`, `version`), `skipped`, `notes` and `push`. Changes nothing. `422` with `"code": "not_kuma"` or `"kuma_mariadb"` for a file it can't read. |
+| `POST /api/admin/kuma/import[?docker_agent=<name>]` | admin, CSRF | Imports it and answers the same report, with `"applied": true` and each push monitor's new `url`. |
 
 ## Background queues
 

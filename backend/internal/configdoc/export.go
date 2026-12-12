@@ -17,11 +17,12 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
-// Fallback refs, for a name without letters or digits.
+// Fallback refs, for a name without letters or digits. A file made
+// elsewhere, such as from Uptime Kuma, makes its refs with these.
 const (
-	monitorFallback = "monitor"
-	channelFallback = "channel"
-	windowFallback  = "maintenance"
+	MonitorFallback = "monitor"
+	ChannelFallback = "channel"
+	WindowFallback  = "maintenance"
 )
 
 // Deps are the services an import writes through. An export needs only
@@ -77,13 +78,13 @@ func loadCatalog(ctx context.Context, q *store.Queries) (*catalog, error) {
 		return nil, err
 	}
 	byID(c.monitors, func(m store.Monitor) int64 { return m.ID })
-	c.monitorRef, c.monitorID = refMaps(c.monitors, func(m store.Monitor) (int64, string) { return m.ID, m.Name }, monitorFallback)
+	c.monitorRef, c.monitorID = refMaps(c.monitors, func(m store.Monitor) (int64, string) { return m.ID, m.Name }, MonitorFallback)
 
 	if c.channels, err = q.ListNotificationChannels(ctx); err != nil {
 		return nil, err
 	}
 	byID(c.channels, func(ch store.NotificationChannel) int64 { return ch.ID })
-	c.channelRef, c.channelID = refMaps(c.channels, func(ch store.NotificationChannel) (int64, string) { return ch.ID, ch.Name }, channelFallback)
+	c.channelRef, c.channelID = refMaps(c.channels, func(ch store.NotificationChannel) (int64, string) { return ch.ID, ch.Name }, ChannelFallback)
 
 	if c.pages, err = q.ListStatusPages(ctx); err != nil {
 		return nil, err
@@ -98,7 +99,7 @@ func loadCatalog(ctx context.Context, q *store.Queries) (*catalog, error) {
 		return nil, err
 	}
 	byID(c.windows, func(w store.MaintenanceWindow) int64 { return w.ID })
-	c.windowRef, c.windowID = refMaps(c.windows, func(w store.MaintenanceWindow) (int64, string) { return w.ID, w.Title }, windowFallback)
+	c.windowRef, c.windowID = refMaps(c.windows, func(w store.MaintenanceWindow) (int64, string) { return w.ID, w.Title }, WindowFallback)
 	return c, nil
 }
 

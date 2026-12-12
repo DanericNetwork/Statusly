@@ -64,3 +64,9 @@ func FieldProblems(err error) map[string]string {
 	}
 	return nil
 }
+
+// Unavailable returns why a new channel of type typ would be refused now,
+// such as email before the SMTP settings are filled in, or "".
+func (s *Service) Unavailable(typ string) string {
+	return s.unavailable(typ)["type"]
+}

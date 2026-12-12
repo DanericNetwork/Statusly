@@ -37,6 +37,17 @@
 		}
 	}
 
+	# An Uptime Kuma import takes a kuma.db, history and all, which can be
+	# large. The backend streams it to a temporary file and caps it at 2 GiB.
+	handle /api/admin/kuma/import* {
+		request_body {
+			max_size 2GiB
+		}
+		reverse_proxy backend:8080 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
 	handle /api/* {
 		request_body {
 			max_size 32MB

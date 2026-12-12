@@ -262,3 +262,17 @@ func writeThrottled(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.FormatInt(max(secs, 1), 10))
 	writeError(w, http.StatusTooManyRequests, apiError{Error: "Too many pushes. Slow down and try again.", Code: "too_many_requests"})
 }
+
+// PushURL returns the URL the monitor id is pushed to, or "" when it isn't
+// a push monitor or its token can't be decrypted.
+func (s *Service) PushURL(ctx context.Context, id int64) (string, error) {
+	row, err := s.q.GetMonitor(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if row.PushToken == nil {
+		return "", nil
+	}
+	_, u := s.pushURL(row.ID, *row.PushToken)
+	return u, nil
+}

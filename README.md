@@ -957,6 +957,7 @@ Type `docker` (`backend/internal/check/dockercheck`) checks that a container on 
   | Not healthy (with `require_healthy`) | `not healthy: running, unhealthy, 0 restarts; last health check: db: connection refused` (the first line of the newest health check's output) |
   | No such container | `no such container: web` |
   | No Docker | `can't reach Docker at /var/run/docker.sock: permission denied` (or `no such file or directory`, `connection refused`) |
+| The compose file's socket proxy isn't running | `Docker monitoring isn't enabled on this agent: the docker-proxy service isn't running. Start it with: docker compose --profile docker up -d (or set COMPOSE_PROFILES=docker in .env)`, instead of the DNS error (`DNS: server misbehaving`) for `docker-proxy`. The agent's container list says the same, so the monitor editor shows it too |
   | Refused by a socket proxy | `Docker answered 403 Forbidden` |
   | Too slow | `Docker didn't answer: timed out after 10s` |
 
@@ -965,7 +966,7 @@ Type `docker` (`backend/internal/check/dockercheck`) checks that a container on 
 * **Tests** run the checker against saved Docker Engine 29.8 answers in `testdata/` (`dockercheck_test.go`): running, healthy, unhealthy, health starting, exited, paused, restarting, created and an unknown container, over the unix socket and TCP.
 
 > [!WARNING]
-> Access to the Docker socket is root on that server: whoever can use it can start a privileged container. Don't mount `/var/run/docker.sock` into the agent. The [agent's compose file](#installing-an-agent) runs [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) for it (profile `docker`), with only `CONTAINERS=1` (read-only `GET` on `/containers`), on an `internal` network that only the agent reaches, and points the agent at it with `DOCKER_HOST=tcp://docker-proxy:2375`. An agent installed as a [Linux service](#installing-an-agent) uses the socket itself: `--docker` adds its user to the `docker` group.
+> Access to the Docker socket is root on that server: whoever can use it can start a privileged container. Don't mount `/var/run/docker.sock` into the agent. The [agent's compose file](#installing-an-agent) runs [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) for it, with only `CONTAINERS=1` (read-only `GET` on `/containers`), on an `internal` network that only the agent reaches, and points the agent at it with `DOCKER_HOST=tcp://docker-proxy:2375`. An agent installed as a [Linux service](#installing-an-agent) uses the socket itself: `--docker` adds its user to the `docker` group.
 
 ### Push monitors
 
@@ -1596,7 +1597,7 @@ docker compose up -d
 | `statusly-agent:/var/lib/statusly-agent` | The state directory: credential, result buffer and heartbeat. Without it the agent has to enroll again and loses the results it hasn't sent |
 | `/:/host:ro,rslave` with `HOST_PROC=/host/proc` and `HOST_ROOT=/host` | The host's root, read-only, so [server monitors](#server-monitors) measure the host and not the container. `rslave` shows the mounts below it, also ones made later |
 | `net.ipv4.ping_group_range: "0 2147483647"` (`sysctls`) | Lets the agent, which runs as `nonroot`, open the unprivileged ICMP sockets of [ping monitors](#ping-monitors) |
-| `docker-proxy`, profile `docker` | The socket proxy for [docker monitors](#docker-monitors): `/var/run/docker.sock` is mounted read-only into the proxy, never into the agent, and the proxy answers only `GET` on `/containers`. Turn it on with `COMPOSE_PROFILES=docker` in a `.env` next to `compose.yml`. Without it the agent can't reach Docker, so docker monitors are down |
+| `docker-proxy` | The socket proxy for [docker monitors](#docker-monitors): `/var/run/docker.sock` is mounted read-only into the proxy, never into the agent, and the proxy answers only `GET` on `/containers`. It starts with `docker compose up -d`. Older versions of the compose file put it behind the profile `docker`: with one of those, start it with `docker compose --profile docker up -d` or `COMPOSE_PROFILES=docker` in a `.env` next to `compose.yml`, or download the compose file again. Without the proxy, docker monitors are down with a message that says how to start it |
 | `healthcheck` | `statusly agent healthcheck`, instead of the image's own, which is serve's |
 
 `IMAGE_TAG` in that `.env` pins a release (default `latest`) and `LOG_LEVEL` sets the log level; add other [settings](#running-an-agent) under `environment`. Update with `docker compose pull && docker compose up -d`. Uninstall with `docker compose down --volumes` (the volume holds the credential), then revoke the agent.

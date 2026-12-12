@@ -1,6 +1,7 @@
 package dockercheck
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -227,6 +229,49 @@ func TestCheckSocketPermission(t *testing.T) {
 	res := newChecker(t, host).Check(t.Context(), config("web", false))
 	if want := "can't reach Docker at " + path + ": permission denied"; res.Message != want {
 		t.Errorf("%q, want %q", res.Message, want)
+	}
+}
+
+// Without the compose file's socket proxy running, Docker's DNS doesn't know
+// docker-proxy and answers "server misbehaving". The check and the
+// container list say how to start the proxy instead; any other host keeps
+// the DNS error.
+func TestComposeProxyNotRunning(t *testing.T) {
+	if n := len([]rune(proxyNotRunning)); n > check.MaxMessage {
+		t.Fatalf("message is %d characters, more than check.MaxMessage", n)
+	}
+	unresolved := func(c *Checker) {
+		c.docker.http.Transport.(*http.Transport).DialContext = func(_ context.Context, _, addr string) (net.Conn, error) {
+			host, _, _ := net.SplitHostPort(addr)
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "server misbehaving", Name: host, Server: "127.0.0.11:53"}}
+		}
+	}
+	tests := []struct {
+		host string
+		want string
+	}{
+		{"tcp://docker-proxy:2375", proxyNotRunning},
+		{"tcp://docker-proxy", proxyNotRunning},
+		{"tcp://docker.internal:2375", "can't reach Docker at docker.internal:2375: DNS: server misbehaving"},
+	}
+	for _, tt := range tests {
+		c := newChecker(t, tt.host)
+		unresolved(c)
+		if res := c.Check(t.Context(), config("web", false)); res.Status != check.Down || res.Message != tt.want {
+			t.Errorf("%s: check %s %q, want down %q", tt.host, res.Status, res.Message, tt.want)
+		}
+		if _, err := c.Containers(t.Context()); err == nil || err.Error() != tt.want {
+			t.Errorf("%s: containers %v, want %q", tt.host, err, tt.want)
+		}
+	}
+
+	// The proxy found but refusing still names the address.
+	c := newChecker(t, "tcp://docker-proxy:2375")
+	c.docker.http.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}
+	if want := "can't reach Docker at docker-proxy:2375: connection refused"; c.Check(t.Context(), config("web", false)).Message != want {
+		t.Errorf("refused: want %q", want)
 	}
 }
 

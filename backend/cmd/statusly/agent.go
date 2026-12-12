@@ -122,7 +122,7 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 	}
 	switch cmd {
 	case "enroll":
-		return agentEnroll(rest, dir, getenv(agent.MasterURLEnv), logger, stdout)
+		return agentEnroll(rest, dir, getenv(agent.MasterURLEnv), getenv("DOCKER_HOST"), logger, stdout)
 	case "set-master":
 		return agentSetMaster(rest, dir, logger, stdout)
 	case "run":
@@ -160,7 +160,20 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 	}
 }
 
-func agentEnroll(args []string, dir, envMaster string, logger *slog.Logger, stdout io.Writer) error {
+// startHint says how to start the agent once it is enrolled. In the
+// compose file (DOCKER_HOST is its socket proxy) that is compose, which
+// also starts the proxy for docker monitors; an old compose file still
+// keeps the proxy behind the profile "docker".
+func startHint(dockerHost string) string {
+	if dockerHost != "" && dockercheck.ComposeProxy(dockerHost) {
+		return "Start it with: docker compose --profile docker up -d " +
+			"(docker-proxy, which docker monitors need, starts with it)"
+	}
+	return "Start it with: statusly agent run " +
+		"(docker monitors read Docker at DOCKER_HOST, default unix:///var/run/docker.sock)"
+}
+
+func agentEnroll(args []string, dir, envMaster, dockerHost string, logger *slog.Logger, stdout io.Writer) error {
 	fs := flag.NewFlagSet("agent enroll", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	master := fs.String("master", envMaster, "the master's URL")
@@ -179,7 +192,7 @@ func agentEnroll(args []string, dir, envMaster string, logger *slog.Logger, stdo
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "Enrolled as agent %q (id %d). Start it with: statusly agent run\n", a.Name, a.ID)
+	_, _ = fmt.Fprintf(stdout, "Enrolled as agent %q (id %d). %s\n", a.Name, a.ID, startHint(dockerHost))
 	return nil
 }
 

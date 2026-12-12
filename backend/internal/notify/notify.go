@@ -55,6 +55,9 @@ const (
 	MasterUnreachable Kind = "master_unreachable"
 	// MasterReachable: such an agent reaches the master again.
 	MasterReachable Kind = "master_reachable"
+	// ExportFailed: a scheduled export failed; Reason says why. It goes to
+	// the default channels.
+	ExportFailed Kind = "export_failed"
 )
 
 // Event is what happened. It is stored in the notifications outbox as
@@ -69,7 +72,8 @@ type Event struct {
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
 	// Agent is the agent the event is about, if any.
 	Agent *Agent `json:"agent,omitempty"`
-	// Reason says why a monitor went down: its last check's message.
+	// Reason says why a monitor went down (its last check's message), or
+	// why a scheduled export failed.
 	Reason string `json:"reason,omitempty"`
 	// DowntimeSeconds is how long a monitor that came back up was down.
 	DowntimeSeconds int64 `json:"downtime_seconds,omitempty"`
@@ -219,6 +223,8 @@ func Render(ev Event, site Site) Message {
 		} else {
 			msg.Text = fmt.Sprintf(t.hostUnreachableReason, agentName(ev), ev.Reason)
 		}
+	case ExportFailed:
+		msg.Text = fmt.Sprintf(t.exportFailed, ev.Reason)
 	case AgentOnline:
 		msg.Text = fmt.Sprintf(t.agentOnline, agentName(ev))
 		if ev.OfflineSeconds > 0 {
@@ -249,7 +255,8 @@ func agentName(ev Event) string {
 }
 
 // link is the page of the event's monitor, the maintenance page for a
-// maintenance window, the agents page for an agent, or the site.
+// maintenance window, the agents page for an agent, the transfer page for
+// a scheduled export, or the site.
 func link(publicURL string, ev Event) string {
 	if publicURL == "" {
 		return ""
@@ -264,6 +271,8 @@ func link(publicURL string, ev Event) string {
 		u, err = url.JoinPath(publicURL, "maintenance")
 	case ev.Agent != nil:
 		u, err = url.JoinPath(publicURL, "admin", "agents")
+	case ev.Kind == ExportFailed:
+		u, err = url.JoinPath(publicURL, "admin", "transfer")
 	default:
 		return publicURL
 	}

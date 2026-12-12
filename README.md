@@ -404,8 +404,9 @@ Three copies, kept apart: nightly dumps on the server, the same dumps in a bucke
 | Database dumps (`pg_dump -Fc`) | `BACKUP_DIR` on the server (default `./backups`) | the `backup` service |
 | The same dumps | an S3-compatible bucket in the EU, at another provider | the `offsite` service |
 | `.env`, with `APP_SECRET_KEY` | a password manager | you, with `scripts/env-backup.sh` |
+| [Scheduled exports](#scheduled-exports) (optional) | `BACKUP_DIR/exports`, and the bucket | the backend, on the schedule set at `/admin/transfer` |
 
-To move to another server instead, an [export](#export) is easier: one file that holds everything, secrets included, so the new server needs no copy of `APP_SECRET_KEY`.
+To move to another server instead, an [export](#export) is easier: one file that holds everything, secrets included, so the new server needs no copy of `APP_SECRET_KEY`. [Scheduled exports](#scheduled-exports) keep a recent one next to the dumps.
 
 ### Dumps
 
@@ -413,11 +414,12 @@ To move to another server instead, an [export](#export) is easier: one file that
 
 * **Files.** `statusly-<UTC time>.dump`, readable by root only. A dump is written to a `.partial` file and renamed once `pg_restore --list` reads it back, so a `.dump` file is always complete. A failed dump is tried again 15 minutes later and old dumps are kept.
 * **Health.** After each good dump the service touches `BACKUP_DIR/.last-good`. When that file is more than 25 hours old the service turns unhealthy, so a stopped schedule shows up in `docker compose ps` and in any monitor that watches container health.
+* **The exports folder.** At every start the service also makes `BACKUP_DIR/exports` and gives it to the backend's user (65532), for [scheduled exports](#scheduled-exports). The backend mounts only that folder, so it can't touch the dumps.
 * **By hand.** `docker compose restart backup` makes a dump now. `docker compose logs backup` says when the next one runs.
 
 ### Offsite copy
 
-`offsite` (`scripts/offsite.sh`) checks every 5 minutes for a dump it hasn't copied yet, and copies it with `rclone copy --immutable` to `OFFSITE_BUCKET` (a bucket, optionally with a path: `statusly-backups/status.example.com`). It never deletes or overwrites: files removed on the server stay in the bucket, and a file that already exists there is never changed. Without `OFFSITE_BUCKET` it logs a warning once a day and does nothing else. After a failed copy it turns unhealthy until a later copy succeeds.
+`offsite` (`scripts/offsite.sh`) checks every 5 minutes for a dump or a [scheduled export](#scheduled-exports) (in `exports/`) it hasn't copied yet, and copies it with `rclone copy --immutable` to `OFFSITE_BUCKET` (a bucket, optionally with a path: `statusly-backups/status.example.com`). It never deletes or overwrites: files removed on the server stay in the bucket, and a file that already exists there is never changed. Without `OFFSITE_BUCKET` it logs a warning once a day and does nothing else. After a failed copy it turns unhealthy until a later copy succeeds.
 
 The remote comes from the `RCLONE_CONFIG_OFFSITE_*` variables in `.env` (see `.env.example`): type `s3` and the provider's endpoint, region and key. Compose passes only these to the container, not the rest of `.env`. Set up the bucket like this:
 
@@ -579,6 +581,11 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `retention_rollup_days` | `RETENTION_ROLLUP_DAYS` | `400` (90 to 3650): days the hourly and daily rollups are kept |
 | `vapid_private_key` | `VAPID_PRIVATE_KEY` | generated on first start; secret (see [Web push](#web-push)) |
 | `instance_key` | `INSTANCE_KEY` | generated on first start; secret: the Ed25519 key agents check a move with (see [Agents follow the move](#agents-follow-the-move)) |
+| `export_schedule` | `EXPORT_SCHEDULE` | `off` (`off`, `daily` or `weekly`; see [Scheduled exports](#scheduled-exports)) |
+| `export_time` | `EXPORT_TIME` | `04:00` (HH:MM in `time_zone`) |
+| `export_keep` | `EXPORT_KEEP` | `7` (1 to 365): scheduled export files kept on the server |
+| `export_include_history` | `EXPORT_INCLUDE_HISTORY` | `true` |
+| `export_passphrase` | `EXPORT_PASSPHRASE` | none; secret, at least 12 characters, required while the schedule is on |
 
 ## Accounts and sessions
 
@@ -1100,7 +1107,7 @@ A notification channel is a place alerts go to, such as a webhook, a Discord or 
 * **Types that need setting up.** A type that implements `notify.Availability` can be unavailable, as `email` is until email is set up. A new channel of it, or a change to it, answers `422` with the reason under `fields.type`. A channel made before keeps its type and can still be edited; its sends fail, and are retried, until the type is available again.
 * **Secrets in a config** are the settings the type names in `Secrets()`. They are stored encrypted with `crypt.Box` (context `notification_channel:<setting>`) and shown masked. To keep a secret when editing, leave it out; send `""` or `null` to remove it. Sending the mask back answers `422` under `config.<setting>`. A secret left out is filled in from the stored channel before `Validate` runs, so a type can require one, as Discord and Slack require their URL and Telegram its bot token.
 * **Channels of a monitor.** A monitor's `channel_ids` say which channels its alerts go to. A new monitor without `channel_ids` gets every channel with `is_default` set. A new channel is `enabled` and not a default. A disabled channel gets no alerts.
-* **Events.** A monitor going down (from `up`, `degraded` or `pending`) sends `monitor_down` with the reason of the failed check, and for a monitor with several [locations](#locations) the ones that are down. A monitor coming back from `down` (to `up`, or to `degraded`: no longer down by its rule) sends `monitor_up` with how long it was down. The first success after `pending` sends nothing, and neither does `degraded` from `up`. There is no separate flapping protection: a monitor's `retries` decide when it goes down. A monitor in maintenance sends nothing; a [maintenance window](#maintenance-windows) that asks for it sends `maintenance_started` and `maintenance_ended` once each, to every enabled channel of the monitors it covers. An [agent](#agents) that goes offline sends `agent_offline` (for a [publicly reachable](#publicly-reachable-agents) one `agent_offline_host_reachable` or `agent_offline_host_unreachable` instead), and `agent_online` when it calls again, once to every enabled channel of the monitors that run on it. An agent with [local alerts](#local-alerts) sends `master_unreachable` and `master_reachable` itself, to its local alert channels.
+* **Events.** A monitor going down (from `up`, `degraded` or `pending`) sends `monitor_down` with the reason of the failed check, and for a monitor with several [locations](#locations) the ones that are down. A monitor coming back from `down` (to `up`, or to `degraded`: no longer down by its rule) sends `monitor_up` with how long it was down. The first success after `pending` sends nothing, and neither does `degraded` from `up`. There is no separate flapping protection: a monitor's `retries` decide when it goes down. A monitor in maintenance sends nothing; a [maintenance window](#maintenance-windows) that asks for it sends `maintenance_started` and `maintenance_ended` once each, to every enabled channel of the monitors it covers. An [agent](#agents) that goes offline sends `agent_offline` (for a [publicly reachable](#publicly-reachable-agents) one `agent_offline_host_reachable` or `agent_offline_host_unreachable` instead), and `agent_online` when it calls again, once to every enabled channel of the monitors that run on it. An agent with [local alerts](#local-alerts) sends `master_unreachable` and `master_reachable` itself, to its local alert channels. A failed [scheduled export](#scheduled-exports) sends `export_failed`, with the reason, to every enabled default channel.
 * **Messages** are in the site's `default_language` (nl, en or de) and link to `<public_url>/monitors/{id}`.
 
 | Route | Who | What it does |
@@ -1151,11 +1158,12 @@ The `webhook` type sends every message as a `POST` with a JSON body.
 
 The body is `{"event", "monitor", "maintenance", "agent", "status", "message", "reason", "downtime_seconds", "time", "url"}`; the locations a monitor is down from, and an agent's "seen from … only", are in `message`:
 
-* `event` is `monitor_down`, `monitor_up`, `maintenance_started`, `maintenance_ended`, `agent_offline`, `agent_online`, `master_unreachable`, `master_reachable` or `test`.
-* `monitor` is `{"id", "name"}`, or `null` for a test, a maintenance window or an agent.
+* `event` is `monitor_down`, `monitor_up`, `maintenance_started`, `maintenance_ended`, `agent_offline`, `agent_online`, `master_unreachable`, `master_reachable`, `export_failed` or `test`.
+* `monitor` is `{"id", "name"}`, or `null` for a test, a maintenance window, an agent or a scheduled export.
 * `maintenance` is `{"id", "title"}` of the window for `maintenance_started` and `maintenance_ended`, and left out otherwise; `agent` is `{"id", "name"}` for `agent_offline`, `agent_online`, `master_unreachable` and `master_reachable`, and left out otherwise.
 * `message` is the text in the site's language; `time` is RFC 3339 in UTC.
-* `status`, `reason`, `downtime_seconds` and `url` are left out when empty; a maintenance event links to `/maintenance`, an agent event to `/admin/agents`.
+* `reason` is the failed check's message, or for `export_failed` why the export failed.
+* `status`, `reason`, `downtime_seconds` and `url` are left out when empty; a maintenance event links to `/maintenance`, an agent event to `/admin/agents`, `export_failed` to `/admin/transfer`.
 
 With a secret, the header `X-Statusly-Signature` is `sha256=` plus the hex HMAC-SHA256 of the raw body, keyed with the secret. Check it against the raw body, before parsing it, for example in Node:
 
@@ -1625,7 +1633,7 @@ The file only appears once it is complete; until then it is `<file>.partial`.
 
 * **What's in it.** Settings (also those set through the environment, except `PUBLIC_URL`, `POSTGRES_PASSWORD` and `APP_SECRET_KEY`, which each server sets for itself), users, monitors and their locations, status pages and their logos, notification channels, agents (with their credential hashes, so they keep working), the instance id and the instance key (so agents follow the move, see [Agents follow the move](#agents-follow-the-move)), incidents, maintenance windows, push subscriptions and the setup state.
 * **History** (check results, rollups, server metrics, monitor and agent events, the notification log) is included by default. Leave it out with `--no-history` or the checkbox for a much smaller file.
-* **Never in it.** Sessions, login attempts, sign-in and reset links, the setup token, the transfer code, the mail outbox and the housekeeping state. Everyone signs in again on the new server.
+* **Never in it.** Sessions, login attempts, sign-in and reset links, the setup token, the transfer code, the mail outbox, the housekeeping state and the record of scheduled exports. Everyone signs in again on the new server.
 * **Secrets.** Stored secrets (encrypted settings, channel and monitor secrets, push tokens) are decrypted into the file, so the new server can encrypt them under its own `APP_SECRET_KEY`. The whole file is encrypted, so without the passphrase it shows nothing, not even user emails. Keep the passphrase safe: nobody can open the file without it.
 * **One snapshot.** Every table is read in one `REPEATABLE READ READ ONLY` transaction with `COPY … TO STDOUT`, so the export is consistent while the app keeps running, and it needs no `pg_dump`. It streams: the backend holds one 8 MiB part and scrypt's 64 MiB at a time, however big the instance is. One export runs at a time; a second gets `409` with `"code": "export_running"`.
 * **The schema must be current.** An export from a database whose migrations don't match the binary is refused, and so is one whose secrets `APP_SECRET_KEY` can't open (`statusly check-db` lists them).
@@ -1633,6 +1641,25 @@ The file only appears once it is complete; until then it is `<file>.partial`.
 | Route | Who | What it does |
 | -- | -- | -- |
 | `POST /api/admin/transfer/export` | admin, CSRF (form field) | Streams an export file. A plain form post (`passphrase`, `history`, `csrf_token`), so the browser saves it to disk as it arrives. `422` with `fields` for a short passphrase. |
+
+### Scheduled exports
+
+The backend can also write a full export on a schedule, so a recent one is always at hand for a move or a full restore. In the production stack it goes to `BACKUP_DIR/exports` (mounted at `STATUSLY_EXPORT_DIR`), next to the nightly dumps, and `offsite` copies it to the bucket with them. The code lives in `backend/internal/transfer/schedule.go`.
+
+Admins set it up in the **Scheduled exports** card at `/admin/transfer`: the schedule (`off`, `daily` or `weekly`), the time, how many files to keep, whether to include history, and the passphrase. The same settings can come from `.env` (`EXPORT_*`, see [Settings](#settings)); they are then locked in the card.
+
+* **Files.** `statusly-<UTC time>.statusly`, readable by the backend's user only, written to a `.partial` file and renamed once complete. They are ordinary exports: [restore](#restore) one like any other. After each good export, the oldest files past `export_keep` are removed from the server; the copies in the bucket stay.
+* **When.** A housekeeping job (`scheduled_export`) looks every minute. A daily export runs once a day, within a minute of `export_time` in `time_zone`. A weekly one runs at `export_time` on the first day at least six days after the last good one. When the backend was down at that time, the export runs as soon as it is back. Turning the schedule on writes the first export within a minute when today's time has passed.
+* **The passphrase** is stored encrypted like other secrets and never shown again. Without it nobody can open the files: keep it in the password manager next to `.env`. The schedule can't be turned on without one.
+* **Failures.** A failed export is recorded and shown in the card with the reason, and `export_failed` goes to every enabled default channel (see [Notifications](#notifications)). A daily export is tried again the next day; a weekly one also the next day, until one succeeds. An export cut off by a shutdown runs again after the restart, without an alert.
+* **One at a time.** A download from the transfer page and a scheduled export never run together: the schedule waits a minute while a download runs, and a download gets `409` while the schedule writes. During a [move](#move-mode) the schedule pauses with the rest of housekeeping.
+* **Without an export directory** (`STATUSLY_EXPORT_DIR` unset, as in the dev stack), the card says so and the schedule can't be turned on.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/admin/transfer/scheduled` | admin | `{"available", "settings", "last_run", "next_run", "files"}`: the settings as `Describe` gives them; `last_run` is `{"started_at", "finished_at", "file", "size", "error"}` or `null`; `next_run` is `null` while the schedule is off; `files` are `{"name", "size", "created_at"}`, newest first |
+| `PUT /api/admin/transfer/scheduled` | admin, CSRF | `{"settings": {"key": value}}` with the `export_*` settings, `null` resets one → the same as `GET`. `422` with `fields` for an invalid value, for another setting, or for a save that would leave the schedule on without a passphrase or an export directory (nothing is saved then) |
+| `GET /api/admin/transfer/scheduled/{file}` | admin | Sends one scheduled export file. `404` for any other name |
 
 ### Move mode
 
@@ -1770,5 +1797,6 @@ Every table in the schema is listed in `backend/internal/transfer/tables.go`, ei
 | `prune_notifications` | 1 hour | Deletes sent and given-up notifications older than `retention_raw_days` |
 | `mark_agents_offline` | every tick (1 minute) | Takes agents that haven't called for 3 minutes offline (see [Syncing](#syncing)) |
 | `probe_agent_hosts` | every tick (1 minute) | Checks the hosts of agents that just went offline from outside and sends their offline alert (see [Publicly reachable agents](#publicly-reachable-agents)) |
+| `scheduled_export` | every tick (1 minute) | Writes a scheduled export when one is due (see [Scheduled exports](#scheduled-exports)). It has a runner of its own, so a long export doesn't hold up the jobs above |
 
 A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).

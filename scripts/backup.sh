@@ -2,7 +2,8 @@
 # The backup service in docker-compose.yml runs this in a postgres:16
 # container. It dumps the database with pg_dump -Fc when it starts and every
 # day at BACKUP_TIME in TIME_ZONE, into /backups (BACKUP_DIR on the host), and
-# removes dumps older than BACKUP_KEEP_DAYS. After each good dump it touches
+# removes dumps older than BACKUP_KEEP_DAYS. It also makes /backups/exports
+# for the backend's scheduled exports. After each good dump it touches
 # /backups/.last-good; the health check turns unhealthy when that file is
 # more than 25 hours old.
 #
@@ -46,6 +47,13 @@ esac
 
 # Dumps hold every secret in the database, encrypted or not: only root reads them.
 umask 077
+
+# The backend (the distroless nonroot user, 65532) writes its scheduled
+# exports into exports/, and nowhere else here. Compose makes the folder as
+# root when it mounts it before this runs, so hand it over every start.
+mkdir -p "$DIR/exports"
+chown 65532:65532 "$DIR/exports"
+chmod 700 "$DIR/exports"
 
 # Stop at once on docker stop, also while sleeping.
 trap 'log "stopping"; exit 0' TERM INT

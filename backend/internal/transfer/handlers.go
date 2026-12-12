@@ -3,6 +3,7 @@ package transfer
 import (
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -21,26 +22,36 @@ type Service struct {
 	src       Source
 	publicURL func() string
 	log       *slog.Logger
-	running   atomic.Bool
+	now       func() time.Time
+	// running is set while an export runs, downloaded or scheduled.
+	running atomic.Bool
+	// sched is set by UseSchedule.
+	sched *Schedule
 }
 
 // New returns the service. publicURL names the downloaded file.
 func New(pool *pgxpool.Pool, src Source, publicURL func() string, logger *slog.Logger) *Service {
-	return &Service{pool: pool, src: src, publicURL: publicURL, log: logger}
+	return &Service{pool: pool, src: src, publicURL: publicURL, log: logger, now: time.Now}
 }
 
 // AdminRoutes returns the /api/admin/transfer routes. Admins only.
 //
 // The export is a plain HTML form post (fields passphrase, history and
 // csrf_token), so the browser saves the answer to disk as it streams in.
+//
+// With UseSchedule, the /api/admin/transfer/scheduled routes too.
 func (s *Service) AdminRoutes(a *auth.Auth) map[string]http.Handler {
-	return map[string]http.Handler{
+	routes := map[string]http.Handler{
 		"POST /api/admin/transfer/export": a.RequireAdmin(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 			a.RequireFormCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				s.serveExport(w, r, u)
 			})).ServeHTTP(w, r)
 		}),
 	}
+	if s.sched != nil {
+		maps.Copy(routes, s.scheduleRoutes(a))
+	}
+	return routes
 }
 
 type apiError struct {

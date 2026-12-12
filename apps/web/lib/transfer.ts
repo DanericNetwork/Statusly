@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { request } from "./api";
 import { change, csrfToken } from "./session";
+import type { SettingInfo, SettingValue } from "./settings";
 
 export const EXPORT_URL = "/api/admin/transfer/export";
 
@@ -105,4 +106,46 @@ export function discardTransferCode(): Promise<TransferCodeStatus> {
 // Whether a transfer runs and the page should keep polling.
 export function transferRunning(status: TransferCodeStatus): boolean {
   return status.state === "ready" || status.state === "sending" || status.state === "waiting";
+}
+
+// Scheduled exports (internal/transfer/schedule.go): the backend writes a
+// full export into the export directory on a schedule, next to the nightly
+// dumps. Admins set the schedule here and download the files.
+export const SCHEDULED_URL = "/api/admin/transfer/scheduled";
+
+export type ScheduledRun = {
+  started_at: string;
+  // Null while it runs.
+  finished_at: string | null;
+  file: string | null;
+  size: number | null;
+  error: string | null;
+};
+
+export type ScheduledFile = { name: string; size: number; created_at: string };
+
+export type ScheduleView = {
+  // False when the server has no export directory (STATUSLY_EXPORT_DIR).
+  available: boolean;
+  settings: SettingInfo[];
+  last_run: ScheduledRun | null;
+  // Null while the schedule is off.
+  next_run: string | null;
+  // Newest first.
+  files: ScheduledFile[];
+  files_error?: string;
+};
+
+export function getSchedule(): Promise<ScheduleView> {
+  return request<ScheduleView>("GET", SCHEDULED_URL);
+}
+
+// A null value resets a setting to its default. A 422 answer has `fields`.
+export function saveSchedule(settings: Record<string, SettingValue | null>): Promise<ScheduleView> {
+  return change<ScheduleView>("PUT", SCHEDULED_URL, { settings });
+}
+
+// A plain link: the browser saves the file as it streams in.
+export function scheduledFileURL(name: string): string {
+  return `${SCHEDULED_URL}/${encodeURIComponent(name)}`;
 }

@@ -792,6 +792,27 @@
     "failed": "De export kon niet starten. Probeer het opnieuw.",
     "finalNote": "Deze server staat in verhuismodus, dus dit is de laatste export: hij bevat alles tot aan de verhuizing en het bestand is gemarkeerd als laatste."
   },
+  "ScheduledExports": {
+    "title": "Geplande exports",
+    "description": "Houd een recente export op deze server, naast de nachtelijke databasedumps, klaar voor een verhuizing of een volledig herstel. De bestanden gaan met de dumps mee naar de offsite bucket. Oudere bestanden worden alleen van deze server verwijderd.",
+    "unavailable": "Deze server heeft geen map voor geplande exports. In de productiestack schrijft de backend ze naar BACKUP_DIR/exports (STATUSLY_EXPORT_DIR).",
+    "loadFailed": "De geplande exports konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "lastFailed": "De geplande export van {when} is mislukt",
+    "lastRun": "Laatste export",
+    "never": "Nog geen",
+    "running": "Bezig sinds {when}",
+    "failedAt": "Mislukt, {when}",
+    "nextRun": "Volgende export",
+    "off": "De planning staat uit",
+    "saved": "Planning opgeslagen.",
+    "filesTitle": "Bestanden op deze server",
+    "filesError": "De exportmap kon niet worden gelezen: {error}",
+    "noFiles": "Nog geen geplande exports.",
+    "fileCreated": "Gemaakt",
+    "fileSize": "Grootte",
+    "download": "Downloaden"
+  },
   "Move": {
     "title": "Verhuismodus",
     "active": "Aan",
@@ -1183,6 +1204,31 @@
     "retention_rollup_days": {
       "label": "Uptimegeschiedenis bewaren (dagen)",
       "description": "Hoe lang de uptimetotalen per uur en per dag bewaard blijven."
+    },
+    "export_schedule": {
+      "label": "Planning",
+      "description": "Hoe vaak er een volledige export wordt geschreven.",
+      "options": {
+        "off": "Uit",
+        "daily": "Dagelijks",
+        "weekly": "Wekelijks"
+      }
+    },
+    "export_time": {
+      "label": "Tijd",
+      "description": "UU:MM in de tijdzone van de site. Een wekelijkse export draait elke zeven dagen op deze tijd."
+    },
+    "export_keep": {
+      "label": "Te bewaren bestanden",
+      "description": "Hoeveel exportbestanden op deze server blijven. Kopieën in de offsite bucket worden nooit verwijderd."
+    },
+    "export_include_history": {
+      "label": "Geschiedenis meenemen",
+      "description": "Checkresultaten, samenvattingen, servermetrieken en het meldingenlogboek. Zonder die gegevens zijn de bestanden veel kleiner."
+    },
+    "export_passphrase": {
+      "label": "Wachtwoordzin",
+      "description": "Minstens 12 tekens, verplicht zolang de planning aan staat. Bewaar hem in je wachtwoordmanager naast .env: zonder kan niemand de bestanden openen."
     },
     "tests": {
       "email": "Stuur jezelf een testmail"

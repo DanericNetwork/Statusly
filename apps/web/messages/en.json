@@ -792,6 +792,27 @@
     "failed": "The export couldn't start. Try again.",
     "finalNote": "This server is in move mode, so this is the final export: it holds everything up to the move, and the file is marked final."
   },
+  "ScheduledExports": {
+    "title": "Scheduled exports",
+    "description": "Keep a recent export on this server, next to the nightly database dumps, ready for a move or a full restore. The files go to the offsite bucket with the dumps. Older files are removed from this server only.",
+    "unavailable": "This server has no directory for scheduled exports. In the production stack the backend writes them to BACKUP_DIR/exports (STATUSLY_EXPORT_DIR).",
+    "loadFailed": "The scheduled exports couldn't be loaded.",
+    "retry": "Try again",
+    "lastFailed": "The scheduled export of {when} failed",
+    "lastRun": "Last export",
+    "never": "None yet",
+    "running": "Running since {when}",
+    "failedAt": "Failed, {when}",
+    "nextRun": "Next export",
+    "off": "The schedule is off",
+    "saved": "Schedule saved.",
+    "filesTitle": "Files on this server",
+    "filesError": "The export directory couldn't be read: {error}",
+    "noFiles": "No scheduled exports yet.",
+    "fileCreated": "Made",
+    "fileSize": "Size",
+    "download": "Download"
+  },
   "Move": {
     "title": "Move mode",
     "active": "On",
@@ -1183,6 +1204,31 @@
     "retention_rollup_days": {
       "label": "Keep uptime history (days)",
       "description": "How long the hourly and daily uptime totals are kept."
+    },
+    "export_schedule": {
+      "label": "Schedule",
+      "description": "How often a full export is written.",
+      "options": {
+        "off": "Off",
+        "daily": "Daily",
+        "weekly": "Weekly"
+      }
+    },
+    "export_time": {
+      "label": "Time",
+      "description": "HH:MM in the site's time zone. A weekly export runs at this time every seven days."
+    },
+    "export_keep": {
+      "label": "Files to keep",
+      "description": "How many export files stay on this server. Copies in the offsite bucket are never removed."
+    },
+    "export_include_history": {
+      "label": "Include history",
+      "description": "Check results, rollups, server metrics and the notification log. Without them the files are much smaller."
+    },
+    "export_passphrase": {
+      "label": "Passphrase",
+      "description": "At least 12 characters, required while the schedule is on. Keep it in your password manager next to .env: without it, nobody can open the files."
     },
     "tests": {
       "email": "Send a test mail to yourself"

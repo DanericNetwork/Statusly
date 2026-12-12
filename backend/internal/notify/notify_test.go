@@ -31,6 +31,7 @@ func TestRenderText(t *testing.T) {
 	back := Event{Kind: AgentOnline, At: at, Agent: office}
 	backAfter := Event{Kind: AgentOnline, At: at, Agent: office, OfflineSeconds: 720, Host: HostReachable}
 	backDown := Event{Kind: AgentOnline, At: at, Agent: office, OfflineSeconds: 3600, Host: HostUnreachable}
+	exportFailed := Event{Kind: ExportFailed, At: at, Reason: "export_passphrase is not set"}
 
 	tests := []struct {
 		language string
@@ -78,6 +79,9 @@ func TestRenderText(t *testing.T) {
 		{"nl", backAfter, "", "Agent Office is weer online. Hij was 12 minuten offline. Zijn host bleef bereikbaar."},
 		{"de", hostDown, "", "Agent Office ist offline und sein Host ist nicht erreichbar. Der Server ist wahrscheinlich ausgefallen."},
 		{"de", backDown, "", "Agent Office ist wieder online. Er war 1 Stunde offline. Sein Host war nicht erreichbar."},
+		{"en", exportFailed, "", "The scheduled export failed: export_passphrase is not set. Check the transfer page."},
+		{"nl", exportFailed, "", "De geplande export is mislukt: export_passphrase is not set. Kijk op de pagina Verhuizen."},
+		{"de", exportFailed, "", "Der geplante Export ist fehlgeschlagen: export_passphrase is not set. Siehe die Seite Umzug."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.language+"/"+string(tt.ev.Kind), func(t *testing.T) {

@@ -262,7 +262,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:    logger,
 	})
 	transferSrc := transfer.Source{Box: box, Checks: checks, Notifiers: notifiers, Getenv: getenv, Version: version}
-	transfers := transfer.New(pool, transferSrc, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
+	transfers := transfer.New(pool, transferSrc, func() string { return settings.Get(cfg, settings.PublicURL) }, logger).
+		UseSchedule(transfer.Schedule{Settings: cfg, Dir: getenv(transfer.ExportDirEnv)})
 	restores := transfer.NewRestorer(ctx, pool, transferSrc, getenv(transfer.DirEnv), logger)
 	sender := transfer.NewSender(pool, transferSrc, moving, transfer.SenderConfig{
 		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
@@ -333,6 +334,13 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		// has its host checked in the same tick.
 		housekeeping.Job{Name: "probe_agent_hosts", Every: housekeeping.Tick / 2, Run: registry.ProbeHosts},
 	)
+	// Scheduled exports have a runner of their own: an export can take
+	// minutes, and the jobs above must not wait for it. Every tick, so it
+	// starts within a minute of export_time; RunSchedule works out whether
+	// one is due.
+	exportsHK := housekeeping.New(pool, logger,
+		housekeeping.Job{Name: "scheduled_export", Every: housekeeping.Tick / 2, Run: transfers.RunSchedule},
+	)
 	// Once the admin announced the new URL, agents are told to follow it.
 	moving.UseFollow(move.Follow{
 		Check:     ident.Check,
@@ -343,6 +351,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	// Not paused in move mode: it ends the move of a failed transfer.
 	background.Go(func() { sender.Run(ctx) })
 	background.Go(func() { hk.PauseWhile(moving.Moving).Run(ctx) })
+	background.Go(func() { exportsHK.PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() { mailer.Worker().PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() { alerts.Worker().PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() {

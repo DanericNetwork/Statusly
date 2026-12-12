@@ -23,6 +23,9 @@ RUN mkdir /out/agent-state
 # Where an export uploaded in the setup wizard waits until it is restored
 # (STATUSLY_TRANSFER_DIR); the transfer volume is mounted there.
 RUN mkdir /out/transfer
+# Where scheduled exports are written (STATUSLY_EXPORT_DIR); the production
+# stack mounts BACKUP_DIR/exports there.
+RUN mkdir /out/exports
 
 # Distroless: CA certificates and tzdata, no shell. Runs as nonroot (65532);
 # the binary belongs to root, so the app can't change its own code.
@@ -30,6 +33,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/statusly /usr/local/bin/statusly
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/agent-state /var/lib/statusly-agent
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/transfer /var/lib/statusly/transfer
+COPY --from=build --chown=65532:65532 --chmod=0700 /out/exports /var/lib/statusly/exports
 EXPOSE 8080
 ENTRYPOINT ["statusly"]
 CMD ["serve"]

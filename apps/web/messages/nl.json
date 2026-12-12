@@ -813,6 +813,50 @@
     "fileSize": "Grootte",
     "download": "Downloaden"
   },
+  "ConfigFile": {
+    "title": "Configuratiebestand",
+    "description": "Monitors, statuspagina's, meldingskanalen en onderhoudsvensters als leesbare JSON, voor sjablonen, testomgevingen of om de configuratie in git te bewaren. Zonder geheimen en zonder geschiedenis; gebruik voor een volledige kopie de export hierboven.",
+    "download": "Configuratiebestand downloaden",
+    "file": "Configuratiebestand importeren",
+    "fileHint": "Je ziet eerst wat er verandert, voordat er iets wordt geïmporteerd. Objecten worden gekoppeld op hun ref; er wordt niets verwijderd.",
+    "tooLarge": "Het bestand is groter dan 8 MB.",
+    "checking": "Bestand controleren…",
+    "checkFailed": "Het bestand kon niet worden gecontroleerd. Probeer het opnieuw.",
+    "problemsTitle": "Het bestand bevat fouten",
+    "problemsDescription": "Er is niets geïmporteerd. Verbeter deze plekken in het bestand en kies het opnieuw:",
+    "problemsWarnings": "Weggelaten, wat ze kan verklaren:",
+    "previewTitle": "Wat de import doet",
+    "empty": "Het bestand bevat niets om te importeren.",
+    "count": {
+      "create": "{n, plural, one {# nieuw} other {# nieuw}}",
+      "update": "{n, plural, one {# gewijzigd} other {# gewijzigd}}",
+      "unchanged": "{n, plural, one {# ongewijzigd} other {# ongewijzigd}}",
+      "skip": "{n, plural, one {# overgeslagen} other {# overgeslagen}}"
+    },
+    "nameColumn": "Naam",
+    "actionColumn": "Bij import",
+    "kind": {
+      "monitor": "Monitoren",
+      "status_page": "Statuspagina's",
+      "channel": "Meldingskanalen",
+      "maintenance_window": "Onderhoudsvensters"
+    },
+    "action": {
+      "create": "Nieuw",
+      "update": "Gewijzigd",
+      "unchanged": "Ongewijzigd",
+      "skip": "Overgeslagen"
+    },
+    "secretsTitle": "Geheimen die nog een waarde nodig hebben",
+    "secretsDescription": "Het bestand bevat geen geheimen. Vul deze daarna in de editor in, of zet de waarde op de getoonde plek in het bestand. Een kanaal dat niet werkt zonder zijn geheim wordt overgeslagen.",
+    "secret": "{name}: instelling {path}",
+    "warningsTitle": "Weggelaten",
+    "import": "{n, plural, one {# wijziging importeren} other {# wijzigingen importeren}}",
+    "nothingToImport": "Niets te importeren",
+    "cancel": "Annuleren",
+    "imported": "Geïmporteerd: {create} nieuw, {update} gewijzigd, {unchanged} ongewijzigd.",
+    "importFailed": "De import is mislukt. Er is niets veranderd. Probeer het opnieuw."
+  },
   "Move": {
     "title": "Verhuismodus",
     "active": "Aan",

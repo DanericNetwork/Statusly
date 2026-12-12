@@ -107,6 +107,17 @@ func (s *Service) replaceLayout(ctx context.Context, id int64, groups []groupInp
 	}
 	var layout []Group
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		layout, err = s.replaceLayoutIn(ctx, q, id, groups)
+		return err
+	})
+	return layout, err
+}
+
+// replaceLayoutIn is replaceLayout of normalized groups, in q's transaction.
+func (s *Service) replaceLayoutIn(ctx context.Context, q *store.Queries, id int64, groups []groupInput) ([]Group, error) {
+	var layout []Group
+	err := func() error {
 		if _, err := lock(ctx, q, id); err != nil {
 			return err
 		}
@@ -150,7 +161,7 @@ func (s *Service) replaceLayout(ctx context.Context, id int64, groups []groupInp
 		var err error
 		layout, err = readLayout(ctx, q, id)
 		return err
-	})
+	}()
 	return layout, err
 }
 

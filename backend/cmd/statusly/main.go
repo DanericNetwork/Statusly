@@ -36,6 +36,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/check/dockercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/configdoc"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/events"
@@ -74,14 +75,17 @@ Commands:
                statusly export --out <file> [--no-history]
   import       restore an export file into an empty database:
                statusly import <file>
+  config       export or import the config file, readable JSON without secrets:
+               statusly config export [--out <file>]
+               statusly config import [--dry-run] <file>
   healthcheck  call the local /healthz and exit 0 or 1
   agent        run checks for a master on another server ("statusly agent help")
   version      print the version
 
 Settings (environment):
-  DATABASE_URL    Postgres URL without the password (serve, migrate, check-db, export, import)
-  PGPASSWORD      Postgres password (serve, migrate, check-db, export, import)
-  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve, check-db, export, import)
+  DATABASE_URL    Postgres URL without the password (serve, migrate, check-db, export, import, config)
+  PGPASSWORD      Postgres password (serve, migrate, check-db, export, import, config)
+  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve, check-db, export, import, config)
   STATUSLY_EXPORT_PASSPHRASE  passphrase for export and import, at least 12 characters (asked when unset)
   STATUSLY_TRANSFER_DIR       where an export uploaded in the setup wizard waits (serve, default the temp dir)
   LISTEN_ADDR     address to listen on (default :8080)
@@ -123,6 +127,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		err = exportCommand(args[1:], logger, getenv, os.Stdin, stderr)
 	case "import":
 		err = importCommand(args[1:], logger, getenv, os.Stdin, stderr)
+	case "config":
+		err = configCommand(args[1:], logger, getenv, stdout)
 	case "healthcheck":
 		err = healthcheck(addr)
 	case "agent":
@@ -277,6 +283,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },
 		Logger:   logger,
 	})
+	configs := configdoc.New(configdoc.Deps{Pool: pool, Monitors: monitors, Channels: alerts, Pages: pages, Windows: windows}, logger)
 	registry := agents.New(pool, agents.Config{
 		Identity:    ident,
 		PublicURL:   func() string { return settings.Get(cfg, settings.PublicURL) },
@@ -372,7 +379,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
 		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a),
-		sender.AdminRoutes(a), sender.Routes(), ident.Routes()))
+		sender.AdminRoutes(a), sender.Routes(), ident.Routes(), configs.AdminRoutes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

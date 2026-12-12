@@ -329,6 +329,11 @@ func (s *Service) inTx(ctx context.Context, f func(q *store.Queries) error) erro
 // create stores a new channel. A validation problem, or a type that isn't
 // available yet, is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.NotificationChannel, error) {
+	return s.createIn(ctx, s.q, v)
+}
+
+// createIn is create through q, such as in a transaction.
+func (s *Service) createIn(ctx context.Context, q *store.Queries, v values) (store.NotificationChannel, error) {
 	v, fields, err := s.prepare(v, "", nil)
 	if err != nil {
 		return store.NotificationChannel{}, err
@@ -343,7 +348,7 @@ func (s *Service) create(ctx context.Context, v values) (store.NotificationChann
 	if err != nil {
 		return store.NotificationChannel{}, err
 	}
-	return s.q.CreateNotificationChannel(ctx, store.CreateNotificationChannelParams{
+	return q.CreateNotificationChannel(ctx, store.CreateNotificationChannelParams{
 		Name: v.name, Type: v.typ, Config: config, IsDefault: v.isDefault, Enabled: v.enabled, Now: s.now(),
 	})
 }
@@ -355,6 +360,17 @@ func (s *Service) create(ctx context.Context, v values) (store.NotificationChann
 func (s *Service) update(ctx context.Context, id int64, in input) (store.NotificationChannel, error) {
 	var row store.NotificationChannel
 	err := s.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		row, err = s.updateIn(ctx, q, id, in)
+		return err
+	})
+	return row, err
+}
+
+// updateIn is update in q's transaction.
+func (s *Service) updateIn(ctx context.Context, q *store.Queries, id int64, in input) (store.NotificationChannel, error) {
+	var row store.NotificationChannel
+	err := func() error {
 		old, err := q.GetNotificationChannelForUpdate(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
@@ -387,7 +403,7 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Notific
 			ID: id, Name: v.name, Type: v.typ, Config: config, IsDefault: v.isDefault, Enabled: v.enabled, Now: s.now(),
 		})
 		return err
-	})
+	}()
 	return row, err
 }
 

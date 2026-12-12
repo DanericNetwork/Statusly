@@ -836,19 +836,28 @@ func (s *Service) pause(ctx context.Context, id int64) (store.Monitor, error) {
 		if err == nil && old.HostOfAgent != nil {
 			return errHostMonitor
 		}
-		if err != nil || old.Paused {
-			row = old
+		if err != nil {
 			return err
 		}
-		if row, err = q.PauseMonitor(ctx, store.PauseMonitorParams{ID: id, Now: now}); err != nil {
-			return err
-		}
-		if err := recordChange(ctx, q, id, old.Status, StatusPaused, now, ""); err != nil {
-			return err
-		}
-		return notifyChanged(ctx, q, id)
+		row, err = s.pauseIn(ctx, q, old, now)
+		return err
 	})
 	return row, err
+}
+
+// pauseIn is pause of the locked monitor old, in q's transaction.
+func (s *Service) pauseIn(ctx context.Context, q *store.Queries, old store.Monitor, now time.Time) (store.Monitor, error) {
+	if old.Paused {
+		return old, nil
+	}
+	row, err := q.PauseMonitor(ctx, store.PauseMonitorParams{ID: old.ID, Now: now})
+	if err != nil {
+		return row, err
+	}
+	if err := recordChange(ctx, q, old.ID, old.Status, StatusPaused, now, ""); err != nil {
+		return row, err
+	}
+	return row, notifyChanged(ctx, q, old.ID)
 }
 
 // resume starts a paused monitor over: pending, with its locations reset
@@ -862,21 +871,30 @@ func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
 		if err == nil && old.HostOfAgent != nil {
 			return errHostMonitor
 		}
-		if err != nil || !old.Paused {
-			row = old
-			return err
-		}
-		if row, err = q.ResumeMonitor(ctx, store.ResumeMonitorParams{ID: id, Now: now}); err != nil {
-			return err
-		}
-		err = q.ResetMonitorLocations(ctx, store.ResetMonitorLocationsParams{MonitorID: id, NextRunAt: s.firstRun(row, now)})
 		if err != nil {
 			return err
 		}
-		if err := recordChange(ctx, q, id, StatusPaused, StatusPending, now, ""); err != nil {
-			return err
-		}
-		return notifyChanged(ctx, q, id)
+		row, err = s.resumeIn(ctx, q, old, now)
+		return err
 	})
 	return row, err
+}
+
+// resumeIn is resume of the locked monitor old, in q's transaction.
+func (s *Service) resumeIn(ctx context.Context, q *store.Queries, old store.Monitor, now time.Time) (store.Monitor, error) {
+	if !old.Paused {
+		return old, nil
+	}
+	row, err := q.ResumeMonitor(ctx, store.ResumeMonitorParams{ID: old.ID, Now: now})
+	if err != nil {
+		return row, err
+	}
+	err = q.ResetMonitorLocations(ctx, store.ResetMonitorLocationsParams{MonitorID: old.ID, NextRunAt: s.firstRun(row, now)})
+	if err != nil {
+		return row, err
+	}
+	if err := recordChange(ctx, q, old.ID, StatusPaused, StatusPending, now, ""); err != nil {
+		return row, err
+	}
+	return row, notifyChanged(ctx, q, old.ID)
 }

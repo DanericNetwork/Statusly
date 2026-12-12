@@ -813,6 +813,50 @@
     "fileSize": "Size",
     "download": "Download"
   },
+  "ConfigFile": {
+    "title": "Config file",
+    "description": "Monitors, status pages, notification channels and maintenance windows as readable JSON, for templates, test setups or keeping the config in git. It holds no secrets and no history; for a full copy, use the export above.",
+    "download": "Download config file",
+    "file": "Import a config file",
+    "fileHint": "You see what changes before anything is imported. Objects are matched by their ref; nothing is deleted.",
+    "tooLarge": "The file is larger than 8 MB.",
+    "checking": "Checking the file…",
+    "checkFailed": "The file couldn't be checked. Try again.",
+    "problemsTitle": "The file has problems",
+    "problemsDescription": "Nothing was imported. Fix these places in the file and pick it again:",
+    "problemsWarnings": "Left out, which may explain them:",
+    "previewTitle": "What the import does",
+    "empty": "The file holds nothing to import.",
+    "count": {
+      "create": "{n, plural, one {# new} other {# new}}",
+      "update": "{n, plural, one {# changed} other {# changed}}",
+      "unchanged": "{n, plural, one {# unchanged} other {# unchanged}}",
+      "skip": "{n, plural, one {# skipped} other {# skipped}}"
+    },
+    "nameColumn": "Name",
+    "actionColumn": "On import",
+    "kind": {
+      "monitor": "Monitors",
+      "status_page": "Status pages",
+      "channel": "Notification channels",
+      "maintenance_window": "Maintenance windows"
+    },
+    "action": {
+      "create": "New",
+      "update": "Changed",
+      "unchanged": "Unchanged",
+      "skip": "Skipped"
+    },
+    "secretsTitle": "Secrets that still need a value",
+    "secretsDescription": "The file holds no secrets. Fill these in afterwards in the editor, or put the value in the file at the place shown. A channel that can't work without its secret is skipped.",
+    "secret": "{name}: setting {path}",
+    "warningsTitle": "Left out",
+    "import": "{n, plural, one {Import # change} other {Import # changes}}",
+    "nothingToImport": "Nothing to import",
+    "cancel": "Cancel",
+    "imported": "Imported: {create} new, {update} changed, {unchanged} unchanged.",
+    "importFailed": "The import failed. Nothing was changed. Try again."
+  },
   "Move": {
     "title": "Move mode",
     "active": "On",

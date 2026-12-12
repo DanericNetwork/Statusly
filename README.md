@@ -49,11 +49,12 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
   Dockerfile           production image: the standalone Next.js server
 backend/               Go module github.com/DanericNetwork/statusly/backend
-  cmd/statusly/        the one binary: serve, migrate, check-db, export, import, healthcheck, version, agent
+  cmd/statusly/        the one binary: serve, migrate, check-db, export, import, config, healthcheck, version, agent
   internal/server/     HTTP server, health probes, request log
   internal/database/   Postgres pool and migration runner
   internal/dbcheck/    checks that a database fits this build, for `statusly check-db` and the restore drill
   internal/transfer/   export files: the whole instance in one encrypted file, and restoring one on another server
+  internal/configdoc/  the config file: monitors, status pages, channels and maintenance windows as readable JSON
   internal/move/       move mode: freezes the old master during a move, and tells agents the new URL
   internal/identity/   the instance identity: the Ed25519 key agents check a move with
   internal/settings/   the settings catalog: env, database or default, live reload
@@ -109,7 +110,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   Dockerfile           production image: serve, and agents with `agent run`
 scripts/               server bootstrap, backups, restore drill, install-agent.sh (an agent as a systemd service)
 deploy/agent/          compose.yml: an agent in Docker
-docs/                  deploy and server-move guides
+docs/                  deploy and server-move guides, and the JSON Schema of the config file
 .github/workflows/     CI checks and image releases
 docker-compose.yml     production stack
 compose.dev.yml        dev stack with hot reload
@@ -540,6 +541,8 @@ The backend is one binary, `statusly`:
 | `statusly check-db` | Checks that the schema has every migration of this release and that `APP_SECRET_KEY` opens every stored secret, prints one line per check and exits 0 when all pass, else 1. It changes nothing. The [restore drill](#restore-drill) runs it against a restored dump. |
 | `statusly export --out <file> [--no-history]` | Writes the whole instance to one encrypted file (see [Export](#export)). Reads one snapshot and changes nothing, so it is safe while `serve` runs. |
 | `statusly import <file>` | Restores an export file into an empty database (see [Restore](#restore)). Refuses a database that has data. |
+| `statusly config export [--out <file>]` | Writes the [config file](#config-file) to `<file>`, or to stdout. Reads one snapshot, so it is safe while `serve` runs. |
+| `statusly config import [--dry-run] [--json] <file>` | Imports a [config file](#config-file) in one transaction, and prints what it did; `--dry-run` only shows what it would do, `--json` prints the report as JSON. Exits 1 with the JSON path of each problem when the file is refused. Safe while `serve` runs. |
 | `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
 | `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
 | `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |
@@ -1784,6 +1787,55 @@ An age file ([age-encryption.org](https://age-encryption.org), passphrase recipi
 | `manifest.json` | Format and version, app version, schema version, instance id, creation time, the source's `public_url`, whether history is included, whether it is final (taken in [move mode](#move-mode)), every table with its columns, row count and parts, and the SHA-256 and size of every entry before it. It comes last because it holds their hashes. |
 
 Every table in the schema is listed in `backend/internal/transfer/tables.go`, either as exported (in restore order) or as excluded with a reason. A migration that adds a table must add it there: `TestEveryTableIsListed` fails otherwise, and an export refuses to run on a database with an unlisted table. Each instance has an id (the `instance` table, made by its migration), which the manifest names; a restored server keeps its own.
+
+## Config file
+
+The config file is readable JSON with the monitors, status pages, notification channels and maintenance windows, for templates, test setups or keeping the config in git. It holds no secrets and no history; for a full copy of an instance, use an [export](#export). The code lives in `backend/internal/configdoc`, and `docs/statusly.config.v1.schema.json` is a JSON Schema for it: put `"$schema": "<path to the schema>"` at the top of a file and an editor autocompletes and checks it (Statusly ignores the key).
+
+Admins download it and import one on `/admin/transfer`. An import shows a preview first: what it creates, updates, leaves unchanged or skips, which secrets still need values, and what it leaves out. Nothing changes until **Import** is pressed. On the server, the CLI does the same:
+
+```sh
+docker compose exec -T backend statusly config export > statusly-config.json
+docker compose cp statusly-config.json backend:/tmp/config.json
+docker compose exec backend statusly config import --dry-run /tmp/config.json
+docker compose exec backend statusly config import /tmp/config.json
+```
+
+```json
+{
+  "format": "statusly.config/v1",
+  "monitors": [
+    {"ref": "api", "name": "API", "type": "http", "config": {"url": "https://api.example.com/health"},
+     "master": true, "agents": ["Amsterdam"], "channels": ["ops"]}
+  ],
+  "status_pages": [
+    {"ref": "public", "title": "Example status", "published": true,
+     "groups": [{"name": "Services", "monitors": [{"monitor": "api", "display_name": "Public API"}]}]}
+  ],
+  "channels": [
+    {"ref": "ops", "name": "Ops", "type": "webhook",
+     "config": {"url": "https://hooks.example.com/ops", "secret": {"secret": true, "value": null}}}
+  ],
+  "maintenance_windows": [
+    {"ref": "weekly-patching", "title": "Weekly patching", "recurrence": "weekly",
+     "starts_at": "2026-12-14T02:00", "duration_minutes": 60, "monitors": ["api"]}
+  ]
+}
+```
+
+* **Refs.** Every object has a `ref`, which an import matches on. A status page's ref is its slug. For the others it is the slug of the name (a window's title): lower case, accents dropped, other characters a dash, with `-2`, `-3`, … when names repeat, in the order the objects were made. A file's refs must follow that rule, so that importing it again finds what it made; renaming an object in the file gives it a new ref, so the import adds it as a new object. Objects refer to each other by ref, and to agents by name (case ignored); `"master": true` means this server.
+* **Defaults.** A field left out takes the value a new object gets in the editor; an export writes every field. A monitor without `master` runs on this server unless it names agents. A monitor without `channels` gets the default channels when it is new and keeps its links when it is matched; a page without `groups` keeps its layout.
+* **Secrets.** A secret setting is exported as `{"secret": true, "value": null}`. On import, a value there (or a plain string in its place) is stored encrypted. Without one, a matched object keeps its stored secret and a new one has none, and the preview lists it under the secrets that still need values. A channel that can't work without its secret, such as a Discord webhook URL, is skipped. Push monitors get a new push URL.
+* **Not in it.** Monitors that check an agent's host (the agent's settings own them), status page logos and favicons, agents, incidents, users, settings and all history. An import deletes nothing.
+* **One transaction.** An import writes through the same code as the editors, so it validates and encrypts the same way, in one transaction: a refused file changes nothing. Each object is written in a savepoint; one that ends up the same as before is rolled back, so importing the same file twice changes nothing the second time, not even `updated_at`. The preview is the same import, rolled back.
+* **References that don't resolve.** An agent, channel or monitor that the file names but that doesn't exist (in the file or the instance) is left out, with a warning in the preview, never silently.
+* **Problems.** A file that can't be imported answers `422` with `"code": "invalid_config"` and the JSON path of each problem in `fields`, such as `"$.monitors[2].interval_seconds": "Use an interval of at least 20 seconds."`, and the warnings found before them.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/admin/config/export` | admin | Downloads the config file (`statusly-config-<date>.json`). |
+| `POST /api/admin/config/import/preview` | admin, CSRF | Takes a config file as the body (at most 8 MiB) and answers what importing it would do: `items` (each with `kind`, `ref`, `name`, `action` `create`/`update`/`unchanged`/`skip` and its JSON path `at`), `counts`, `secrets` and `warnings`. Changes nothing. `422` for a file with problems. |
+| `POST /api/admin/config/import` | admin, CSRF | Imports a config file and answers the same report, with `"applied": true`. `422` for a file with problems. |
 
 ## Background queues
 

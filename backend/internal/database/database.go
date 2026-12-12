@@ -7,11 +7,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	neturl "net/url"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -134,4 +137,90 @@ func newProvider(db *sql.DB) (*goose.Provider, error) {
 		return nil, fmt.Errorf("load migrations: %w", err)
 	}
 	return provider, nil
+}
+
+// Schema is how far a database's migrations are, next to the ones in this
+// binary.
+type Schema struct {
+	// Current is the newest migration applied to the database, 0 for none.
+	Current int64
+	// Newest is the newest migration in this binary.
+	Newest int64
+	// Missing lists the binary's migrations the database doesn't have,
+	// older ones included.
+	Missing []int64
+}
+
+// UpToDate reports whether the database has every migration of this binary
+// and none from a newer one.
+func (s Schema) UpToDate() bool {
+	return len(s.Missing) == 0 && s.Current == s.Newest
+}
+
+// Querier runs a query: a pool, a connection or a transaction.
+type Querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// ReadSchema reads goose's version table. Unlike Migrate and UpToDate it
+// never writes, not even goose's table when it is missing, so it is safe on
+// a read-only transaction.
+func ReadSchema(ctx context.Context, q Querier) (Schema, error) {
+	known, err := migrationVersions()
+	if err != nil {
+		return Schema{}, err
+	}
+	s := Schema{Newest: known[len(known)-1]}
+
+	var exists bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('goose_db_version') IS NOT NULL`).Scan(&exists); err != nil {
+		return Schema{}, fmt.Errorf("read the schema version: %w", err)
+	}
+	if !exists {
+		s.Missing = known
+		return s, nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT version_id FROM goose_db_version WHERE version_id > 0 AND is_applied`)
+	if err != nil {
+		return Schema{}, fmt.Errorf("read the schema version: %w", err)
+	}
+	applied, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return Schema{}, fmt.Errorf("read the schema version: %w", err)
+	}
+	have := make(map[int64]bool, len(applied))
+	for _, v := range applied {
+		have[v] = true
+		s.Current = max(s.Current, v)
+	}
+	for _, v := range known {
+		if !have[v] {
+			s.Missing = append(s.Missing, v)
+		}
+	}
+	return s, nil
+}
+
+// migrationVersions returns the versions of the embedded migrations, in
+// ascending order.
+func migrationVersions() ([]int64, error) {
+	files, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]int64, 0, len(files))
+	for _, f := range files {
+		v, err := goose.NumericComponent(f)
+		if err != nil {
+			return nil, fmt.Errorf("migration %s: %w", f, err)
+		}
+		versions = append(versions, v)
+	}
+	if len(versions) == 0 {
+		return nil, errors.New("no migrations embedded")
+	}
+	slices.Sort(versions)
+	return versions, nil
 }

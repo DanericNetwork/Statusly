@@ -2,6 +2,7 @@
 //
 //	serve        run the API (default for the Docker image)
 //	migrate      apply the database migrations and exit
+//	check-db     check the schema and that APP_SECRET_KEY opens every secret
 //	healthcheck  call the local /healthz and exit 0 or 1
 //	agent        run checks for a master on another server (agent.go)
 //
@@ -63,14 +64,15 @@ const usage = `Usage: statusly <command>
 Commands:
   serve        run the API
   migrate      apply the database migrations and exit
+  check-db     check the schema and that APP_SECRET_KEY opens every secret
   healthcheck  call the local /healthz and exit 0 or 1
   agent        run checks for a master on another server ("statusly agent help")
   version      print the version
 
 Settings (environment):
-  DATABASE_URL    Postgres URL without the password (serve, migrate)
-  PGPASSWORD      Postgres password (serve, migrate)
-  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve)
+  DATABASE_URL    Postgres URL without the password (serve, migrate, check-db)
+  PGPASSWORD      Postgres password (serve, migrate, check-db)
+  APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve, check-db)
   LISTEN_ADDR     address to listen on (default :8080)
   LOG_LEVEL       debug, info, warn or error (default info)
   SETUP_TOKEN     setup wizard token instead of the generated one (serve)
@@ -104,6 +106,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		err = serve(logger, level, addr, getenv)
 	case "migrate":
 		err = migrate(logger, getenv)
+	case "check-db":
+		err = checkDB(getenv, stdout)
 	case "healthcheck":
 		err = healthcheck(addr)
 	case "agent":

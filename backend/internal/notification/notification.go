@@ -38,9 +38,9 @@ import (
 // MaxNameLength bounds a channel's name.
 const MaxNameLength = 100
 
-// secretContext prefixes the encryption context of a channel's secrets, so
+// SecretContext prefixes the encryption context of a channel's secrets, so
 // a ciphertext only decrypts as the setting it was made for.
-const secretContext = "notification_channel:"
+const SecretContext = "notification_channel:"
 
 // Config is what the service reads from the site's settings, each time it
 // renders a message, so a change applies at once.
@@ -246,7 +246,7 @@ func (s *Service) secrets(typ string) crypt.ConfigSecrets {
 			paths = h.Secrets()
 		}
 	}
-	return crypt.ConfigSecrets{Box: s.box, Context: secretContext, Paths: paths}
+	return crypt.ConfigSecrets{Box: s.box, Context: SecretContext, Paths: paths}
 }
 
 // resolve completes a config that was sent with the secrets it leaves out,

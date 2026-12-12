@@ -19,8 +19,15 @@ import (
 // channel is the Postgres NOTIFY channel a write announces itself on.
 const channel = "settings_changed"
 
-// keyCheckText is what the secret_key_check row decrypts to.
-const keyCheckText = "statusly"
+// KeyCheckText is what the secret_key_check row decrypts to, under
+// KeyCheckContext.
+const (
+	KeyCheckText    = "statusly"
+	KeyCheckContext = "secret_key_check"
+)
+
+// SecretContext is the encryption context of an encrypted settings row.
+func SecretContext(key string) string { return "settings:" + key }
 
 // watchRetry is how long Watch waits before it reconnects.
 const watchRetry = time.Second
@@ -82,7 +89,7 @@ func Open(ctx context.Context, pool *pgxpool.Pool, box *crypt.Box, getenv func(s
 // checkKey stores a known text encrypted on first start and decrypts it on
 // every start after, so a changed key shows up at once, not on first use.
 func (s *Store) checkKey(ctx context.Context) error {
-	ct, err := s.box.Encrypt([]byte(keyCheckText), "secret_key_check")
+	ct, err := s.box.Encrypt([]byte(KeyCheckText), KeyCheckContext)
 	if err != nil {
 		return err
 	}
@@ -93,7 +100,7 @@ func (s *Store) checkKey(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read the key check: %w", err)
 	}
-	if plain, err := s.box.Decrypt(stored, "secret_key_check"); err != nil || string(plain) != keyCheckText {
+	if plain, err := s.box.Decrypt(stored, KeyCheckContext); err != nil || string(plain) != KeyCheckText {
 		return fmt.Errorf("%w: it is not the key this database was set up with", crypt.ErrDecrypt)
 	}
 	return nil
@@ -141,7 +148,7 @@ func (s *Store) decrypt(key string, value []byte) ([]byte, error) {
 	if err := json.Unmarshal(value, &ct); err != nil {
 		return nil, crypt.ErrDecrypt
 	}
-	return s.box.Decrypt(ct, "settings:"+key)
+	return s.box.Decrypt(ct, SecretContext(key))
 }
 
 // OnChange registers f to run after every reload, for code that must push a
@@ -200,7 +207,7 @@ func (s *Store) Set(ctx context.Context, key string, value json.RawMessage) erro
 		return err
 	}
 	if e.secret() {
-		ct, err := s.box.Encrypt(stored, "settings:"+key)
+		ct, err := s.box.Encrypt(stored, SecretContext(key))
 		if err != nil {
 			return err
 		}

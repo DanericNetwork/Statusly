@@ -13,10 +13,14 @@ import (
 // check. A client that edits a monitor leaves a secret out to keep it, and
 // sends "" or null to remove it.
 
-// secrets returns a type's secret settings. The context binds a stored
-// secret to its setting; it must not change, or stored secrets won't open.
+// ConfigSecretContext prefixes the encryption context of a config's secrets.
+// It binds a stored secret to its setting; it must not change, or stored
+// secrets won't open.
+const ConfigSecretContext = "monitor_config:" //nolint:gosec // an encryption context, not a credential
+
+// secrets returns a type's secret settings.
 func (s *Service) secrets(typ string) crypt.ConfigSecrets {
-	return crypt.ConfigSecrets{Box: s.box, Context: "monitor_config:", Paths: s.secretPaths(typ)}
+	return crypt.ConfigSecrets{Box: s.box, Context: ConfigSecretContext, Paths: s.secretPaths(typ)}
 }
 
 // secretPaths returns a type's secret settings, or nil.

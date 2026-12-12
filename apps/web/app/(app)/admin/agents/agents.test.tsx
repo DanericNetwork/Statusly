@@ -30,6 +30,8 @@ const PENDING: Omit<Agent, "id" | "name"> = {
   updated_at: "2026-12-01T10:00:00Z",
   host_check: null,
   host_probe: "",
+  moved_told_at: null,
+  reconnected: null,
 };
 
 const AMSTERDAM: Agent = {
@@ -364,6 +366,34 @@ describe("Agents", () => {
     expect(await within(dialog).findByText("Host unreachable: the server is probably down")).toBeInTheDocument();
     expect(within(dialog).getByText(/connection refused/)).toBeInTheDocument();
     expect(within(dialog).getByText("Agent offline")).toBeInTheDocument();
+  });
+
+  it("shows which agents were told about a move, and which reconnected after one", async () => {
+    mockBackend({
+      status: 200,
+      body: {
+        agents: [
+          { ...AMSTERDAM, moved_told_at: "2026-12-10T10:00:00Z", reconnected: true },
+          { ...BERLIN, status: "offline", enrolled_at: "2026-12-02T10:00:00Z", reconnected: false },
+        ],
+      },
+    });
+    renderWithProviders(<Agents />);
+    await screen.findByText("Amsterdam");
+
+    expect(within(row("Amsterdam")).getByText("Told about the move")).toBeInTheDocument();
+    expect(within(row("Amsterdam")).getByText("Reconnected")).toBeInTheDocument();
+    expect(within(row("Berlin")).getByText("Not reconnected yet")).toBeInTheDocument();
+    expect(within(row("Berlin")).queryByText("Told about the move")).not.toBeInTheDocument();
+
+    // Coming online is reconnecting.
+    act(() =>
+      FakeEventSource.latest().send(
+        "agent_state",
+        JSON.stringify({ agent_id: 2, name: "Berlin", from: "offline", to: "online", at: new Date().toISOString() }),
+      ),
+    );
+    expect(within(row("Berlin")).getByText("Reconnected")).toBeInTheDocument();
   });
 
   it("invites to add the first agent", async () => {

@@ -46,9 +46,15 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	restored, err := s.restoredAt(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	agents := make([]Agent, len(rows))
 	for i, row := range rows {
 		agents[i] = agentFrom(row, hosts[row.ID])
+		agents[i].Reconnected = reconnected(row, restored)
 	}
 	writeJSON(w, http.StatusOK, map[string][]Agent{"agents": agents})
 }

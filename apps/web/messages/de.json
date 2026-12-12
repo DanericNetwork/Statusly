@@ -771,7 +771,11 @@
     "localAlertsChannelsRequired": "Wähle mindestens einen Kanal, oder schalte lokale Meldungen aus.",
     "localAlertsSaved": "Lokale Meldungen für {name} sind gespeichert.",
     "hostCheck": "Öffentlich erreichbar",
-    "history": "Verlauf"
+    "history": "Verlauf",
+    "movedTold": "Über Umzug informiert",
+    "movedToldAt": "Neue Adresse mitgeteilt am {time}",
+    "reconnected": "Wieder verbunden",
+    "notReconnected": "Noch nicht verbunden"
   },
   "Transfer": {
     "title": "Umzug",
@@ -814,7 +818,24 @@
     "bannerLink": "Zu Umzug",
     "bannerMoved": "Dieser Server ist nach <link>{url}</link> umgezogen.",
     "bannerMovedBody": "Nutze ab jetzt den neuen Server. Hier ist alles schreibgeschützt.",
-    "movedTo": "Umgezogen nach <link>{url}</link>."
+    "movedTo": "Umgezogen nach <link>{url}</link>.",
+    "announceTitle": "Agents die neue Adresse mitteilen",
+    "announceDescription": "Sobald der Export auf dem neuen Server wiederhergestellt ist, gib seine URL ein. Dieser Server prüft, ob der neue dieselbe Instanz ist, und weist dann jeden Agent an, zu ihm zu wechseln. Agents müssen nicht neu registriert werden.",
+    "announceUrl": "URL des neuen Servers",
+    "announceUrlHint": "Nur nötig, wenn sich die Domain ändert. Zieht nur der DNS-Eintrag auf den neuen Server um, verbinden sich Agents von selbst neu.",
+    "announce": "Prüfen und Agents informieren",
+    "announceAgain": "Prüfen und Adresse ändern",
+    "announced": "Agents werden angewiesen, zum neuen Server zu wechseln.",
+    "announceFailed": "Das hat nicht geklappt. Versuche es erneut.",
+    "announcedTo": "Seit {since} werden Agents angewiesen, zu <link>{url}</link> zu wechseln.",
+    "announcedAgents": "<link>Die Agent-Seite</link> zeigt, welche Agents schon informiert sind.",
+    "announcedKeepRunning": "Lass diesen Server noch ein paar Tage laufen, damit Agents, die gerade offline sind, die neue Adresse erfahren, sobald sie wieder da sind.",
+    "announceErrors": {
+      "url": "Gib eine URL ein, die mit https:// oder http:// beginnt, etwa https://status.example.com.",
+      "same_url": "Das ist die URL dieses Servers. Ändert sich nur der DNS-Eintrag, verbinden sich Agents von selbst neu.",
+      "identity": "Der Server unter dieser URL konnte nicht beweisen, dass er diese Instanz ist. Stelle dort zuerst den Export wieder her und prüfe die URL.",
+      "not_moving": "Es läuft kein Umzug mehr."
+    }
   },
   "HostCheck": {
     "title": "Öffentlich erreichbar: {name}",

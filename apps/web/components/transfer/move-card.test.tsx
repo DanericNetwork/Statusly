@@ -128,4 +128,40 @@ describe("MoveCard", () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("The move couldn't start. Try again."));
     expect(screen.getByRole("button", { name: "Start move" })).toBeInTheDocument();
   });
+
+  it("checks the new server's URL, then tells agents to follow it", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/auth/csrf") return new Response(JSON.stringify({ csrf_token: "csrf" }), { status: 200 });
+        const body = JSON.parse(String(init?.body)) as { url: string };
+        sent.push(body);
+        if (body.url === "https://wrong.example.com") {
+          return new Response(JSON.stringify({ error: "not this instance", code: "identity" }), { status: 422 });
+        }
+        return new Response(
+          JSON.stringify({ moving: true, since: SINCE, moved_to: body.url, announced_at: "2026-12-12T11:00:00Z" }),
+          { status: 200 },
+        );
+      }),
+    );
+    // A direct transfer reported its URL: the form starts with it.
+    const { user } = renderWithProviders(<Page initial={{ moving: true, since: SINCE, moved_to: "https://wrong.example.com" }} />);
+    const field = screen.getByRole("textbox", { name: "New server's URL" });
+    expect(field).toHaveValue("https://wrong.example.com");
+
+    await user.click(screen.getByRole("button", { name: "Check and tell agents" }));
+    expect(await screen.findByText(/didn't prove it is this instance/)).toBeInTheDocument();
+
+    await user.clear(field);
+    await user.type(field, "https://new.example.com");
+    await user.click(screen.getByRole("button", { name: "Check and tell agents" }));
+
+    expect(await screen.findByText(/agents are told to switch to/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://new.example.com" })).toHaveAttribute("href", "https://new.example.com");
+    expect(screen.getByRole("button", { name: "Check and change the address" })).toBeInTheDocument();
+    expect(sent).toEqual([{ url: "https://wrong.example.com" }, { url: "https://new.example.com" }]);
+    expect(toastSuccess).toHaveBeenCalledWith("Agents are told to switch to the new server.");
+  });
 });

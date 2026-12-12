@@ -544,6 +544,12 @@ func load(ctx context.Context, pool *pgxpool.Pool, src Source, c *Contents, r io
 	if err != nil {
 		return nil, fmt.Errorf("store the setup state: %w", err)
 	}
+	// The restored server is the same instance: agents check the id (and
+	// the instance key, a secret setting) before they follow a move here.
+	// An export too old to name one leaves this server's id.
+	if _, err := tx.Exec(ctx, `UPDATE instance SET id = COALESCE(NULLIF($1, '')::uuid, id), restored_at = now()`, m.InstanceID); err != nil {
+		return nil, fmt.Errorf("store the instance id: %w", err)
+	}
 	// A database serve never started on has no key check yet.
 	ct, err := src.Box.Encrypt([]byte(settings.KeyCheckText), settings.KeyCheckContext)
 	if err != nil {

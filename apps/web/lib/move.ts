@@ -13,8 +13,10 @@ export const MOVE_URL = "/api/admin/transfer/move";
 // The error code of a write refused during a move.
 export const MOVING_CODE = "moving";
 
-// moved_to is the new server's URL once a direct transfer to it finished.
-export type MoveState = { moving: boolean; since?: string; moved_to?: string };
+// moved_to is the new server's URL once a direct transfer to it finished,
+// or once an admin announced it; announced_at is when agents started being
+// told to follow it there.
+export type MoveState = { moving: boolean; since?: string; moved_to?: string; announced_at?: string };
 
 export const NOT_MOVING: MoveState = { moving: false };
 
@@ -32,4 +34,11 @@ export function startMove(): Promise<MoveState> {
 
 export function cancelMove(): Promise<MoveState> {
   return change<MoveState>("DELETE", MOVE_URL);
+}
+
+// announceMove checks that the server at url is this instance (it restored
+// this server's export), then tells agents to follow the master there.
+// Refused with code "url", "same_url", "identity" or "not_moving".
+export function announceMove(url: string): Promise<MoveState> {
+  return change<MoveState>("POST", "/api/admin/transfer/announce", { url });
 }

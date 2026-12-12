@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -37,10 +38,17 @@ const agentUsage = `Usage: statusly agent <command>
 Commands:
   enroll --master <url> --token <token>
                trade a one-time enrollment token for this agent's credential
+  set-master <url>
+               point this agent at its master's new address by hand, when
+               the old master is gone before the agent followed it; the new
+               master must prove it is the same instance
   run          check the monitors the master gives this agent, until SIGTERM
   healthcheck  exit 0 while "agent run" is alive, else 1
 
 Settings (environment):
+  STATUSLY_MASTER_URL        the master's URL for enroll when --master is left
+                             out; once enrolled, the URL in the state
+                             directory wins (the agent follows a move there)
   STATUSLY_AGENT_STATE_DIR   credential, result buffer and heartbeat
                              (default /var/lib/statusly-agent)
   STATUSLY_AGENT_BUFFER_DAYS keep results at most this many days while the
@@ -114,7 +122,9 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 	}
 	switch cmd {
 	case "enroll":
-		return agentEnroll(rest, dir, logger, stdout)
+		return agentEnroll(rest, dir, getenv(agent.MasterURLEnv), logger, stdout)
+	case "set-master":
+		return agentSetMaster(rest, dir, logger, stdout)
 	case "run":
 		if len(rest) > 0 {
 			return &usageError{msg: "agent run takes no arguments"}
@@ -138,6 +148,7 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 		return agent.Run(ctx, agent.Options{
 			StateDir: dir, Version: version, Checks: checks, Limits: limits, Logger: logger,
 			Containers: docker.Containers, Notifiers: alertTypes(), MasterGrace: grace,
+			MasterEnv: getenv(agent.MasterURLEnv),
 		})
 	case "healthcheck":
 		return agent.Healthcheck(dir, time.Now())
@@ -149,10 +160,10 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 	}
 }
 
-func agentEnroll(args []string, dir string, logger *slog.Logger, stdout io.Writer) error {
+func agentEnroll(args []string, dir, envMaster string, logger *slog.Logger, stdout io.Writer) error {
 	fs := flag.NewFlagSet("agent enroll", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	master := fs.String("master", "", "the master's URL")
+	master := fs.String("master", envMaster, "the master's URL")
 	token := fs.String("token", "", "the one-time enrollment token")
 	if err := fs.Parse(args); err != nil {
 		return &usageError{msg: "agent enroll: " + err.Error()}
@@ -169,6 +180,19 @@ func agentEnroll(args []string, dir string, logger *slog.Logger, stdout io.Write
 		return err
 	}
 	_, _ = fmt.Fprintf(stdout, "Enrolled as agent %q (id %d). Start it with: statusly agent run\n", a.Name, a.ID)
+	return nil
+}
+
+func agentSetMaster(args []string, dir string, logger *slog.Logger, stdout io.Writer) error {
+	if len(args) != 1 {
+		return &usageError{msg: "agent set-master takes the new master's URL"}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	if err := agent.SetMaster(ctx, agent.SetMasterOptions{StateDir: dir, Master: args[0], Version: version, Logger: logger}); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "This agent now uses the master at %s. Restart \"statusly agent run\" to switch.\n", strings.TrimRight(strings.TrimSpace(args[0]), "/"))
 	return nil
 }
 

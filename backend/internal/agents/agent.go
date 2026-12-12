@@ -33,6 +33,7 @@ func (s *Service) Routes() map[string]http.Handler {
 		"GET " + agentapi.ConfigPath:     s.RequireAgent(s.serveConfig),
 		"POST " + agentapi.ResultsPath:   s.RequireAgent(s.serveResults),
 		"PUT " + agentapi.ContainersPath: s.RequireAgent(s.serveContainers),
+		"GET " + agentapi.IdentityPath:   s.RequireAgent(s.serveIdentity),
 	}
 }
 
@@ -72,7 +73,7 @@ func (s *Service) serveEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.InfoContext(r.Context(), "agent enrolled", "agent_id", agent.ID, "name", agent.Name, "version", reported(rep.Version))
-	writeJSON(w, http.StatusOK, agentapi.Enrolled{Agent: agent, Credential: credential})
+	writeJSON(w, http.StatusOK, agentapi.Enrolled{Agent: agent, Credential: credential, Identity: s.identity(r.Context())})
 }
 
 // RequireAgent calls h with the agent whose credential is in the

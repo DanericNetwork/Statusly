@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"io"
@@ -39,6 +40,9 @@ const (
 	// masterMoving is move mode: every agent call answers 503 with code
 	// "moving" until the move is cancelled or the new master is up.
 	masterMoving
+	// masterMoved is a master that moved: every agent call answers 503
+	// with code "moved" and the signed new URL (see fakeMaster.moved).
+	masterMoved
 )
 
 // fakeMaster serves the agent API from memory, with the master's rules for
@@ -54,6 +58,11 @@ type fakeMaster struct {
 	ackedSeq int64
 	stored   []string // the messages of the results stored, in order
 	results  []agentapi.Result
+	// The instance identity (see follow_test.go): the key the master
+	// signs with, and what it answers in masterMoved.
+	instanceID string
+	key        ed25519.PrivateKey
+	moved      agentapi.MovedTo
 }
 
 func newFakeMaster(t *testing.T) *fakeMaster {
@@ -63,6 +72,9 @@ func newFakeMaster(t *testing.T) *fakeMaster {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+agentapi.ConfigPath, m.serveConfig)
 	mux.HandleFunc("POST "+agentapi.ResultsPath, m.serveResults)
+	mux.HandleFunc("GET "+agentapi.MePath, m.serveMe)
+	mux.HandleFunc("GET "+agentapi.IdentityPath, m.serveIdentity)
+	mux.HandleFunc("POST "+agentapi.ChallengePath, m.serveChallenge)
 	m.srv = httptest.NewServer(mux)
 	t.Cleanup(m.srv.Close)
 	return m
@@ -98,6 +110,10 @@ func (m *fakeMaster) serveConfig(w http.ResponseWriter, r *http.Request) {
 		writeMoving(w)
 		return
 	}
+	if mode == masterMoved {
+		m.writeMoved(w)
+		return
+	}
 	if r.Header.Get("If-None-Match") == `"`+cfg.Revision+`"` {
 		// The real master waits; a short wait keeps the poll loop calm.
 		time.Sleep(20 * time.Millisecond)
@@ -122,6 +138,10 @@ func (m *fakeMaster) serveResults(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.mode == masterMoving {
 		writeMoving(w)
+		return
+	}
+	if m.mode == masterMoved {
+		m.writeMovedLocked(w)
 		return
 	}
 	if r.UserAgent() != agentapi.UserAgent("test") {

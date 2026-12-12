@@ -771,7 +771,11 @@
     "localAlertsChannelsRequired": "Pick at least one channel, or turn local alerts off.",
     "localAlertsSaved": "Local alerts for {name} are saved.",
     "hostCheck": "Publicly reachable",
-    "history": "History"
+    "history": "History",
+    "movedTold": "Told about the move",
+    "movedToldAt": "Told the new address on {time}",
+    "reconnected": "Reconnected",
+    "notReconnected": "Not reconnected yet"
   },
   "Transfer": {
     "title": "Transfer",
@@ -814,7 +818,24 @@
     "bannerLink": "Go to Transfer",
     "bannerMoved": "This server moved to <link>{url}</link>.",
     "bannerMovedBody": "Use the new server from now on. Everything here is read-only.",
-    "movedTo": "Moved to <link>{url}</link>."
+    "movedTo": "Moved to <link>{url}</link>.",
+    "announceTitle": "Tell agents the new address",
+    "announceDescription": "Once the export is restored on the new server, enter its URL. This server checks that the new one is the same instance, then tells every agent to switch to it. Agents need no new enrollment.",
+    "announceUrl": "New server's URL",
+    "announceUrlHint": "Only needed when the domain changes. If only the DNS moves to the new server, agents reconnect by themselves.",
+    "announce": "Check and tell agents",
+    "announceAgain": "Check and change the address",
+    "announced": "Agents are told to switch to the new server.",
+    "announceFailed": "That didn't work. Try again.",
+    "announcedTo": "Since {since}, agents are told to switch to <link>{url}</link>.",
+    "announcedAgents": "<link>The agents page</link> shows which agents have been told.",
+    "announcedKeepRunning": "Keep this server running for a few days, so agents that are offline now still learn the new address when they come back.",
+    "announceErrors": {
+      "url": "Enter a URL that starts with https:// or http://, such as https://status.example.com.",
+      "same_url": "That is this server's own URL. When only the DNS changes, agents reconnect by themselves.",
+      "identity": "The server at that URL didn't prove it is this instance. Restore the export there first, and check the URL.",
+      "not_moving": "No move is under way anymore."
+    }
   },
   "HostCheck": {
     "title": "Publicly reachable: {name}",

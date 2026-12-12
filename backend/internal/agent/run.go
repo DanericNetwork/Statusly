@@ -44,6 +44,9 @@ type Options struct {
 	// agent alerts itself; zero means DefaultMasterGrace. It must be
 	// longer than a config poll waits.
 	MasterGrace time.Duration
+	// MasterEnv is STATUSLY_MASTER_URL, only to warn when it names another
+	// master than the state directory, which wins.
+	MasterEnv string
 	// HTTPClient calls the master; nil means a default one.
 	HTTPClient *http.Client
 	// PollWait is how long a config poll waits for a change; zero means
@@ -103,6 +106,11 @@ func Run(ctx context.Context, opts Options) error {
 		downSince:  map[int64]time.Time{},
 		monitors:   map[int64]agentapi.Monitor{},
 		wake:       make(chan struct{}, 1),
+		followed:   make(chan struct{}, 1),
+		masterEnv:  opts.MasterEnv,
+	}
+	if id, ok := cred.identity(); ok {
+		r.ident = &id
 	}
 	if r.pollWait <= 0 {
 		r.pollWait = agentapi.PollInterval
@@ -114,6 +122,10 @@ func Run(ctx context.Context, opts Options) error {
 	// down alerts after the grace period too.
 	r.contact.Store(time.Now().UnixNano())
 	r.log.Info("agent starting", "name", cred.AgentName, "master", cred.Master, "version", opts.Version)
+	if cred.FollowedFrom != "" {
+		r.log.Info("this agent followed the master to its new address", "from", cred.FollowedFrom, "at", cred.FollowedAt)
+	}
+	warnMasterEnv(r.log, opts.MasterEnv, cred.Master)
 	return r.run(ctx)
 }
 
@@ -160,6 +172,18 @@ type runner struct {
 
 	// wake tells the sender there are results.
 	wake chan struct{}
+	// followed tells the sender the agent followed the master to a new
+	// address, so it sends the buffer there at once.
+	followed chan struct{}
+
+	// masterEnv is STATUSLY_MASTER_URL (see MasterURLEnv).
+	masterEnv string
+	// The poller owns these: the instance identity kept (nil before the
+	// agent has it), when to ask the master for it again, and whether it
+	// warned that it can't follow a move without it.
+	ident            *agentapi.Identity
+	identityAt       time.Time
+	warnedNoIdentity bool
 }
 
 // pendingAlert is the alert of a buffered result.
@@ -434,6 +458,13 @@ func (r *runner) poll(ctx context.Context, revision string, configs chan<- agent
 			if ctx.Err() != nil {
 				return
 			}
+			if m, ok := movedTo(err); ok && r.follow(ctx, m) {
+				// Ask the new master at once, and send the buffer there.
+				reach = reachability{log: reach.log}
+				bo = backoff{}
+				signal(r.followed)
+				continue
+			}
 			reach.failed(err)
 			sleep(ctx, bo.next())
 			continue
@@ -441,6 +472,7 @@ func (r *runner) poll(ctx context.Context, revision string, configs chan<- agent
 		r.contact.Store(time.Now().UnixNano())
 		reach.ok()
 		bo = backoff{}
+		r.fetchIdentity(ctx)
 		if !changed {
 			continue
 		}
@@ -525,7 +557,9 @@ func (r *runner) send(ctx context.Context, fatal chan<- error) {
 				return
 			}
 			reach.failed(err)
-			sleep(ctx, bo.next())
+			if wait(ctx, bo.next(), r.followed) {
+				bo = backoff{}
+			}
 			continue
 		}
 		r.contact.Store(time.Now().UnixNano())
@@ -557,6 +591,8 @@ func (r *reachability) failed(err error) {
 		r.log.Debug("the master is still unreachable", "error", err)
 	case moving(err):
 		r.log.Warn("the master is moving to a new server; checks go on and results are kept until it is back")
+	case isMoved(err):
+		r.log.Warn("the master moved to a new server; checks go on and results are kept until the agent follows it", "error", err)
 	default:
 		r.log.Warn("the master is unreachable; checks go on and results are kept until it answers", "error", err)
 	}
@@ -590,6 +626,20 @@ func sleep(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-t.C:
 	}
+}
+
+// wait waits d, or less when ctx ends or ch fires; it reports whether ch
+// fired.
+func wait(ctx context.Context, d time.Duration, ch <-chan struct{}) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	case <-ch:
+		return true
+	}
+	return false
 }
 
 // signal sets a wake-up channel of capacity 1 without blocking.

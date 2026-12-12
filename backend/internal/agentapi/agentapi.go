@@ -59,6 +59,10 @@ type Agent struct {
 type Enrolled struct {
 	Agent      Agent  `json:"agent"`
 	Credential string `json:"credential"`
+	// Identity names the instance and its public key, which the agent
+	// keeps to check a move later. A master older than the key leaves it
+	// out.
+	Identity *Identity `json:"identity,omitempty"`
 }
 
 // Me is the answer of GET /api/agent/v1/me.

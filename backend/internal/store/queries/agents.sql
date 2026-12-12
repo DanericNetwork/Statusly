@@ -190,3 +190,11 @@ SELECT host_of_agent::bigint AS agent_id, id, type, config, status, status_since
 FROM monitors
 WHERE host_of_agent IS NOT NULL
 ORDER BY host_of_agent;
+
+-- name: MarkAgentToldMoved :one
+-- The old master told the agent with this credential where the master
+-- moved; first says it hadn't been told before.
+UPDATE agents a SET moved_told_at = COALESCE(a.moved_told_at, sqlc.arg(now))
+FROM (SELECT t.id, t.moved_told_at FROM agents t WHERE t.credential_hash = sqlc.arg(credential_hash) FOR UPDATE) b
+WHERE a.id = b.id
+RETURNING a.id, a.name, (b.moved_told_at IS NULL)::boolean AS first;

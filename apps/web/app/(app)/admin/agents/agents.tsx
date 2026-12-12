@@ -120,6 +120,7 @@ export function Agents() {
                       status: e.to,
                       last_seen_at: e.to === "online" ? e.at : a.last_seen_at,
                       host_probe: e.to === "online" ? "" : a.host_probe,
+                      reconnected: e.to === "online" && a.reconnected === false ? true : a.reconnected,
                     }
                   : a,
               ),
@@ -413,6 +414,22 @@ function AgentRow({ agent, ...actions }: AgentActionsProps) {
             {t(`statuses.${agent.status}`)}
           </Badge>
           {agent.host_check && <ReachabilityBadge reachability={reachability(agent.host_check.status, agent.host_probe)} />}
+          {agent.moved_told_at && (
+            <Badge
+              variant="secondary"
+              title={t("movedToldAt", {
+                time: format.dateTime(new Date(agent.moved_told_at), { dateStyle: "medium", timeStyle: "short" }),
+              })}
+            >
+              {t("movedTold")}
+            </Badge>
+          )}
+          {agent.reconnected === true && <Badge variant="secondary">{t("reconnected")}</Badge>}
+          {agent.reconnected === false && (
+            <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning">
+              {t("notReconnected")}
+            </Badge>
+          )}
         </div>
       </TableCell>
       <TableCell className="hidden sm:table-cell">

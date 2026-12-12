@@ -40,6 +40,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/database"
 	"github.com/DanericNetwork/statusly/backend/internal/events"
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
+	"github.com/DanericNetwork/statusly/backend/internal/identity"
 	"github.com/DanericNetwork/statusly/backend/internal/incident"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
@@ -237,6 +238,12 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	if err := pushes.EnsureKey(ctx); err != nil {
 		return err
 	}
+	// ident is the instance identity: agents keep its public key and follow
+	// a move only when it is signed with it.
+	ident := identity.New(pool, cfg, logger)
+	if err := ident.EnsureKey(ctx); err != nil {
+		return err
+	}
 	// notifiers holds the notification channel types. A channel of a type
 	// that isn't registered here is refused with 422.
 	notifiers := alertTypes()
@@ -270,6 +277,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:   logger,
 	})
 	registry := agents.New(pool, agents.Config{
+		Identity:    ident,
 		PublicURL:   func() string { return settings.Get(cfg, settings.PublicURL) },
 		Monitors:    monitors,
 		Maintenance: windows,
@@ -325,6 +333,12 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		// has its host checked in the same tick.
 		housekeeping.Job{Name: "probe_agent_hosts", Every: housekeeping.Tick / 2, Run: registry.ProbeHosts},
 	)
+	// Once the admin announced the new URL, agents are told to follow it.
+	moving.UseFollow(move.Follow{
+		Check:     ident.Check,
+		Agents:    registry.ServeMoved,
+		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
+	})
 	background.Go(func() { moving.Run(ctx) })
 	// Not paused in move mode: it ends the move of a failed transfer.
 	background.Go(func() { sender.Run(ctx) })
@@ -349,7 +363,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
 		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a),
-		sender.AdminRoutes(a), sender.Routes()))
+		sender.AdminRoutes(a), sender.Routes(), ident.Routes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

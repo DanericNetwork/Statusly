@@ -1,7 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PublicDay, PublicIncident, PublicStatusPage } from "@/lib/public-status";
+import { expectDocumentedHooks, THEME_VARIABLES } from "@/test/css-hooks";
 import { renderWithProviders } from "@/test/render";
 
 import { StatusPageView } from "./status-page-view";
@@ -98,6 +101,30 @@ describe("StatusPageView", () => {
       expect(screen.queryByText(/avg\./)).not.toBeInTheDocument();
     });
 
+    it("has every documented CSS hook", () => {
+      const full = renderWithProviders(
+        <StatusPageView
+          page={{ ...PAGE, style, logo_url: "/logo.svg" }}
+          toolbar={<span>Updated</span>}
+          historyHref="/status/acme/history"
+        />,
+      ).container;
+      // Pointing at a day of a bar shows its tooltip.
+      const bar = full.querySelector(".sl-bar-days");
+      if (bar) {
+        vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 900, 32));
+        fireEvent.pointerDown(bar, { clientX: 895 });
+      }
+      const empty = renderWithProviders(<StatusPageView page={{ ...PAGE, style, groups: [] }} />).container;
+
+      expectDocumentedHooks([full, empty], style);
+      const root = full.querySelector(".sl-page");
+      expect(root).toHaveAttribute("data-style", style);
+      expect(root).toHaveAttribute("data-theme", "light");
+      expect(full.querySelector(".sl-banner")).toHaveAttribute("data-status", "partial_outage");
+      expect(full.querySelector(".sl-incident")).toHaveAttribute("data-impact", "major");
+    });
+
     it("shows the incidents and maintenance above the monitors, and marks the monitors they affect", () => {
       renderWithProviders(<StatusPageView page={{ ...PAGE, style }} />);
       const notices = screen.getByRole("region", { name: "Incidents and maintenance" });
@@ -192,5 +219,19 @@ describe("StatusPageView", () => {
     // All days alike: a flat line through the middle.
     expect(api.querySelector("svg:not(.lucide) path")?.getAttribute("d")).toBe("M98.88 16L98.88 16L100 16");
     expect(legacy.querySelector("svg")).toBeNull();
+  });
+
+  it("takes its colours, corners and font from the documented theme variables", () => {
+    // The page's root sets every documented variable from the theme, and
+    // points the theme's tokens inside it back at them, so that overriding
+    // one restyles every style.
+    const css = readFileSync(join(import.meta.dirname, "../../app/globals.css"), "utf8");
+    const theme = css.slice(css.indexOf("@utility status-theme {"), css.indexOf("@utility label-caps"));
+    const defined = [...theme.matchAll(/^\s*(--sl-[a-z-]+):/gm)].map((m) => m[1]);
+    expect(defined.toSorted()).toEqual(THEME_VARIABLES.toSorted());
+    for (const variable of THEME_VARIABLES) expect(theme).toContain(`var(${variable})`);
+
+    const { container } = renderWithProviders(<StatusPageView page={PAGE} />);
+    expect(container.querySelector(".sl-page")).toHaveClass("status-theme");
   });
 });

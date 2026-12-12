@@ -110,7 +110,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   Dockerfile           production image: serve, and agents with `agent run`
 scripts/               server bootstrap, backups, restore drill, install-agent.sh (an agent as a systemd service)
 deploy/agent/          compose.yml: an agent in Docker
-docs/                  deploy and server-move guides, and the JSON Schema of the config file
+docs/                  deploy and server-move guides, the status page CSS hooks, and the JSON Schema of the config file
 .github/workflows/     CI checks and image releases
 docker-compose.yml     production stack
 compose.dev.yml        dev stack with hot reload
@@ -1387,6 +1387,7 @@ Save sends what changed: the settings with `PATCH`, the layout with `PUT …/lay
 * **The `bars` style** shows each group with one row per monitor: its status, uptime and (when shown) average response time, and a bar per day of history. Pointing at a day, or tapping it, shows its date, checks and the incidents that affected the monitor that day; screen readers get the uptime of the whole bar.
 * **The `list` style** is for pages with many monitors: one short row per monitor with its status dot, name and (when shown) uptime over the last 30 days, whatever the page's history.
 * **The `cards` style** shows each group as a grid of tiles: the monitor's name, status, uptime over the page's history and, when response times are shown, a sparkline of each day's average response time in the accent colour with the overall average under it. Days without one break the line. The grid follows the width it gets (one, two or three columns), so the editor's preview shows it as the public page would at that width.
+* **CSS hooks.** Every meaningful element has an `sl-` class (`sl-page`, `sl-banner`, `sl-monitor`, `sl-bar-day` and so on), state is in `data-status`, `data-style`, `data-theme`, `data-impact` and `data-state`, and the root sets theme variables (`--sl-up`, `--sl-down`, `--sl-degraded`, `--sl-maintenance`, `--sl-bg`, `--sl-fg`, `--sl-muted`, `--sl-accent`, `--sl-radius`, `--sl-font`) that every style takes its colours, corners and font from: the `status-theme` utility in `globals.css` gives them the theme's values on the root and points the theme's tokens back at them inside it. [docs/status-page-css.md](docs/status-page-css.md) lists them all with examples. They are a public contract for custom CSS: the Tailwind classes stay, the `sl-` classes sit next to them and nothing in Statusly styles with them, and renaming or removing one is a breaking change the release notes mention. The tests read the doc's tables: each style (`status-page-view.test.tsx`) and the history page (`history.test.tsx`) must have every documented class, and `globals.css` every documented variable, so a new hook goes in the doc and the markup together.
 * **History.** "Past incidents and maintenance" under the monitors opens `/status/<slug>/history` (`app/status/[slug]/history/`), in the page's own looks: the history, 20 entries per page with links to newer and older pages (`?page=`), each past incident with its whole timeline. An invalid `?page=` answers `404`.
 
 ## Incidents

@@ -2,36 +2,39 @@
 
 exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
 <div
-  class="dark bg-background text-foreground"
-  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+  class="sl-page dark status-theme"
+  data-style="bars"
+  data-theme="dark"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0);"
 >
   <div
-    class="h-1 bg-primary"
+    class="sl-accent-bar h-1 bg-primary"
   />
   <div
-    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+    class="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
   >
     <header
-      class="flex flex-col items-center gap-3 text-center"
+      class="sl-header flex flex-col items-center gap-3 text-center"
     >
       <h1
-        class="font-heading text-2xl font-medium tracking-tight text-balance"
+        class="sl-title font-heading text-2xl font-medium tracking-tight text-balance"
       >
         Acme Cloud
       </h1>
       <p
-        class="max-w-prose whitespace-pre-line text-muted-foreground"
+        class="sl-description max-w-prose whitespace-pre-line text-muted-foreground"
       >
         Our services.
       </p>
     </header>
     <div
-      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      class="sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      data-status="partial_outage"
       role="status"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert sl-banner-icon size-5 shrink-0"
         fill="none"
         height="24"
         stroke="currentColor"
@@ -61,17 +64,19 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
         />
       </svg>
       <p
-        class="font-medium"
+        class="sl-banner-text font-medium"
       >
         Some systems are down
       </p>
     </div>
     <section
       aria-label="Incidents and maintenance"
-      class="flex flex-col gap-3"
+      class="sl-notices flex flex-col gap-3"
     >
       <article
-        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        class="sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        data-impact="major"
+        data-state="identified"
       >
         <header
           class="flex flex-col gap-1"
@@ -103,13 +108,13 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Slow API responses
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-warning"
@@ -121,12 +126,12 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
           </p>
         </header>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects API
         </p>
         <div
-          class="flex flex-col gap-1.5"
+          class="sl-notice-update flex flex-col gap-1.5"
         >
           <div
             class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
@@ -153,7 +158,8 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
         </div>
       </article>
       <article
-        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        class="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        data-state="scheduled"
       >
         <header
           class="flex flex-col gap-1"
@@ -179,13 +185,13 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Database upgrade
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-maintenance"
@@ -194,46 +200,48 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
             </span>
           </p>
           <p
-            class="font-mono text-xs text-muted-foreground"
+            class="sl-notice-time font-mono text-xs text-muted-foreground"
           >
             Dec 13, 1:00 AM – 3:00 AM UTC
           </p>
         </header>
         <p
-          class="text-sm whitespace-pre-line"
+          class="sl-notice-description text-sm whitespace-pre-line"
         >
           The portal may be slow.
         </p>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects Customer portal and API
         </p>
       </article>
     </section>
     <div
-      class="flex flex-col gap-8"
+      class="sl-groups flex flex-col gap-8"
     >
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <h2
-          class="label-caps"
+          class="sl-group-name label-caps"
         >
           Websites
         </h2>
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex flex-col gap-3 p-4"
+            class="sl-monitor flex flex-col gap-3 p-4"
+            data-status="up"
           >
             <div
               class="flex items-center gap-3"
             >
               <span
                 aria-label="Operational"
-                class="relative inline-flex size-2.5 shrink-0"
+                class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                data-status="up"
                 role="img"
               >
                 <span
@@ -241,7 +249,7 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 truncate font-medium"
+                class="sl-monitor-name min-w-0 truncate font-medium"
               >
                 Customer portal
               </span>
@@ -249,298 +257,392 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 class="flex-1"
               />
               <span
-                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+                class="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
-                <span>
+                <span
+                  class="sl-latency"
+                >
                   avg. 120 ms
                 </span>
-                <span>
+                <span
+                  class="sl-uptime"
+                >
                   97.5% uptime
                 </span>
               </span>
             </div>
             <div
-              class="relative"
+              class="sl-bar relative"
             >
               <div
                 aria-label="Uptime in the last 90 days: 97.5%"
-                class="flex h-8 items-stretch gap-px"
+                class="sl-bar-days flex h-8 items-stretch gap-px"
                 role="img"
               >
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
               </div>
             </div>
             <div
-              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+              class="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
             >
               <span>
                 90 days ago
@@ -551,14 +653,16 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
             </div>
           </li>
           <li
-            class="flex flex-col gap-3 p-4"
+            class="sl-monitor flex flex-col gap-3 p-4"
+            data-status="down"
           >
             <div
               class="flex items-center gap-3"
             >
               <span
                 aria-label="Down"
-                class="relative inline-flex size-2.5 shrink-0"
+                class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                data-status="down"
                 role="img"
               >
                 <span
@@ -566,12 +670,13 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 truncate font-medium"
+                class="sl-monitor-name min-w-0 truncate font-medium"
               >
                 API
               </span>
               <span
-                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                class="sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                data-impact="major"
               >
                 <svg
                   aria-hidden="true"
@@ -602,298 +707,392 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 class="flex-1"
               />
               <span
-                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+                class="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
-                <span>
+                <span
+                  class="sl-latency"
+                >
                   avg. 300 ms
                 </span>
-                <span>
+                <span
+                  class="sl-uptime"
+                >
                   50% uptime
                 </span>
               </span>
             </div>
             <div
-              class="relative"
+              class="sl-bar relative"
             >
               <div
                 aria-label="Uptime in the last 90 days: 50%"
-                class="flex h-8 items-stretch gap-px"
+                class="sl-bar-days flex h-8 items-stretch gap-px"
                 role="img"
               >
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-destructive"
+                  class="sl-bar-day min-w-0 flex-1 bg-destructive"
+                  data-status="down"
                 />
               </div>
             </div>
             <div
-              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+              class="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
             >
               <span>
                 90 days ago
@@ -906,20 +1105,22 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
         </ul>
       </section>
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex flex-col gap-3 p-4"
+            class="sl-monitor flex flex-col gap-3 p-4"
+            data-status="maintenance"
           >
             <div
               class="flex items-center gap-3"
             >
               <span
                 aria-label="Under maintenance"
-                class="relative inline-flex size-2.5 shrink-0"
+                class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                data-status="maintenance"
                 role="img"
               >
                 <span
@@ -927,12 +1128,12 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 truncate font-medium"
+                class="sl-monitor-name min-w-0 truncate font-medium"
               >
                 Legacy
               </span>
               <span
-                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+                class="sl-maintenance-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
               >
                 <svg
                   aria-hidden="true"
@@ -957,291 +1158,381 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
                 class="flex-1"
               />
               <span
-                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+                class="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               />
             </div>
             <div
-              class="relative"
+              class="sl-bar relative"
             >
               <div
                 aria-label="No checks in the last 90 days"
-                class="flex h-8 items-stretch gap-px"
+                class="sl-bar-days flex h-8 items-stretch gap-px"
                 role="img"
               >
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
               </div>
             </div>
             <div
-              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+              class="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
             >
               <span>
                 90 days ago
@@ -1255,7 +1546,7 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
       </section>
     </div>
     <footer
-      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
     >
       Questions? Mail us.
     </footer>
@@ -1265,36 +1556,39 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
 
 exports[`StatusPageView > the bars style > renders in light mode 1`] = `
 <div
-  class="light bg-background text-foreground"
-  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+  class="sl-page light status-theme"
+  data-style="bars"
+  data-theme="light"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0);"
 >
   <div
-    class="h-1 bg-primary"
+    class="sl-accent-bar h-1 bg-primary"
   />
   <div
-    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+    class="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
   >
     <header
-      class="flex flex-col items-center gap-3 text-center"
+      class="sl-header flex flex-col items-center gap-3 text-center"
     >
       <h1
-        class="font-heading text-2xl font-medium tracking-tight text-balance"
+        class="sl-title font-heading text-2xl font-medium tracking-tight text-balance"
       >
         Acme Cloud
       </h1>
       <p
-        class="max-w-prose whitespace-pre-line text-muted-foreground"
+        class="sl-description max-w-prose whitespace-pre-line text-muted-foreground"
       >
         Our services.
       </p>
     </header>
     <div
-      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      class="sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      data-status="partial_outage"
       role="status"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert sl-banner-icon size-5 shrink-0"
         fill="none"
         height="24"
         stroke="currentColor"
@@ -1324,17 +1618,19 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
         />
       </svg>
       <p
-        class="font-medium"
+        class="sl-banner-text font-medium"
       >
         Some systems are down
       </p>
     </div>
     <section
       aria-label="Incidents and maintenance"
-      class="flex flex-col gap-3"
+      class="sl-notices flex flex-col gap-3"
     >
       <article
-        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        class="sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        data-impact="major"
+        data-state="identified"
       >
         <header
           class="flex flex-col gap-1"
@@ -1366,13 +1662,13 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Slow API responses
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-warning"
@@ -1384,12 +1680,12 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
           </p>
         </header>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects API
         </p>
         <div
-          class="flex flex-col gap-1.5"
+          class="sl-notice-update flex flex-col gap-1.5"
         >
           <div
             class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
@@ -1416,7 +1712,8 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
         </div>
       </article>
       <article
-        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        class="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        data-state="scheduled"
       >
         <header
           class="flex flex-col gap-1"
@@ -1442,13 +1739,13 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Database upgrade
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-maintenance"
@@ -1457,46 +1754,48 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
             </span>
           </p>
           <p
-            class="font-mono text-xs text-muted-foreground"
+            class="sl-notice-time font-mono text-xs text-muted-foreground"
           >
             Dec 13, 1:00 AM – 3:00 AM UTC
           </p>
         </header>
         <p
-          class="text-sm whitespace-pre-line"
+          class="sl-notice-description text-sm whitespace-pre-line"
         >
           The portal may be slow.
         </p>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects Customer portal and API
         </p>
       </article>
     </section>
     <div
-      class="flex flex-col gap-8"
+      class="sl-groups flex flex-col gap-8"
     >
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <h2
-          class="label-caps"
+          class="sl-group-name label-caps"
         >
           Websites
         </h2>
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex flex-col gap-3 p-4"
+            class="sl-monitor flex flex-col gap-3 p-4"
+            data-status="up"
           >
             <div
               class="flex items-center gap-3"
             >
               <span
                 aria-label="Operational"
-                class="relative inline-flex size-2.5 shrink-0"
+                class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                data-status="up"
                 role="img"
               >
                 <span
@@ -1504,7 +1803,7 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 truncate font-medium"
+                class="sl-monitor-name min-w-0 truncate font-medium"
               >
                 Customer portal
               </span>
@@ -1512,298 +1811,392 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 class="flex-1"
               />
               <span
-                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+                class="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
-                <span>
+                <span
+                  class="sl-latency"
+                >
                   avg. 120 ms
                 </span>
-                <span>
+                <span
+                  class="sl-uptime"
+                >
                   97.5% uptime
                 </span>
               </span>
             </div>
             <div
-              class="relative"
+              class="sl-bar relative"
             >
               <div
                 aria-label="Uptime in the last 90 days: 97.5%"
-                class="flex h-8 items-stretch gap-px"
+                class="sl-bar-days flex h-8 items-stretch gap-px"
                 role="img"
               >
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
               </div>
             </div>
             <div
-              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+              class="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
             >
               <span>
                 90 days ago
@@ -1814,14 +2207,16 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
             </div>
           </li>
           <li
-            class="flex flex-col gap-3 p-4"
+            class="sl-monitor flex flex-col gap-3 p-4"
+            data-status="down"
           >
             <div
               class="flex items-center gap-3"
             >
               <span
                 aria-label="Down"
-                class="relative inline-flex size-2.5 shrink-0"
+                class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                data-status="down"
                 role="img"
               >
                 <span
@@ -1829,12 +2224,13 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 truncate font-medium"
+                class="sl-monitor-name min-w-0 truncate font-medium"
               >
                 API
               </span>
               <span
-                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                class="sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                data-impact="major"
               >
                 <svg
                   aria-hidden="true"
@@ -1865,298 +2261,392 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 class="flex-1"
               />
               <span
-                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+                class="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               >
-                <span>
+                <span
+                  class="sl-latency"
+                >
                   avg. 300 ms
                 </span>
-                <span>
+                <span
+                  class="sl-uptime"
+                >
                   50% uptime
                 </span>
               </span>
             </div>
             <div
-              class="relative"
+              class="sl-bar relative"
             >
               <div
                 aria-label="Uptime in the last 90 days: 50%"
-                class="flex h-8 items-stretch gap-px"
+                class="sl-bar-days flex h-8 items-stretch gap-px"
                 role="img"
               >
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-success"
+                  class="sl-bar-day min-w-0 flex-1 bg-success"
+                  data-status="up"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-destructive"
+                  class="sl-bar-day min-w-0 flex-1 bg-destructive"
+                  data-status="down"
                 />
               </div>
             </div>
             <div
-              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+              class="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
             >
               <span>
                 90 days ago
@@ -2169,20 +2659,22 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
         </ul>
       </section>
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex flex-col gap-3 p-4"
+            class="sl-monitor flex flex-col gap-3 p-4"
+            data-status="maintenance"
           >
             <div
               class="flex items-center gap-3"
             >
               <span
                 aria-label="Under maintenance"
-                class="relative inline-flex size-2.5 shrink-0"
+                class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                data-status="maintenance"
                 role="img"
               >
                 <span
@@ -2190,12 +2682,12 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 />
               </span>
               <span
-                class="min-w-0 truncate font-medium"
+                class="sl-monitor-name min-w-0 truncate font-medium"
               >
                 Legacy
               </span>
               <span
-                class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+                class="sl-maintenance-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
               >
                 <svg
                   aria-hidden="true"
@@ -2220,291 +2712,381 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
                 class="flex-1"
               />
               <span
-                class="flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
+                class="sl-metrics flex shrink-0 items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums"
               />
             </div>
             <div
-              class="relative"
+              class="sl-bar relative"
             >
               <div
                 aria-label="No checks in the last 90 days"
-                class="flex h-8 items-stretch gap-px"
+                class="sl-bar-days flex h-8 items-stretch gap-px"
                 role="img"
               >
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
                 <span
-                  class="min-w-0 flex-1 bg-muted"
+                  class="sl-bar-day min-w-0 flex-1 bg-muted"
+                  data-status="none"
                 />
               </div>
             </div>
             <div
-              class="flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
+              class="sl-bar-legend flex justify-between font-mono text-[0.6875rem] text-muted-foreground"
             >
               <span>
                 90 days ago
@@ -2518,7 +3100,7 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
       </section>
     </div>
     <footer
-      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
     >
       Questions? Mail us.
     </footer>
@@ -2528,36 +3110,39 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
 
 exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
 <div
-  class="dark bg-background text-foreground"
-  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+  class="sl-page dark status-theme"
+  data-style="cards"
+  data-theme="dark"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0);"
 >
   <div
-    class="h-1 bg-primary"
+    class="sl-accent-bar h-1 bg-primary"
   />
   <div
-    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+    class="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
   >
     <header
-      class="flex flex-col items-center gap-3 text-center"
+      class="sl-header flex flex-col items-center gap-3 text-center"
     >
       <h1
-        class="font-heading text-2xl font-medium tracking-tight text-balance"
+        class="sl-title font-heading text-2xl font-medium tracking-tight text-balance"
       >
         Acme Cloud
       </h1>
       <p
-        class="max-w-prose whitespace-pre-line text-muted-foreground"
+        class="sl-description max-w-prose whitespace-pre-line text-muted-foreground"
       >
         Our services.
       </p>
     </header>
     <div
-      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      class="sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      data-status="partial_outage"
       role="status"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert sl-banner-icon size-5 shrink-0"
         fill="none"
         height="24"
         stroke="currentColor"
@@ -2587,17 +3172,19 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
         />
       </svg>
       <p
-        class="font-medium"
+        class="sl-banner-text font-medium"
       >
         Some systems are down
       </p>
     </div>
     <section
       aria-label="Incidents and maintenance"
-      class="flex flex-col gap-3"
+      class="sl-notices flex flex-col gap-3"
     >
       <article
-        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        class="sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        data-impact="major"
+        data-state="identified"
       >
         <header
           class="flex flex-col gap-1"
@@ -2629,13 +3216,13 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Slow API responses
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-warning"
@@ -2647,12 +3234,12 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
           </p>
         </header>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects API
         </p>
         <div
-          class="flex flex-col gap-1.5"
+          class="sl-notice-update flex flex-col gap-1.5"
         >
           <div
             class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
@@ -2679,7 +3266,8 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
         </div>
       </article>
       <article
-        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        class="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        data-state="scheduled"
       >
         <header
           class="flex flex-col gap-1"
@@ -2705,13 +3293,13 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Database upgrade
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-maintenance"
@@ -2720,31 +3308,31 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
             </span>
           </p>
           <p
-            class="font-mono text-xs text-muted-foreground"
+            class="sl-notice-time font-mono text-xs text-muted-foreground"
           >
             Dec 13, 1:00 AM – 3:00 AM UTC
           </p>
         </header>
         <p
-          class="text-sm whitespace-pre-line"
+          class="sl-notice-description text-sm whitespace-pre-line"
         >
           The portal may be slow.
         </p>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects Customer portal and API
         </p>
       </article>
     </section>
     <div
-      class="flex flex-col gap-8"
+      class="sl-groups flex flex-col gap-8"
     >
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <h2
-          class="label-caps"
+          class="sl-group-name label-caps"
         >
           Websites
         </h2>
@@ -2752,25 +3340,27 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
           class="@container"
         >
           <ul
-            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+            class="sl-monitors grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
           >
             <li
-              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+              class="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node"
+              data-status="up"
             >
               <div
                 class="flex min-w-0 flex-col gap-1"
               >
                 <span
-                  class="truncate font-medium"
+                  class="sl-monitor-name truncate font-medium"
                 >
                   Customer portal
                 </span>
                 <span
-                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                  class="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
-                    class="relative inline-flex size-2.5 shrink-0"
+                    class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                    data-status="up"
                   >
                     <span
                       class="relative inline-flex size-full rounded-full bg-success"
@@ -2780,7 +3370,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                 </span>
               </div>
               <p
-                class="font-mono text-sm tabular-nums"
+                class="sl-uptime font-mono text-sm tabular-nums"
               >
                 97.5% uptime
               </p>
@@ -2789,7 +3379,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
               >
                 <svg
                   aria-hidden="true"
-                  class="h-8 w-full overflow-visible text-primary"
+                  class="sl-sparkline h-8 w-full overflow-visible text-primary"
                   preserveAspectRatio="none"
                   viewBox="0 0 100 32"
                 >
@@ -2804,29 +3394,31 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                   />
                 </svg>
                 <p
-                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                  class="sl-latency font-mono text-xs text-muted-foreground tabular-nums"
                 >
                   avg. 120 ms
                 </p>
               </div>
             </li>
             <li
-              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+              class="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node"
+              data-status="down"
             >
               <div
                 class="flex min-w-0 flex-col gap-1"
               >
                 <span
-                  class="truncate font-medium"
+                  class="sl-monitor-name truncate font-medium"
                 >
                   API
                 </span>
                 <span
-                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                  class="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
-                    class="relative inline-flex size-2.5 shrink-0"
+                    class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                    data-status="down"
                   >
                     <span
                       class="relative inline-flex size-full rounded-full bg-destructive"
@@ -2835,7 +3427,8 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                   Down
                 </span>
                 <span
-                  class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                  class="sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                  data-impact="major"
                 >
                   <svg
                     aria-hidden="true"
@@ -2864,7 +3457,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                 </span>
               </div>
               <p
-                class="font-mono text-sm tabular-nums"
+                class="sl-uptime font-mono text-sm tabular-nums"
               >
                 50% uptime
               </p>
@@ -2873,7 +3466,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
               >
                 <svg
                   aria-hidden="true"
-                  class="h-8 w-full overflow-visible text-primary"
+                  class="sl-sparkline h-8 w-full overflow-visible text-primary"
                   preserveAspectRatio="none"
                   viewBox="0 0 100 32"
                 >
@@ -2888,7 +3481,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                   />
                 </svg>
                 <p
-                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                  class="sl-latency font-mono text-xs text-muted-foreground tabular-nums"
                 >
                   avg. 300 ms
                 </p>
@@ -2898,31 +3491,33 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
         </div>
       </section>
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <div
           class="@container"
         >
           <ul
-            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+            class="sl-monitors grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
           >
             <li
-              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+              class="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node"
+              data-status="maintenance"
             >
               <div
                 class="flex min-w-0 flex-col gap-1"
               >
                 <span
-                  class="truncate font-medium"
+                  class="sl-monitor-name truncate font-medium"
                 >
                   Legacy
                 </span>
                 <span
-                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                  class="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
-                    class="relative inline-flex size-2.5 shrink-0"
+                    class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                    data-status="maintenance"
                   >
                     <span
                       class="relative inline-flex size-full rounded-full bg-maintenance"
@@ -2932,7 +3527,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
                 </span>
               </div>
               <p
-                class="font-mono text-sm tabular-nums"
+                class="sl-uptime font-mono text-sm tabular-nums"
               >
                 No checks in the last 90 days
               </p>
@@ -2942,7 +3537,7 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
       </section>
     </div>
     <footer
-      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
     >
       Questions? Mail us.
     </footer>
@@ -2952,36 +3547,39 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
 
 exports[`StatusPageView > the cards style > renders in light mode 1`] = `
 <div
-  class="light bg-background text-foreground"
-  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+  class="sl-page light status-theme"
+  data-style="cards"
+  data-theme="light"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0);"
 >
   <div
-    class="h-1 bg-primary"
+    class="sl-accent-bar h-1 bg-primary"
   />
   <div
-    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+    class="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
   >
     <header
-      class="flex flex-col items-center gap-3 text-center"
+      class="sl-header flex flex-col items-center gap-3 text-center"
     >
       <h1
-        class="font-heading text-2xl font-medium tracking-tight text-balance"
+        class="sl-title font-heading text-2xl font-medium tracking-tight text-balance"
       >
         Acme Cloud
       </h1>
       <p
-        class="max-w-prose whitespace-pre-line text-muted-foreground"
+        class="sl-description max-w-prose whitespace-pre-line text-muted-foreground"
       >
         Our services.
       </p>
     </header>
     <div
-      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      class="sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      data-status="partial_outage"
       role="status"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert sl-banner-icon size-5 shrink-0"
         fill="none"
         height="24"
         stroke="currentColor"
@@ -3011,17 +3609,19 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
         />
       </svg>
       <p
-        class="font-medium"
+        class="sl-banner-text font-medium"
       >
         Some systems are down
       </p>
     </div>
     <section
       aria-label="Incidents and maintenance"
-      class="flex flex-col gap-3"
+      class="sl-notices flex flex-col gap-3"
     >
       <article
-        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        class="sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        data-impact="major"
+        data-state="identified"
       >
         <header
           class="flex flex-col gap-1"
@@ -3053,13 +3653,13 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Slow API responses
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-warning"
@@ -3071,12 +3671,12 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
           </p>
         </header>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects API
         </p>
         <div
-          class="flex flex-col gap-1.5"
+          class="sl-notice-update flex flex-col gap-1.5"
         >
           <div
             class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
@@ -3103,7 +3703,8 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
         </div>
       </article>
       <article
-        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        class="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        data-state="scheduled"
       >
         <header
           class="flex flex-col gap-1"
@@ -3129,13 +3730,13 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Database upgrade
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-maintenance"
@@ -3144,31 +3745,31 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
             </span>
           </p>
           <p
-            class="font-mono text-xs text-muted-foreground"
+            class="sl-notice-time font-mono text-xs text-muted-foreground"
           >
             Dec 13, 1:00 AM – 3:00 AM UTC
           </p>
         </header>
         <p
-          class="text-sm whitespace-pre-line"
+          class="sl-notice-description text-sm whitespace-pre-line"
         >
           The portal may be slow.
         </p>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects Customer portal and API
         </p>
       </article>
     </section>
     <div
-      class="flex flex-col gap-8"
+      class="sl-groups flex flex-col gap-8"
     >
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <h2
-          class="label-caps"
+          class="sl-group-name label-caps"
         >
           Websites
         </h2>
@@ -3176,25 +3777,27 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
           class="@container"
         >
           <ul
-            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+            class="sl-monitors grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
           >
             <li
-              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+              class="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node"
+              data-status="up"
             >
               <div
                 class="flex min-w-0 flex-col gap-1"
               >
                 <span
-                  class="truncate font-medium"
+                  class="sl-monitor-name truncate font-medium"
                 >
                   Customer portal
                 </span>
                 <span
-                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                  class="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
-                    class="relative inline-flex size-2.5 shrink-0"
+                    class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                    data-status="up"
                   >
                     <span
                       class="relative inline-flex size-full rounded-full bg-success"
@@ -3204,7 +3807,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                 </span>
               </div>
               <p
-                class="font-mono text-sm tabular-nums"
+                class="sl-uptime font-mono text-sm tabular-nums"
               >
                 97.5% uptime
               </p>
@@ -3213,7 +3816,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
               >
                 <svg
                   aria-hidden="true"
-                  class="h-8 w-full overflow-visible text-primary"
+                  class="sl-sparkline h-8 w-full overflow-visible text-primary"
                   preserveAspectRatio="none"
                   viewBox="0 0 100 32"
                 >
@@ -3228,29 +3831,31 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                   />
                 </svg>
                 <p
-                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                  class="sl-latency font-mono text-xs text-muted-foreground tabular-nums"
                 >
                   avg. 120 ms
                 </p>
               </div>
             </li>
             <li
-              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+              class="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node"
+              data-status="down"
             >
               <div
                 class="flex min-w-0 flex-col gap-1"
               >
                 <span
-                  class="truncate font-medium"
+                  class="sl-monitor-name truncate font-medium"
                 >
                   API
                 </span>
                 <span
-                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                  class="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
-                    class="relative inline-flex size-2.5 shrink-0"
+                    class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                    data-status="down"
                   >
                     <span
                       class="relative inline-flex size-full rounded-full bg-destructive"
@@ -3259,7 +3864,8 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                   Down
                 </span>
                 <span
-                  class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                  class="sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+                  data-impact="major"
                 >
                   <svg
                     aria-hidden="true"
@@ -3288,7 +3894,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                 </span>
               </div>
               <p
-                class="font-mono text-sm tabular-nums"
+                class="sl-uptime font-mono text-sm tabular-nums"
               >
                 50% uptime
               </p>
@@ -3297,7 +3903,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
               >
                 <svg
                   aria-hidden="true"
-                  class="h-8 w-full overflow-visible text-primary"
+                  class="sl-sparkline h-8 w-full overflow-visible text-primary"
                   preserveAspectRatio="none"
                   viewBox="0 0 100 32"
                 >
@@ -3312,7 +3918,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                   />
                 </svg>
                 <p
-                  class="font-mono text-xs text-muted-foreground tabular-nums"
+                  class="sl-latency font-mono text-xs text-muted-foreground tabular-nums"
                 >
                   avg. 300 ms
                 </p>
@@ -3322,31 +3928,33 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
         </div>
       </section>
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <div
           class="@container"
         >
           <ul
-            class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
+            class="sl-monitors grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3"
           >
             <li
-              class="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node"
+              class="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node"
+              data-status="maintenance"
             >
               <div
                 class="flex min-w-0 flex-col gap-1"
               >
                 <span
-                  class="truncate font-medium"
+                  class="sl-monitor-name truncate font-medium"
                 >
                   Legacy
                 </span>
                 <span
-                  class="flex items-center gap-2 text-sm text-muted-foreground"
+                  class="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground"
                 >
                   <span
                     aria-hidden="true"
-                    class="relative inline-flex size-2.5 shrink-0"
+                    class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+                    data-status="maintenance"
                   >
                     <span
                       class="relative inline-flex size-full rounded-full bg-maintenance"
@@ -3356,7 +3964,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
                 </span>
               </div>
               <p
-                class="font-mono text-sm tabular-nums"
+                class="sl-uptime font-mono text-sm tabular-nums"
               >
                 No checks in the last 90 days
               </p>
@@ -3366,7 +3974,7 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
       </section>
     </div>
     <footer
-      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
     >
       Questions? Mail us.
     </footer>
@@ -3376,36 +3984,39 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
 
 exports[`StatusPageView > the list style > renders in dark mode 1`] = `
 <div
-  class="dark bg-background text-foreground"
-  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+  class="sl-page dark status-theme"
+  data-style="list"
+  data-theme="dark"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0);"
 >
   <div
-    class="h-1 bg-primary"
+    class="sl-accent-bar h-1 bg-primary"
   />
   <div
-    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+    class="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
   >
     <header
-      class="flex flex-col items-center gap-3 text-center"
+      class="sl-header flex flex-col items-center gap-3 text-center"
     >
       <h1
-        class="font-heading text-2xl font-medium tracking-tight text-balance"
+        class="sl-title font-heading text-2xl font-medium tracking-tight text-balance"
       >
         Acme Cloud
       </h1>
       <p
-        class="max-w-prose whitespace-pre-line text-muted-foreground"
+        class="sl-description max-w-prose whitespace-pre-line text-muted-foreground"
       >
         Our services.
       </p>
     </header>
     <div
-      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      class="sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      data-status="partial_outage"
       role="status"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert sl-banner-icon size-5 shrink-0"
         fill="none"
         height="24"
         stroke="currentColor"
@@ -3435,17 +4046,19 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
         />
       </svg>
       <p
-        class="font-medium"
+        class="sl-banner-text font-medium"
       >
         Some systems are down
       </p>
     </div>
     <section
       aria-label="Incidents and maintenance"
-      class="flex flex-col gap-3"
+      class="sl-notices flex flex-col gap-3"
     >
       <article
-        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        class="sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        data-impact="major"
+        data-state="identified"
       >
         <header
           class="flex flex-col gap-1"
@@ -3477,13 +4090,13 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Slow API responses
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-warning"
@@ -3495,12 +4108,12 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
           </p>
         </header>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects API
         </p>
         <div
-          class="flex flex-col gap-1.5"
+          class="sl-notice-update flex flex-col gap-1.5"
         >
           <div
             class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
@@ -3527,7 +4140,8 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
         </div>
       </article>
       <article
-        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        class="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        data-state="scheduled"
       >
         <header
           class="flex flex-col gap-1"
@@ -3553,13 +4167,13 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Database upgrade
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-maintenance"
@@ -3568,43 +4182,45 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
             </span>
           </p>
           <p
-            class="font-mono text-xs text-muted-foreground"
+            class="sl-notice-time font-mono text-xs text-muted-foreground"
           >
             Dec 13, 1:00 AM – 3:00 AM UTC
           </p>
         </header>
         <p
-          class="text-sm whitespace-pre-line"
+          class="sl-notice-description text-sm whitespace-pre-line"
         >
           The portal may be slow.
         </p>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects Customer portal and API
         </p>
       </article>
     </section>
     <div
-      class="flex flex-col gap-8"
+      class="sl-groups flex flex-col gap-8"
     >
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <h2
-          class="label-caps"
+          class="sl-group-name label-caps"
         >
           Websites
         </h2>
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="sl-monitor flex items-center gap-3 px-4 py-2.5"
+            data-status="up"
           >
             <span
               aria-label="Operational"
-              class="relative inline-flex size-2.5 shrink-0"
+              class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+              data-status="up"
               role="img"
             >
               <span
@@ -3612,7 +4228,7 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 truncate text-sm font-medium"
+              class="sl-monitor-name min-w-0 truncate text-sm font-medium"
             >
               Customer portal
             </span>
@@ -3620,17 +4236,19 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               class="flex-1"
             />
             <span
-              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+              class="sl-uptime shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
               100% in 30 days
             </span>
           </li>
           <li
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="sl-monitor flex items-center gap-3 px-4 py-2.5"
+            data-status="down"
           >
             <span
               aria-label="Down"
-              class="relative inline-flex size-2.5 shrink-0"
+              class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+              data-status="down"
               role="img"
             >
               <span
@@ -3638,12 +4256,13 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 truncate text-sm font-medium"
+              class="sl-monitor-name min-w-0 truncate text-sm font-medium"
             >
               API
             </span>
             <span
-              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+              class="sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+              data-impact="major"
             >
               <svg
                 aria-hidden="true"
@@ -3674,7 +4293,7 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               class="flex-1"
             />
             <span
-              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+              class="sl-uptime shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
               50% in 30 days
             </span>
@@ -3682,17 +4301,19 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
         </ul>
       </section>
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="sl-monitor flex items-center gap-3 px-4 py-2.5"
+            data-status="maintenance"
           >
             <span
               aria-label="Under maintenance"
-              class="relative inline-flex size-2.5 shrink-0"
+              class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+              data-status="maintenance"
               role="img"
             >
               <span
@@ -3700,12 +4321,12 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 truncate text-sm font-medium"
+              class="sl-monitor-name min-w-0 truncate text-sm font-medium"
             >
               Legacy
             </span>
             <span
-              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+              class="sl-maintenance-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
             >
               <svg
                 aria-hidden="true"
@@ -3730,7 +4351,7 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
               class="flex-1"
             />
             <span
-              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+              class="sl-uptime shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
               No checks in the last 30 days
             </span>
@@ -3739,7 +4360,7 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
       </section>
     </div>
     <footer
-      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
     >
       Questions? Mail us.
     </footer>
@@ -3749,36 +4370,39 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
 
 exports[`StatusPageView > the list style > renders in light mode 1`] = `
 <div
-  class="light bg-background text-foreground"
-  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0); --ring: #2563eb;"
+  class="sl-page light status-theme"
+  data-style="list"
+  data-theme="light"
+  style="--primary: #2563eb; --primary-foreground: oklch(0.98 0 0);"
 >
   <div
-    class="h-1 bg-primary"
+    class="sl-accent-bar h-1 bg-primary"
   />
   <div
-    class="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
+    class="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6"
   >
     <header
-      class="flex flex-col items-center gap-3 text-center"
+      class="sl-header flex flex-col items-center gap-3 text-center"
     >
       <h1
-        class="font-heading text-2xl font-medium tracking-tight text-balance"
+        class="sl-title font-heading text-2xl font-medium tracking-tight text-balance"
       >
         Acme Cloud
       </h1>
       <p
-        class="max-w-prose whitespace-pre-line text-muted-foreground"
+        class="sl-description max-w-prose whitespace-pre-line text-muted-foreground"
       >
         Our services.
       </p>
     </header>
     <div
-      class="flex items-center gap-3 border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      class="sl-banner flex items-center gap-3 rounded-lg border p-4 shadow-node border-warning/40 bg-warning/10 [&_svg]:text-warning"
+      data-status="partial_outage"
       role="status"
     >
       <svg
         aria-hidden="true"
-        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert size-5 shrink-0"
+        class="lucide lucide-circle-exclamation-point lucide-alert-circle lucide-circle-alert sl-banner-icon size-5 shrink-0"
         fill="none"
         height="24"
         stroke="currentColor"
@@ -3808,17 +4432,19 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
         />
       </svg>
       <p
-        class="font-medium"
+        class="sl-banner-text font-medium"
       >
         Some systems are down
       </p>
     </div>
     <section
       aria-label="Incidents and maintenance"
-      class="flex flex-col gap-3"
+      class="sl-notices flex flex-col gap-3"
     >
       <article
-        class="flex flex-col gap-3 border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        class="sl-notice sl-incident flex flex-col gap-3 rounded-lg border border-l-4 bg-card p-4 shadow-node border-l-warning"
+        data-impact="major"
+        data-state="identified"
       >
         <header
           class="flex flex-col gap-1"
@@ -3850,13 +4476,13 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Slow API responses
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-warning"
@@ -3868,12 +4494,12 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
           </p>
         </header>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects API
         </p>
         <div
-          class="flex flex-col gap-1.5"
+          class="sl-notice-update flex flex-col gap-1.5"
         >
           <div
             class="flex flex-col gap-3 text-sm leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_ul]:list-disc [&_ol]:list-decimal [&_ol,&_ul]:flex [&_ol,&_ul]:flex-col [&_ol,&_ul]:gap-1 [&_ol,&_ul]:pl-5 [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-heading [&_h1,&_h2,&_h3,&_h4,&_h5,&_h6]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3 [&_hr]:border-border"
@@ -3900,7 +4526,8 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
         </div>
       </article>
       <article
-        class="flex flex-col gap-3 border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        class="sl-notice sl-maintenance flex flex-col gap-3 rounded-lg border border-l-4 border-l-maintenance bg-card p-4 shadow-node"
+        data-state="scheduled"
       >
         <header
           class="flex flex-col gap-1"
@@ -3926,13 +4553,13 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </svg>
             <h2
-              class="font-medium text-balance"
+              class="sl-notice-title font-medium text-balance"
             >
               Database upgrade
             </h2>
           </div>
           <p
-            class="label-caps"
+            class="sl-notice-state label-caps"
           >
             <span
               class="text-maintenance"
@@ -3941,43 +4568,45 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
             </span>
           </p>
           <p
-            class="font-mono text-xs text-muted-foreground"
+            class="sl-notice-time font-mono text-xs text-muted-foreground"
           >
             Dec 13, 1:00 AM – 3:00 AM UTC
           </p>
         </header>
         <p
-          class="text-sm whitespace-pre-line"
+          class="sl-notice-description text-sm whitespace-pre-line"
         >
           The portal may be slow.
         </p>
         <p
-          class="text-sm text-muted-foreground"
+          class="sl-notice-affects text-sm text-muted-foreground"
         >
           Affects Customer portal and API
         </p>
       </article>
     </section>
     <div
-      class="flex flex-col gap-8"
+      class="sl-groups flex flex-col gap-8"
     >
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <h2
-          class="label-caps"
+          class="sl-group-name label-caps"
         >
           Websites
         </h2>
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="sl-monitor flex items-center gap-3 px-4 py-2.5"
+            data-status="up"
           >
             <span
               aria-label="Operational"
-              class="relative inline-flex size-2.5 shrink-0"
+              class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+              data-status="up"
               role="img"
             >
               <span
@@ -3985,7 +4614,7 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 truncate text-sm font-medium"
+              class="sl-monitor-name min-w-0 truncate text-sm font-medium"
             >
               Customer portal
             </span>
@@ -3993,17 +4622,19 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               class="flex-1"
             />
             <span
-              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+              class="sl-uptime shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
               100% in 30 days
             </span>
           </li>
           <li
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="sl-monitor flex items-center gap-3 px-4 py-2.5"
+            data-status="down"
           >
             <span
               aria-label="Down"
-              class="relative inline-flex size-2.5 shrink-0"
+              class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+              data-status="down"
               role="img"
             >
               <span
@@ -4011,12 +4642,13 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 truncate text-sm font-medium"
+              class="sl-monitor-name min-w-0 truncate text-sm font-medium"
             >
               API
             </span>
             <span
-              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+              class="sl-incident-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warning"
+              data-impact="major"
             >
               <svg
                 aria-hidden="true"
@@ -4047,7 +4679,7 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               class="flex-1"
             />
             <span
-              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+              class="sl-uptime shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
               50% in 30 days
             </span>
@@ -4055,17 +4687,19 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
         </ul>
       </section>
       <section
-        class="flex flex-col gap-2"
+        class="sl-group flex flex-col gap-2"
       >
         <ul
-          class="divide-y border bg-card shadow-node"
+          class="sl-monitors divide-y rounded-lg border bg-card shadow-node"
         >
           <li
-            class="flex items-center gap-3 px-4 py-2.5"
+            class="sl-monitor flex items-center gap-3 px-4 py-2.5"
+            data-status="maintenance"
           >
             <span
               aria-label="Under maintenance"
-              class="relative inline-flex size-2.5 shrink-0"
+              class="relative inline-flex size-2.5 shrink-0 sl-status-dot"
+              data-status="maintenance"
               role="img"
             >
               <span
@@ -4073,12 +4707,12 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               />
             </span>
             <span
-              class="min-w-0 truncate text-sm font-medium"
+              class="sl-monitor-name min-w-0 truncate text-sm font-medium"
             >
               Legacy
             </span>
             <span
-              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
+              class="sl-maintenance-mark inline-flex shrink-0 items-center gap-1 text-xs font-medium text-maintenance"
             >
               <svg
                 aria-hidden="true"
@@ -4103,7 +4737,7 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
               class="flex-1"
             />
             <span
-              class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+              class="sl-uptime shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
             >
               No checks in the last 30 days
             </span>
@@ -4112,7 +4746,7 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
       </section>
     </div>
     <footer
-      class="border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
     >
       Questions? Mail us.
     </footer>

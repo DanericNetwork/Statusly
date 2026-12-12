@@ -17,7 +17,7 @@ export function CardsStyle({ page }: StyleProps) {
     <Groups page={page}>
       {(group) => (
         <div className="@container">
-          <ul className="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3">
+          <ul className="sl-monitors grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3">
             {group.monitors.map((monitor, i) => (
               <MonitorCard
                 key={i}
@@ -51,23 +51,23 @@ function MonitorCard({
   const measured = showLatency && monitor.days.some((d) => d.latency_ms !== null);
 
   return (
-    <li className="flex min-w-0 flex-col gap-3 border bg-card p-4 shadow-node">
+    <li className="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node" data-status={monitor.status}>
       <div className="flex min-w-0 flex-col gap-1">
-        <span className="truncate font-medium">{monitor.name}</span>
-        <span className="flex items-center gap-2 text-sm text-muted-foreground">
-          <StatusDot status={monitor.status} />
+        <span className="sl-monitor-name truncate font-medium">{monitor.name}</span>
+        <span className="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground">
+          <StatusDot className="sl-status-dot" status={monitor.status} />
           {t(`monitor.${monitor.status}`)}
         </span>
         <IncidentMark monitor={monitor} />
       </div>
       {showUptime && (
-        <p className="font-mono text-sm tabular-nums">{percent === null ? t("historyNone", { days }) : t("uptime", { percent })}</p>
+        <p className="sl-uptime font-mono text-sm tabular-nums">{percent === null ? t("historyNone", { days }) : t("uptime", { percent })}</p>
       )}
       {measured && (
         <div className="mt-auto flex flex-col gap-1">
           <Sparkline days={monitor.days} />
           {monitor.latency_ms !== null && (
-            <p className="font-mono text-xs text-muted-foreground tabular-nums">
+            <p className="sl-latency font-mono text-xs text-muted-foreground tabular-nums">
               {t("latency", { ms: format.number(Math.round(monitor.latency_ms)) })}
             </p>
           )}
@@ -116,7 +116,7 @@ function Sparkline({ days }: { days: PublicDay[] }) {
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
       preserveAspectRatio="none"
       aria-hidden
-      className="h-8 w-full overflow-visible text-primary"
+      className="sl-sparkline h-8 w-full overflow-visible text-primary"
     >
       <path
         d={sparklinePath(days.map((d) => d.latency_ms))}

@@ -31,6 +31,7 @@ export function StatusDot({
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
+      data-status={status}
     >
       {pulse && status === "down" && (
         <span className="absolute inset-0 animate-ping rounded-full bg-destructive opacity-60 motion-reduce:hidden" />

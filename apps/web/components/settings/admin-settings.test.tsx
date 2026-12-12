@@ -73,6 +73,8 @@ function renderPage() {
     signOut: vi.fn(),
     siteName: "Statusly",
     setSiteName: vi.fn(),
+    move: { moving: false },
+    setMove: vi.fn(),
   };
   const view = renderWithProviders(
     <SessionContext value={session}>

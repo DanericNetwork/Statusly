@@ -149,6 +149,7 @@ type summary struct {
 	AppVersion    string    `json:"app_version"`
 	SchemaVersion int64     `json:"schema_version"`
 	History       bool      `json:"history"`
+	Final         bool      `json:"final"`
 	Size          int64     `json:"size"`
 	Tables        int       `json:"tables"`
 	Rows          int64     `json:"rows"`
@@ -164,7 +165,7 @@ func (s *Restorer) view() statusView {
 	if c := j.contents; c != nil {
 		v.Summary = &summary{
 			SourceURL: c.Manifest.PublicURL, CreatedAt: c.Manifest.CreatedAt, AppVersion: c.Manifest.AppVersion,
-			SchemaVersion: c.Manifest.SchemaVersion, History: c.Manifest.History, Size: c.Size,
+			SchemaVersion: c.Manifest.SchemaVersion, History: c.Manifest.History, Final: c.Manifest.Final, Size: c.Size,
 			Tables: len(c.Manifest.Tables), Rows: c.Rows(),
 		}
 	}

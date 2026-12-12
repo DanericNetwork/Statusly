@@ -38,7 +38,11 @@ func (s *Service) Run(ctx context.Context) {
 	}
 	for ctx.Err() == nil {
 		wait := queue.MaxIdle
-		next, err := s.safeApply(ctx)
+		var next time.Time
+		var err error
+		if s.paused == nil || !s.paused() {
+			next, err = s.safeApply(ctx)
+		}
 		switch {
 		case err != nil:
 			if ctx.Err() != nil {

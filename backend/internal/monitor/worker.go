@@ -55,7 +55,19 @@ type Worker struct {
 	active  atomic.Int64
 	// freed is poked when a check finishes, so a full worker claims again.
 	freed chan struct{}
+	// paused, when set and true, stops the worker claiming checks.
+	paused func() bool
 }
+
+// PauseWhile stops the worker claiming checks while paused returns true,
+// as during a move. Running checks finish. The worker checks again at
+// least every queue.MaxIdle and on NOTIFY monitors_changed.
+func (w *Worker) PauseWhile(paused func() bool) *Worker {
+	w.paused = paused
+	return w
+}
+
+func (w *Worker) isPaused() bool { return w.paused != nil && w.paused() }
 
 // Worker returns the check engine. concurrency is how many checks may run
 // at once; it is read before every claim, so a change applies at once.
@@ -90,6 +102,8 @@ func (w *Worker) Run(ctx context.Context) {
 		wait := queue.MaxIdle
 		claimed, free, err := w.start(ctx, checkCtx)
 		switch {
+		case w.isPaused():
+			// Sleeps until the pause ends: a cancel notifies the channel.
 		case err != nil:
 			if ctx.Err() != nil {
 				return
@@ -138,7 +152,7 @@ func (w *Worker) drain(ctx context.Context) error {
 // under checkCtx. It returns how many it claimed out of how many it could.
 func (w *Worker) start(ctx, checkCtx context.Context) (claimed, free int, err error) {
 	free = int(int64(max(w.concurrency(), 1)) - w.active.Load())
-	if free <= 0 {
+	if free <= 0 || w.isPaused() {
 		return 0, free, nil
 	}
 	at := w.s.now()

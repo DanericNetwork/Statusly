@@ -31,6 +31,17 @@ var errUnauthorized = errors.New("the master refused this agent's credential: it
 type statusError struct {
 	status int
 	msg    string
+	// code is the master's error code, such as "moving".
+	code string
+}
+
+// movingCode is the code of an answer from a master in move mode.
+const movingCode = "moving"
+
+// moving reports whether err says the master is moving to a new server.
+func moving(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && se.code == movingCode
 }
 
 func (e *statusError) Error() string {
@@ -156,9 +167,10 @@ func answer(res *http.Response, want int, v any) error {
 	}
 	var e struct {
 		Error string `json:"error"`
+		Code  string `json:"code"`
 	}
 	_ = json.NewDecoder(body).Decode(&e)
-	return &statusError{status: res.StatusCode, msg: strings.TrimSpace(e.Error)}
+	return &statusError{status: res.StatusCode, msg: strings.TrimSpace(e.Error), code: e.Code}
 }
 
 // drain reads what is left of an answer and closes it, so the connection

@@ -11,10 +11,12 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { SIDEBAR_STORAGE_KEY, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { getMe, getOptions, signOut as endSession, type User } from "@/lib/auth";
+import { getMove, MOVING_EVENT, NOT_MOVING, type MoveState } from "@/lib/move";
 import { registerServiceWorker } from "@/lib/push";
 import { SIGNED_OUT_EVENT } from "@/lib/session";
 
 import { AppSidebar } from "./app-sidebar";
+import { MoveBanner, useFreezeForms } from "./move-banner";
 import { SessionContext, type Session } from "./session-context";
 
 // Shown until the backend says otherwise.
@@ -29,6 +31,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("AppShell");
   const [state, setState] = useState<State>({ status: "loading" });
   const [siteName, setSiteName] = useState(DEFAULT_SITE_NAME);
+  const [move, setMove] = useState<MoveState>(NOT_MOVING);
+
+  const loadMove = useCallback(() => {
+    getMove().then(setMove, () => {}); // keeps the state it has
+  }, []);
 
   const load = useCallback(() => {
     const me = getMe().then(
@@ -42,8 +49,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       (options) => setSiteName(options.site_name || DEFAULT_SITE_NAME),
       () => {}, // keeps the name it has
     );
+    // Whether the server moves is read with the session too, so a move
+    // started elsewhere shows when the tab comes back.
+    loadMove();
     return me;
-  }, []);
+  }, [loadMove]);
 
   // The service worker shows push notifications (see public/sw.js).
   useEffect(registerServiceWorker, []);
@@ -60,11 +70,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     void load();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
+    // A write refused because the server moves: show it at once.
+    window.addEventListener(MOVING_EVENT, loadMove);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
+      window.removeEventListener(MOVING_EVENT, loadMove);
     };
-  }, [load]);
+  }, [load, loadMove]);
 
   const user = state.status === "signed-in" ? state.user : null;
   const session = useMemo<Session | null>(
@@ -82,9 +95,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         },
         siteName,
         setSiteName,
+        move,
+        setMove,
       },
-    [user, t, siteName],
+    [user, t, siteName, move],
   );
+
+  // Only signed-in pages are frozen; the sign-in form keeps working.
+  useFreezeForms(user !== null && move.moving);
 
   if (state.status === "loading") return null;
 
@@ -121,6 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <ThemeToggle />
             </div>
           </header>
+          <MoveBanner move={move} isAdmin={session.user.role === "admin"} />
           <div className="flex flex-1 flex-col px-4 py-6 md:px-8 md:py-8">{children}</div>
         </SidebarInset>
       </SidebarProvider>

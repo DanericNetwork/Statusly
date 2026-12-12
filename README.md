@@ -54,6 +54,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/database/   Postgres pool and migration runner
   internal/dbcheck/    checks that a database fits this build, for `statusly check-db` and the restore drill
   internal/transfer/   export files: the whole instance in one encrypted file, and restoring one on another server
+  internal/move/       move mode: freezes the old master during a move
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
@@ -142,7 +143,7 @@ Run `make help` to list every target.
 | Apply migrations | `make migrate` |
 | Set up a fresh server | `scripts/bootstrap-server.sh` as root (see [Server](#server)) |
 | Check a restored dump on the server | `scripts/restore-drill.sh` (see [Restore drill](#restore-drill)) |
-| Move to a new server | Export on the old one, restore in the new one's setup wizard (see [Restore](#restore)) |
+| Move to a new server | Start the move on the old one, export, restore in the new one's setup wizard (see [Move mode](#move-mode)) |
 | Start the dev stack | `make dev` |
 | Stop the dev stack | `make dev-down` |
 | Follow the dev stack logs | `make dev-logs` |
@@ -809,6 +810,7 @@ Deleting a monitor deletes its locations, results, rollups, server metrics, even
   | `check_result` | Every result | `{"monitor_id", "location", "checked_at", "status", "latency_ms", "message", "maintenance", "monitor_down"}`; `latency_ms` is `null` when the result measured none (a push without `ping`, a missed push); `maintenance` is `true` for a check during maintenance; `monitor_down` says whether the monitor as a whole counted as down by its [rule](#locations) at this check, which is what uptime counts |
   | `monitor_state` | The monitor's status changes | `{"monitor_id", "from", "to", "at", "message"}` |
 
+* **Move mode.** During a [move](#move-mode) the engine claims nothing; a cancel wakes it at once.
 * **Shutdown.** On SIGTERM the engine stops claiming. Running checks get 20 seconds to finish and are recorded. A check still running after that is canceled and not recorded, since it says nothing about the target; its monitor is checked again one interval after the claim, on this backend or another.
 
 ### HTTP(S) monitors
@@ -1625,11 +1627,31 @@ The file only appears once it is complete; until then it is `<file>.partial`.
 | -- | -- | -- |
 | `POST /api/admin/transfer/export` | admin, CSRF (form field) | Streams an export file. A plain form post (`passphrase`, `history`, `csrf_token`), so the browser saves it to disk as it arrives. `422` with `fields` for a short passphrase. |
 
+### Move mode
+
+An export is a snapshot: whatever the old server records after it is not in the file. To move without losing anything, freeze the old server first. At `/admin/transfer`, press **Start move** and confirm, then download the final export and restore it on the new server. The code lives in `backend/internal/move`; the state is `instance.moving_since`.
+
+While the server moves:
+
+* **No writes.** Every write to `/api/*` answers `503` with `"code": "moving"` and `Retry-After: 60`. Reads keep working, so the web app and the public status pages stay up, read-only. Still allowed: signing in and out, the setup routes (which only answer before setup is done) and `/api/admin/transfer/*`, so the final export and **Cancel move** work. The web app shows a banner on every page and makes its forms read-only.
+* **Agents hold their results.** The agent API answers `503` with `"code": "moving"` to every call, the config poll included. Agents keep checking and keep their results in their local buffer, and log that the master is moving. After `master_grace` they send their alerts themselves, as with any unreachable master. Once the new master is up, or the move is cancelled, they upload their buffers.
+* **Nothing runs in the background.** The check engine, housekeeping, maintenance windows, the mail outbox and the notification outbox claim no work. Work already running finishes.
+* **A gap for master monitors.** Monitors the master checks itself are not checked during the move, and push monitors can't take pushes. Agent monitors have no gap. Run important monitors from an agent too.
+* **The export is final.** An export taken in move mode has `"final": true` in its manifest; the restore summary shows it.
+
+**Cancel move** ends it: writes come back, the workers are woken at once and the checks resume, and agents upload what they kept to this server. Every backend follows a start or cancel through `NOTIFY move_changed`, and re-reads the state every minute in case it missed one. A restored server never starts in move mode: the instance row stays with each server.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/move` | signed in | `{"moving", "since"}`. |
+| `POST /api/admin/transfer/move` | admin, CSRF | Starts the move. `409` with `"code": "already_moving"` when it already started. |
+| `DELETE /api/admin/transfer/move` | admin, CSRF | Cancels the move. `409` with `"code": "not_moving"` when there is none. |
+
 ### Restore
 
 Install Statusly on the new server as usual, with its own `.env`, and give it the export file: the new server then runs exactly like the old one. Everyone signs in with their old account.
 
-* **In the setup wizard.** Open `/setup`, enter the setup token and press **Restore from an export**. Upload the file (with a progress bar), enter its passphrase, check the summary (where it came from, when it was made, its size, whether history is in it) and press **Restore**. The page shows each step and ends on the sign-in page. The upload goes to the `transfer` volume, never to memory, and is deleted once it is restored.
+* **In the setup wizard.** Open `/setup`, enter the setup token and press **Restore from an export**. Upload the file (with a progress bar), enter its passphrase, check the summary (where it came from, when it was made, its size, whether history is in it, whether it is the final export of a move) and press **Restore**. The page shows each step and ends on the sign-in page. The upload goes to the `transfer` volume, never to memory, and is deleted once it is restored.
 * **On the command line.** For a file too big to upload, such as behind Cloudflare, which takes at most 100 MB per request:
 
   ```sh
@@ -1674,7 +1696,7 @@ An age file ([age-encryption.org](https://age-encryption.org), passphrase recipi
 | `data/<table>/000001.csv`, … | One table, as `COPY (SELECT <columns> FROM <table>) TO STDOUT WITH (FORMAT csv, HEADER true)` writes it, in UTC and ISO dates, split into parts of at most 8 MiB. Join the parts in order to get the table back. |
 | `settings_env.json` | Settings set through the environment, by key, as JSON values. |
 | `secrets.json` | Every stored secret, decrypted: `settings` by key, `monitors` (push token and config secrets by path) and `notification_channels` (config secrets by path), by id. |
-| `manifest.json` | Format and version, app version, schema version, instance id, creation time, the source's `public_url`, whether history is included, every table with its columns, row count and parts, and the SHA-256 and size of every entry before it. It comes last because it holds their hashes. |
+| `manifest.json` | Format and version, app version, schema version, instance id, creation time, the source's `public_url`, whether history is included, whether it is final (taken in [move mode](#move-mode)), every table with its columns, row count and parts, and the SHA-256 and size of every entry before it. It comes last because it holds their hashes. |
 
 Every table in the schema is listed in `backend/internal/transfer/tables.go`, either as exported (in restore order) or as excluded with a reason. A migration that adds a table must add it there: `TestEveryTableIsListed` fails otherwise, and an export refuses to run on a database with an unlisted table. Each instance has an id (the `instance` table, made by its migration), which the manifest names; a restored server keeps its own.
 
@@ -1685,6 +1707,7 @@ Every table in the schema is listed in `backend/internal/transfer/tables.go`, ei
 * **Waking.** Each worker holds one connection that `LISTEN`s on the queue's channel, so a job added with `NOTIFY` in its transaction runs right after the commit. An idle worker otherwise sleeps until the next job is due, at most a minute, so a missed notification costs at most that.
 * **Panics** in a job, or in the queue's own SQL, are recovered and logged with their stack; a job that panicked counts as failed. The worker goes on.
 * **Shutdown.** On SIGTERM a worker stops claiming. A running job gets 20 seconds to finish before its context is canceled, and its outcome is still recorded. `serve` waits for it before it closes the pool.
+* **Pausing.** `Worker.PauseWhile` stops a worker claiming while a check is true; `serve` pauses every worker, the check engine, maintenance windows and housekeeping during a [move](#move-mode).
 
 ## Housekeeping
 

@@ -552,10 +552,13 @@ type reachability struct {
 }
 
 func (r *reachability) failed(err error) {
-	if !r.down {
-		r.log.Warn("the master is unreachable; checks go on and results are kept until it answers", "error", err)
-	} else {
+	switch {
+	case r.down:
 		r.log.Debug("the master is still unreachable", "error", err)
+	case moving(err):
+		r.log.Warn("the master is moving to a new server; checks go on and results are kept until it is back")
+	default:
+		r.log.Warn("the master is unreachable; checks go on and results are kept until it answers", "error", err)
 	}
 	r.down = true
 }

@@ -63,6 +63,16 @@ type Service struct {
 	timeZone func() string
 	log      *slog.Logger
 	now      func() time.Time
+	// paused, when set and true, stops Run applying the windows.
+	paused func() bool
+}
+
+// PauseWhile stops Run applying the windows while paused returns true, as
+// during a move. Run checks again at least every queue.MaxIdle and on
+// NOTIFY monitors_changed.
+func (s *Service) PauseWhile(paused func() bool) *Service {
+	s.paused = paused
+	return s
 }
 
 // New returns a Service backed by pool.

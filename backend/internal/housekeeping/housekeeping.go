@@ -46,6 +46,8 @@ type Runner struct {
 	jobs []Job
 	log  *slog.Logger
 	now  func() time.Time
+	// paused, when set and true, stops the runner starting jobs.
+	paused func() bool
 }
 
 // New returns a Runner for jobs. A nil logger means slog.Default().
@@ -54,6 +56,14 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, jobs ...Job) *Runner {
 		logger = slog.Default()
 	}
 	return &Runner{pool: pool, jobs: jobs, log: logger, now: time.Now}
+}
+
+// PauseWhile stops the runner starting jobs while paused returns true, as
+// during a move. A job already running finishes; due jobs run at the first
+// tick after the pause.
+func (r *Runner) PauseWhile(paused func() bool) *Runner {
+	r.paused = paused
+	return r
 }
 
 // Run looks for due jobs right away and then every Tick, until ctx is
@@ -76,7 +86,7 @@ func (r *Runner) Run(ctx context.Context) {
 // backend is running.
 func (r *Runner) RunDue(ctx context.Context) {
 	for _, job := range r.jobs {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || (r.paused != nil && r.paused()) {
 			return
 		}
 		if _, err := r.runJob(ctx, job); err != nil {

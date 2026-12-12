@@ -102,7 +102,7 @@ func exportCommand(args []string, logger *slog.Logger, getenv func(string) strin
 		size = fi.Size()
 	}
 	logger.Info("export written", "file", filepath.Clean(*out), "bytes", size, "tables", len(m.Tables),
-		"rows", rows, "history", m.History, "duration", time.Since(start).Round(time.Millisecond))
+		"rows", rows, "history", m.History, "final", m.Final, "duration", time.Since(start).Round(time.Millisecond))
 	return nil
 }
 

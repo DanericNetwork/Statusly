@@ -138,6 +138,20 @@ func TestExportRoute(t *testing.T) {
 		if open(t, body, testPassphrase).manifest.History {
 			t.Error("history was left out")
 		}
+		if open(t, body, testPassphrase).manifest.Final {
+			t.Error("an export outside move mode is not final")
+		}
+	})
+	t.Run("in move mode the export is final", func(t *testing.T) {
+		exec(t, pool, `UPDATE instance SET moving_since = now()`)
+		res, body := admin.post(url.Values{"passphrase": {testPassphrase}, "csrf_token": {admin.csrf}})
+		exec(t, pool, `UPDATE instance SET moving_since = NULL`)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("status %d, body %s", res.StatusCode, body)
+		}
+		if !open(t, body, testPassphrase).manifest.Final {
+			t.Error("manifest.final = false, want true")
+		}
 	})
 }
 

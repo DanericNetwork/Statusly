@@ -133,9 +133,10 @@ type IncidentUpdate struct {
 }
 
 type Instance struct {
-	Singleton bool
-	ID        pgtype.UUID
-	CreatedAt time.Time
+	Singleton   bool
+	ID          pgtype.UUID
+	CreatedAt   time.Time
+	MovingSince *time.Time
 }
 
 type LoginAttempt struct {

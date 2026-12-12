@@ -329,6 +329,7 @@ function Summary({ summary }: { summary: RestoreSummary }) {
     [t("created"), format.dateTime(new Date(summary.created_at), { dateStyle: "medium", timeStyle: "short" })],
     [t("size"), formatBytes(summary.size, locale)],
     [t("history"), summary.history ? t("yes") : t("no")],
+    [t("final"), summary.final ? t("yes") : t("no")],
     [t("version"), summary.app_version || t("unknown")],
   ];
   return (

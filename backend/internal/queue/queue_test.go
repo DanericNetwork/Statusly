@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -161,5 +162,26 @@ func TestBackoff(t *testing.T) {
 		if got := Backoff(tt.attempt, 15*time.Second, 10*time.Minute); got != tt.want {
 			t.Errorf("Backoff(%d) = %v, want %v", tt.attempt, got, tt.want)
 		}
+	}
+}
+
+func TestPausedWorkerClaimsNothing(t *testing.T) {
+	m := newMem("a", "b")
+	var paused atomic.Bool
+	paused.Store(true)
+	w := NewWorker(nil, m.queue(func(context.Context, string) error { return nil }, nil), logger(io.Discard)).
+		PauseWhile(paused.Load)
+	if err := w.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.done) != 0 || len(m.jobs) != 2 {
+		t.Fatalf("while paused: done %v, left %v; want nothing done", m.done, m.jobs)
+	}
+	paused.Store(false)
+	if err := w.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(m.done, ",") != "a,b" {
+		t.Errorf("after the pause: done %v, want a,b", m.done)
 	}
 }

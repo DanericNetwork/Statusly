@@ -8,6 +8,10 @@ import { errorCode, request } from "./api";
 // because the password was changed in another browser.
 export const SIGNED_OUT_EVENT = "statusly:signed-out";
 
+// Sent on window when a write answers 503 with code "moving" (lib/move):
+// the move started in another tab or by another admin.
+export const MOVING_EVENT = "statusly:moving";
+
 let token: string | null = null;
 let pending: Promise<string> | null = null;
 
@@ -51,6 +55,7 @@ export async function change<T>(method: string, url: string, body?: unknown): Pr
     }
   } catch (err) {
     if (errorCode(err) === "unauthenticated") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    if (errorCode(err) === "moving") window.dispatchEvent(new Event(MOVING_EVENT));
     throw err;
   }
 

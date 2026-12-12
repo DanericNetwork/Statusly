@@ -140,6 +140,7 @@ Run `make help` to list every target.
 | Generate the store code | `make sqlc` |
 | Check that the store code is up to date | `make sqlc-diff` |
 | Apply migrations | `make migrate` |
+| Set up a fresh server | `scripts/bootstrap-server.sh` as root (see [Server](#server)) |
 | Check a restored dump on the server | `scripts/restore-drill.sh` (see [Restore drill](#restore-drill)) |
 | Start the dev stack | `make dev` |
 | Stop the dev stack | `make dev-down` |
@@ -285,7 +286,49 @@ make images VERSION=v1.2.3
 
 ## Server
 
-_TODO._
+Statusly runs on one EU VPS (for example Hetzner) with Debian 12 or an Ubuntu LTS. `scripts/bootstrap-server.sh` turns a fresh one into a Statusly host. Run it once as root. Running it again is safe, and changes nothing on a server that is already set up:
+
+```sh
+scp scripts/bootstrap-server.sh root@server: && ssh root@server sh bootstrap-server.sh
+```
+
+It refuses to start until root has a key in `/root/.ssh/authorized_keys`, because it turns off password sign-in. It then:
+
+* installs Docker Engine and the compose plugin from Docker's apt repository. Container logs rotate at 5 × 10 MB (`/etc/docker/daemon.json`), which applies to containers created after the change: run `docker compose up -d --force-recreate` to apply it to older containers;
+* creates the `deploy` user in the `docker` group. The user has no password and gets root's SSH keys, copied again on every run;
+* allows SSH sign-in with keys only, root included (`/etc/ssh/sshd_config.d/00-statusly.conf`);
+* turns on ufw with only 22, 80 and 443 open (TCP, plus UDP 443 for HTTP/3). It leaves other rules alone, but lists them;
+* turns on unattended security upgrades.
+
+It prints each change it makes, and `No changes` when there were none.
+
+> [!IMPORTANT]
+> Docker bypasses ufw for published ports: a port in a compose file is open to the internet, whatever ufw says. That is why only Caddy publishes ports. Check it with `docker ps --format '{{.Names}}\t{{.Ports}}'`: only `statusly-caddy-1` may list any.
+
+Then, as `deploy` (`ssh deploy@server`):
+
+1. Make a deploy key and add it to the repo, read-only (GitHub: **Settings → Deploy keys → Add deploy key**, with **Allow write access** off):
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -C "statusly@$(hostname)" -f ~/.ssh/statusly_deploy
+   cat ~/.ssh/statusly_deploy.pub
+   printf 'Host github.com\n  IdentityFile ~/.ssh/statusly_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+   ```
+
+2. Clone into `~/statusly`, and fill in `.env` as [Production stack](#production-stack) describes:
+
+   ```sh
+   git clone git@github.com:DanericNetwork/Statusly.git ~/statusly
+   cd ~/statusly && cp .env.example .env && chmod 600 .env && nano .env
+   ```
+
+3. If the images are private, log in to GHCR with a GitHub token that has only `read:packages`:
+
+   ```sh
+   docker login ghcr.io -u <github-user> --password-stdin
+   ```
+
+4. Start the stack: `docker compose pull && docker compose up -d`.
 
 ## Production stack
 

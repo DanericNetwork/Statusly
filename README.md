@@ -109,6 +109,7 @@ scripts/               server bootstrap, backups, restore drill, install-agent.s
 deploy/agent/          compose.yml: an agent in Docker
 docs/                  deploy guide
 .github/workflows/     CI checks and image releases
+docker-compose.yml     production stack
 compose.dev.yml        dev stack with hot reload
 Caddyfile              Caddy config, shared by the dev and production stacks
 Makefile               backend tasks, dev stack, checks, images and the agent's release files
@@ -231,7 +232,7 @@ Services start in health order: `postgres`, then `backend`, then `web`, then `ca
 The `Caddyfile` serves both the dev stack and production, so it holds no dev-only settings.
 
 * `/api/*` goes to `backend:8080`, everything else to `web:3000`. Both send `X-Forwarded-For` with exactly one entry: the visitor's address.
-* Responses are compressed with zstd or gzip, except on paths ending in `/events`. Server-Sent Events routes must end in `/events`, because compression buffers the stream. `reverse_proxy` flushes every `text/event-stream` answer at once, so the stream needs no `flush_interval`.
+* Responses are compressed with zstd or gzip, except on paths ending in `/events` and on `/api/agent/*`. Server-Sent Events routes must end in `/events`, because compression buffers the stream. The [agent API](#syncing), with its config long poll, passes through unchanged. `reverse_proxy` flushes every `text/event-stream` answer at once, so the stream needs no `flush_interval`.
 * The site address is `{$SITE_ADDRESS::80}`: plain HTTP on port 80 when `SITE_ADDRESS` is unset. Set it to a domain to get a Let's Encrypt certificate. Leave it out rather than empty: an empty `SITE_ADDRESS` breaks the config.
 * Forwarding headers are trusted only from private networks (`trusted_proxies static private_ranges`, `trusted_proxies_strict`). The visitor's address comes from `Cf-Connecting-Ip`, else `X-Forwarded-For`.
 
@@ -287,7 +288,44 @@ _TODO._
 
 ## Production stack
 
-_TODO._ Copy `.env.example` to `.env` and set the three required values: `POSTGRES_PASSWORD`, `APP_SECRET_KEY` (`openssl rand -base64 32`) and `PUBLIC_URL`.
+`docker-compose.yml` runs Statusly on one server, in a checkout of the repo. Copy `.env.example` to `.env` and set the three required values: `POSTGRES_PASSWORD`, `APP_SECRET_KEY` (`openssl rand -base64 32`) and `PUBLIC_URL`. Then build from the checkout, or pull the released images:
+
+```sh
+docker compose build && docker compose up -d
+docker compose pull && docker compose up -d
+```
+
+Open `PUBLIC_URL` and finish the [setup wizard](#the-setup-wizard). Its token is in `docker compose logs backend | grep setup_token`.
+
+| Service | Image | Memory | Networks | Notes |
+| -- | -- | -- | -- | -- |
+| `caddy` | `caddy:2.11-alpine` | 256 MB | `edge` | The only service with published ports: `HTTP_PORT` (80), and `HTTPS_PORT` (443, TCP and UDP for HTTP/3) |
+| `web` | `ghcr.io/danericnetwork/statusly-web:${IMAGE_TAG:-latest}` | 512 MB | `edge` | `BACKEND_URL=http://backend:8080` |
+| `backend` | `ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}` | 512 MB | `edge`, `internal` | Reads `.env`; applies the migrations before it listens; `stop_grace_period: 30s`; the [ping sysctl](#ping-monitors) |
+| `postgres` | `postgres:16` | 1 GB | `internal` | Data in the `postgres_data` volume |
+
+* **Health and order.** Every service has a health check, `restart: unless-stopped` and a `mem_limit`, and starts once the services it depends on are healthy: Postgres, then the backend, then web, then Caddy.
+* **Images.** Each service has both `image:` and `build:`, so `docker compose build` works before the first release. `IMAGE_TAG` in `.env` pins a release; it defaults to `latest`.
+* **Networks.** `internal` is an `internal: true` network: Postgres can't reach the internet, and nothing outside the stack can reach Postgres. `edge` carries Caddy, web and the backend's own checks.
+* **Settings.** Compose sets `DATABASE_URL` and `PGPASSWORD` (from `POSTGRES_PASSWORD`) on the backend; everything else comes from `.env`. A missing required value stops compose before anything starts, with the fix in the message:
+
+  ```text
+  $ docker compose config --quiet
+  error while interpolating services.backend.environment.APP_SECRET_KEY: required variable APP_SECRET_KEY is missing a value: set APP_SECRET_KEY in .env (openssl rand -base64 32)
+  ```
+
+* **Volumes.** `postgres_data` holds the database and `caddy_data` the certificates. Keep both.
+
+Two ways to reach it, chosen in `.env`:
+
+| | Behind a Cloudflare tunnel | Direct |
+| -- | -- | -- |
+| `SITE_ADDRESS` | unset: plain HTTP on port 80 | the domain, for example `status.example.com`: a Let's Encrypt certificate, HTTPS and HTTP/3 |
+| `HTTP_PORT` | `127.0.0.1:80` | unset (80) |
+| `HTTPS_PORT` | `127.0.0.1:443` | unset (443) |
+| `PUBLIC_URL` | `https://status.example.com` | `https://status.example.com` |
+
+Behind a tunnel, binding both ports to `127.0.0.1` leaves nothing exposed: the tunnel connects from the server itself. Direct, the domain's DNS must point at the server and ports 80 and 443 must be open, for Let's Encrypt. Either way, agents connect to `PUBLIC_URL`, and Caddy passes `/api/agent/*` through uncompressed.
 
 ## Deploys
 
@@ -661,7 +699,7 @@ Type `ping` (`backend/internal/check/pingcheck`) checks that a host answers ICMP
 * **Latency** is the average round trip of the replies.
 * **The message gives the packet loss**: `0% packet loss (3/3 replies)`, `33% packet loss (2/3 replies)`, `100% packet loss (0/3 replies)`. When sending fails, the reason follows: `100% packet loss (0/3 replies): network unreachable`. A host name that doesn't resolve is `DNS: no such host router.invalid`.
 * **A host name** is looked up on every check, and its first address is pinged.
-* **No root needed.** The checker uses unprivileged ICMP sockets (`udp4` and `udp6` in [`golang.org/x/net/icmp`](https://pkg.go.dev/golang.org/x/net/icmp)), so the backend runs as a normal user, without `CAP_NET_RAW`. On Linux the kernel only allows them for the groups in the `net.ipv4.ping_group_range` sysctl (it covers IPv6 too). The sysctl is per network namespace, so a compose file sets it on the backend container, for every group (`compose.dev.yml` does; the production stack needs the same):
+* **No root needed.** The checker uses unprivileged ICMP sockets (`udp4` and `udp6` in [`golang.org/x/net/icmp`](https://pkg.go.dev/golang.org/x/net/icmp)), so the backend runs as a normal user, without `CAP_NET_RAW`. On Linux the kernel only allows them for the groups in the `net.ipv4.ping_group_range` sysctl (it covers IPv6 too). The sysctl is per network namespace, so a compose file sets it on the backend container, for every group (`compose.dev.yml` and `docker-compose.yml` both do):
 
   ```yaml
   sysctls:

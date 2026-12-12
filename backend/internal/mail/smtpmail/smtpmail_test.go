@@ -90,7 +90,7 @@ func TestSend(t *testing.T) {
 		{name: "starttls", fake: smtptest.Server{StartTLS: true, Mechs: "PLAIN LOGIN", User: "u", Pass: "p"}, security: "starttls", user: "u", pass: "p"},
 		{name: "starttls, LOGIN only", fake: smtptest.Server{StartTLS: true, Mechs: "LOGIN", User: "u", Pass: "p"}, security: "starttls", user: "u", pass: "p"},
 		{name: "implicit tls", fake: smtptest.Server{Implicit: true, Mechs: "PLAIN", User: "u", Pass: "p"}, security: "tls", user: "u", pass: "p"},
-		{name: "wrong password", fake: smtptest.Server{StartTLS: true, Mechs: "PLAIN", User: "u", Pass: "p"}, security: "starttls", user: "u", pass: "nope", wantErr: `sign in as u: 535 "5.7.8 Authentication credentials invalid"`},
+		{name: "wrong password", fake: smtptest.Server{StartTLS: true, Mechs: "PLAIN", User: "u", Pass: "p"}, security: "starttls", user: "u", pass: "nope", wantErr: "sign in as u: 535 "}, // Go 1.27 quotes the server's text after the code; Go 1.26 doesn't,
 		{name: "no STARTTLS offered", security: "starttls", wantErr: "the server doesn't offer STARTTLS"},
 		{name: "tls to a plain server", security: "tls", wantErr: "connect to 127.0.0.1:"},
 	}

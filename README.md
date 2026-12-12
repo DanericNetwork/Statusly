@@ -109,7 +109,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   Dockerfile           production image: serve, and agents with `agent run`
 scripts/               server bootstrap, backups, restore drill, install-agent.sh (an agent as a systemd service)
 deploy/agent/          compose.yml: an agent in Docker
-docs/                  deploy guide
+docs/                  deploy and server-move guides
 .github/workflows/     CI checks and image releases
 docker-compose.yml     production stack
 compose.dev.yml        dev stack with hot reload
@@ -144,7 +144,7 @@ Run `make help` to list every target.
 | Apply migrations | `make migrate` |
 | Set up a fresh server | `scripts/bootstrap-server.sh` as root (see [Server](#server)) |
 | Check a restored dump on the server | `scripts/restore-drill.sh` (see [Restore drill](#restore-drill)) |
-| Move to a new server | Start the move on the old one, export, restore in the new one's setup wizard (see [Move mode](#move-mode)) |
+| Move to a new server | Follow [`docs/move.md`](docs/move.md) (see [Moving to a new server](#moving-to-a-new-server)) |
 | Start the dev stack | `make dev` |
 | Stop the dev stack | `make dev-down` |
 | Follow the dev stack logs | `make dev-logs` |
@@ -394,6 +394,17 @@ Nothing deploys by itself, and GitHub never connects to the server. [`docs/deplo
 * **Tags.** A full release gets its own tag (`v1.2.3`) and `latest`. A pre-release (`v1.2.3-rc.1`) gets only its own tag, and `releases/latest` skips it.
 * **Deploy.** On the server, in `~/statusly`: `git pull && docker compose pull && docker compose up -d`. The backend applies the migrations on start. Afterwards: `docker compose ps` and `docker image prune -f`.
 * **Rollback.** Set `IMAGE_TAG=v1.2.2` in `.env`, then pull and up again; delete the line to follow `latest` again. Migrations are forward only: when the old backend can't run on the new schema, fix forward with a new release.
+
+## Moving to a new server
+
+[`docs/move.md`](docs/move.md) moves a running master to a new server, step by step: by file or by direct transfer, keeping the domain or changing it. Everything comes along, history and secrets included, and the agents keep working without enrolling again. It also records how long each step took in the rehearsal.
+
+* **Install the new server first**, with its own `.env` and a new `APP_SECRET_KEY`, but don't run its setup wizard.
+* **Then freeze the old one** with [move mode](#move-mode), and move the data with a final [export](#export) and a [restore](#restore), or with a [direct transfer](#direct-transfer).
+* **Same domain:** switch the DNS, and the agents reconnect by themselves. **New domain:** tell the old server the new address, and the agents [follow the move](#agents-follow-the-move).
+* **Keep the old server in move mode for a few days**, then switch it off once every agent shows as reconnected on the new one.
+
+Monitors the master checks itself aren't checked during the freeze. Agent monitors have no gap.
 
 ## Backups
 

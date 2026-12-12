@@ -27,3 +27,6 @@ backend/tmp/
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# Database dumps (BACKUP_DIR)
+/backups/

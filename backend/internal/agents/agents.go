@@ -16,6 +16,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -132,9 +133,16 @@ type Agent struct {
 	EnrollmentExpiresAt  *time.Time  `json:"enrollment_expires_at"`
 	CreatedAt            time.Time   `json:"created_at"`
 	UpdatedAt            time.Time   `json:"updated_at"`
+	// HostCheck is how the agent's host is checked from outside, or nil
+	// when it isn't ("publicly reachable" is off).
+	HostCheck *HostCheck `json:"host_check"`
+	// HostProbe is what that check saw since the agent went offline:
+	// "pending", "reachable", "unreachable", "unknown", or "" while the
+	// agent is online or has no check.
+	HostProbe string `json:"host_probe"`
 }
 
-func agentFrom(row store.Agent) Agent {
+func agentFrom(row store.Agent, host *HostCheck) Agent {
 	ids := row.LocalAlertChannelIds
 	if ids == nil {
 		ids = []int64{}
@@ -155,6 +163,8 @@ func agentFrom(row store.Agent) Agent {
 		EnrollmentExpiresAt:  row.EnrollmentExpiresAt,
 		CreatedAt:            row.CreatedAt,
 		UpdatedAt:            row.UpdatedAt,
+		HostCheck:            host,
+		HostProbe:            row.HostProbe,
 	}
 }
 
@@ -235,10 +245,13 @@ type change struct {
 	Name                 *string  `json:"name"`
 	AllowLocalAlerts     *bool    `json:"allow_local_alerts"`
 	LocalAlertChannelIDs *[]int64 `json:"local_alert_channel_ids"`
+	// HostCheck turns the check of the agent's host on or changes it (an
+	// object, see hostCheckInput), or turns it off (null).
+	HostCheck json.RawMessage `json:"host_check"`
 }
 
 func (c change) empty() bool {
-	return c.Name == nil && c.AllowLocalAlerts == nil && c.LocalAlertChannelIDs == nil
+	return c.Name == nil && c.AllowLocalAlerts == nil && c.LocalAlertChannelIDs == nil && len(c.HostCheck) == 0
 }
 
 // update applies c to an agent. Channel ids are deduplicated and sorted,
@@ -287,6 +300,15 @@ func (s *Service) update(ctx context.Context, id int64, c change) (store.Agent, 
 		}
 		if row, err = q.UpdateAgent(ctx, p); err != nil {
 			return nameTaken(err)
+		}
+		if len(c.HostCheck) > 0 {
+			if err := s.setHostCheck(ctx, q, cur, row.Name, c.HostCheck); err != nil {
+				return err
+			}
+		} else if row.Name != cur.Name {
+			if err := s.monitors.RenameHostMonitor(ctx, q, id, row.Name, p.Now); err != nil {
+				return err
+			}
 		}
 		if cur.AllowLocalAlerts == row.AllowLocalAlerts && slices.Equal(cur.LocalAlertChannelIds, row.LocalAlertChannelIds) {
 			return nil
@@ -365,7 +387,7 @@ func (s *Service) enroll(ctx context.Context, token string, rep agentapi.Report,
 			return fmt.Errorf("enroll: %w", err)
 		}
 		agent = agentapi.Agent{ID: row.ID, Name: row.Name}
-		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now)
+		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now, spell{since: row.PreviousOfflineSince, hostProbe: row.PreviousHostProbe})
 	})
 	if err != nil {
 		return agentapi.Agent{}, "", err

@@ -1,10 +1,20 @@
 -- name: ListServerAgents :many
 -- Every agent with what the server pages show to every signed-in user: no
 -- tokens, address or alert settings.
-SELECT id, name, status, last_seen_at, hostname, os, arch, version FROM agents ORDER BY lower(name), id;
+-- host_monitor_id and host_status are the check of its host from outside,
+-- if it has one.
+SELECT a.id, a.name, a.status, a.last_seen_at, a.hostname, a.os, a.arch, a.version, a.host_probe,
+    h.id AS host_monitor_id, h.status AS host_status
+FROM agents a
+LEFT JOIN monitors h ON h.host_of_agent = a.id
+ORDER BY lower(a.name), a.id;
 
 -- name: GetServerAgent :one
-SELECT id, name, status, last_seen_at, hostname, os, arch, version FROM agents WHERE id = $1;
+SELECT a.id, a.name, a.status, a.last_seen_at, a.hostname, a.os, a.arch, a.version, a.host_probe,
+    h.id AS host_monitor_id, h.status AS host_status
+FROM agents a
+LEFT JOIN monitors h ON h.host_of_agent = a.id
+WHERE a.id = $1;
 
 -- name: ListServerMonitorsOnAgents :many
 -- The monitors of one type (the server type) that run on an agent, with

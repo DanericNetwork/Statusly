@@ -42,6 +42,14 @@ const (
 	AgentOffline Kind = "agent_offline"
 	// AgentOnline: an offline agent called the master again.
 	AgentOnline Kind = "agent_online"
+	// AgentOfflineHostReachable: an agent stopped calling the master, but
+	// the check of its host from outside still reaches it: the agent
+	// process or its outbound network failed.
+	AgentOfflineHostReachable Kind = "agent_offline_host_reachable"
+	// AgentOfflineHostUnreachable: an agent stopped calling the master,
+	// and the check of its host from outside doesn't reach it either: the
+	// server is probably down.
+	AgentOfflineHostUnreachable Kind = "agent_offline_host_unreachable"
 	// MasterUnreachable: an agent that may alert itself lost the master;
 	// it sends this itself, and the alerts of its monitors after it.
 	MasterUnreachable Kind = "master_unreachable"
@@ -72,7 +80,18 @@ type Event struct {
 	// it couldn't reach the master, of a monitor that runs from more
 	// locations than that agent: the alert is that agent's view only.
 	SeenFrom string `json:"seen_from,omitempty"`
+	// OfflineSeconds is how long an agent that came back was offline.
+	OfflineSeconds int64 `json:"offline_seconds,omitempty"`
+	// Host is what the check of an agent's host saw while the agent was
+	// offline: HostReachable, HostUnreachable, or "" when it had none.
+	Host string `json:"host,omitempty"`
 }
+
+// What the check of an offline agent's host saw, in Event.Host.
+const (
+	HostReachable   = "reachable"
+	HostUnreachable = "unreachable"
+)
 
 // Locations are the locations a monitor is down from: the names of those
 // that are down, out of Total that count.
@@ -188,16 +207,30 @@ func Render(ev Event, site Site) Message {
 			text = t.maintenanceEnded
 		}
 		msg.Text = fmt.Sprintf(text, title)
-	case AgentOffline, AgentOnline, MasterUnreachable, MasterReachable:
-		name := ""
-		if ev.Agent != nil {
-			name = ev.Agent.Name
-		}
+	case AgentOffline, MasterUnreachable, MasterReachable, AgentOfflineHostReachable:
 		text := map[Kind]string{
-			AgentOffline: t.agentOffline, AgentOnline: t.agentOnline,
-			MasterUnreachable: t.masterUnreachable, MasterReachable: t.masterReachable,
+			AgentOffline: t.agentOffline, MasterUnreachable: t.masterUnreachable,
+			MasterReachable: t.masterReachable, AgentOfflineHostReachable: t.hostReachable,
 		}[ev.Kind]
-		msg.Text = fmt.Sprintf(text, name)
+		msg.Text = fmt.Sprintf(text, agentName(ev))
+	case AgentOfflineHostUnreachable:
+		if ev.Reason == "" {
+			msg.Text = fmt.Sprintf(t.hostUnreachable, agentName(ev))
+		} else {
+			msg.Text = fmt.Sprintf(t.hostUnreachableReason, agentName(ev), ev.Reason)
+		}
+	case AgentOnline:
+		msg.Text = fmt.Sprintf(t.agentOnline, agentName(ev))
+		if ev.OfflineSeconds > 0 {
+			offline := time.Duration(ev.OfflineSeconds) * time.Second
+			msg.Text = fmt.Sprintf(t.agentOnlineAfter, agentName(ev), t.duration(offline))
+		}
+		switch ev.Host {
+		case HostReachable:
+			msg.Text += " " + t.hostStayedReachable
+		case HostUnreachable:
+			msg.Text += " " + t.hostWasUnreachable
+		}
 	default:
 		msg.Text = string(ev.Kind)
 	}
@@ -205,6 +238,14 @@ func Render(ev Event, site Site) Message {
 		msg.LinkText = t.openMonitor
 	}
 	return msg
+}
+
+// agentName is the name of the event's agent, or "".
+func agentName(ev Event) string {
+	if ev.Agent == nil {
+		return ""
+	}
+	return ev.Agent.Name
 }
 
 // link is the page of the event's monitor, the maintenance page for a

@@ -336,7 +336,8 @@
     "locationNoChecks": "No checks yet",
     "degradedExplanation": "Some locations fail, but not enough to count as down.",
     "allLocations": "All locations",
-    "locationFilter": "Filter by location"
+    "locationFilter": "Filter by location",
+    "hostOfAgent": "Checks the host of agent {name}. Change it in the agent's <link>settings</link>."
   },
   "ServerMetrics": {
     "title": "Latest metrics",
@@ -764,7 +765,58 @@
     "localAlertChannelsFailed": "The channels couldn't be loaded. Saving keeps the agent's channels.",
     "localAlertNoChannels": "No channels yet. <link>Add one</link> first.",
     "localAlertsChannelsRequired": "Pick at least one channel, or turn local alerts off.",
-    "localAlertsSaved": "Local alerts for {name} are saved."
+    "localAlertsSaved": "Local alerts for {name} are saved.",
+    "hostCheck": "Publicly reachable",
+    "history": "History"
+  },
+  "HostCheck": {
+    "title": "Publicly reachable: {name}",
+    "description": "Statusly checks this agent's host from outside. When the agent stops reporting, that check tells whether the server is down or only the agent (or its connection) stopped. The agent itself still opens no port: check the host or a service on it, such as SSH or a website.",
+    "enabled": "Publicly reachable",
+    "enabledDescription": "Check the host from outside all the time, and when the agent goes offline.",
+    "method": "Check",
+    "methods": {
+      "ping": "Ping (ICMP)",
+      "tcp": "TCP port",
+      "http": "HTTP(S) URL"
+    },
+    "address": "Address",
+    "addressDescription": "The host's public hostname or IP address.",
+    "addressRequired": "Enter the host's address.",
+    "port": "Port",
+    "portDescription": "A port that answers on the host, such as 22 for SSH.",
+    "portInvalid": "Enter a port from 1 to 65535.",
+    "url": "URL",
+    "urlDescription": "A page served by the host.",
+    "urlRequired": "Enter a URL.",
+    "expectedStatus": "Expected status code",
+    "statusInvalid": "Enter a status code from 100 to 599.",
+    "locations": "Check from",
+    "locationsDescription": "The host counts as unreachable only when every place that checks it can't reach it, so a problem with this server's own network doesn't blame the host.",
+    "locationsRequired": "Choose at least one place.",
+    "thisServer": "This server",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "The host check of {name} is saved.",
+    "failed": "That didn't work. Try again.",
+    "badgeTitle": "The check of the agent's host from outside",
+    "reachability": {
+      "checking": "Checking host",
+      "reachable": "Host reachable",
+      "unreachable": "Host unreachable"
+    },
+    "historyTitle": "History: {name}",
+    "historyDescription": "When the agent went offline and came back, and what the check of its host saw.",
+    "historyFailed": "The history couldn't be loaded.",
+    "historyEmpty": "Nothing has happened yet.",
+    "close": "Close",
+    "events": {
+      "online": "Agent online",
+      "offline": "Agent offline",
+      "host_reachable": "Host still reachable: the agent or its connection stopped",
+      "host_unreachable": "Host unreachable: the server is probably down",
+      "host_unknown": "No answer from the host check in time"
+    }
   },
   "Locations": {
     "thisServer": "This server",

@@ -306,13 +306,28 @@ type stateNotice struct {
 	At      time.Time `json:"at"`
 }
 
+// spell is an offline spell of an agent: since when, and what the check
+// of its host saw (the host_probe column).
+type spell struct {
+	since     *time.Time
+	hostProbe string
+}
+
 // changed records that an agent's status went from one to another, in q's
-// transaction: NOTIFY agent_state, and an alert when it went offline or
-// came back from offline. The alert goes to the channels of the agent's
-// monitors, like a maintenance window's. An agent that comes online counts
-// toward its monitors' rules again, so their statuses are derived again.
-// A status that stayed the same changes nothing.
-func (s *Service) changed(ctx context.Context, q *store.Queries, a agentapi.Agent, from, to string, at time.Time) error {
+// transaction: an event in the agent's history, NOTIFY agent_state, and
+// an alert when it went offline or came back from offline. The alert goes
+// to the channels of the agent's monitors, like a maintenance window's. An
+// agent that comes online counts toward its monitors' rules again, so
+// their statuses are derived again. A status that stayed the same changes
+// nothing.
+//
+// off is the offline spell that begins (to offline) or ends (back from
+// offline). An agent whose host is being checked gets its offline alert
+// once the answer is in (resolveHostProbe), so it holds it back here; one
+// that comes back before the answer gets the plain offline alert first,
+// so the two alerts still pair up. The alert that it is back says how long
+// it was offline and what the check of its host saw.
+func (s *Service) changed(ctx context.Context, q *store.Queries, a agentapi.Agent, from, to string, at time.Time, off spell) error {
 	if from == to {
 		return nil
 	}
@@ -321,6 +336,10 @@ func (s *Service) changed(ctx context.Context, q *store.Queries, a agentapi.Agen
 			return fmt.Errorf("derive monitor statuses: %w", err)
 		}
 	}
+	err := q.InsertAgentEvent(ctx, store.InsertAgentEventParams{AgentID: a.ID, Kind: to, At: at})
+	if err != nil {
+		return err
+	}
 	payload, err := json.Marshal(stateNotice{AgentID: a.ID, Name: a.Name, From: from, To: to, At: at})
 	if err != nil {
 		return err
@@ -328,26 +347,54 @@ func (s *Service) changed(ctx context.Context, q *store.Queries, a agentapi.Agen
 	if err := q.NotifyAgentState(ctx, string(payload)); err != nil {
 		return err
 	}
-	ev := notify.Event{At: at, Agent: &notify.Agent{ID: a.ID, Name: a.Name}}
+	agent := &notify.Agent{ID: a.ID, Name: a.Name}
+	var events []notify.Event
 	switch {
+	case to == StatusOffline && off.hostProbe == probePending:
+		return nil // resolveHostProbe sends it
 	case to == StatusOffline:
-		ev.Kind = notify.AgentOffline
+		events = append(events, notify.Event{Kind: notify.AgentOffline, At: at, Agent: agent})
 	case from == StatusOffline && to == StatusOnline:
-		ev.Kind = notify.AgentOnline
+		back := notify.Event{Kind: notify.AgentOnline, At: at, Agent: agent}
+		if off.since != nil {
+			back.OfflineSeconds = int64(at.Sub(*off.since).Round(time.Second) / time.Second)
+			if off.hostProbe == probePending {
+				events = append(events, notify.Event{Kind: notify.AgentOffline, At: *off.since, Agent: agent})
+			}
+		}
+		switch off.hostProbe {
+		case probeReachable:
+			back.Host = notify.HostReachable
+		case probeUnreachable:
+			back.Host = notify.HostUnreachable
+		}
+		events = append(events, back)
 	default:
 		return nil // enrolling is no news
 	}
-	ids, err := monitor.AgentMonitorIDs(ctx, q, a.ID)
+	return s.queueAgentEvents(ctx, q, a.ID, events...)
+}
+
+// queueAgentEvents queues alerts about an agent, in q's transaction, to
+// the channels of its monitors.
+func (s *Service) queueAgentEvents(ctx context.Context, q *store.Queries, agentID int64, events ...notify.Event) error {
+	ids, err := monitor.AgentMonitorIDs(ctx, q, agentID)
 	if err != nil {
 		return err
 	}
-	return notification.QueueChannelsEvent(ctx, q, ids, ev)
+	for _, ev := range events {
+		if err := notification.QueueChannelsEvent(ctx, q, ids, ev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // MarkOffline takes every online agent that missed three polls offline,
 // each in its own transaction: its monitors become pending rather than
-// down, browsers get agent_state, and the alert is queued. The next call
-// of the agent brings it back online. The mark_agents_offline
+// down, browsers get agent_state, and the alert is queued, or held back
+// until the check of its host answers (ProbeHosts). The next call of the
+// agent brings it back online. The mark_agents_offline
 // housekeeping job runs it.
 func (s *Service) MarkOffline(ctx context.Context) error {
 	now := s.now()
@@ -360,7 +407,7 @@ func (s *Service) MarkOffline(ctx context.Context) error {
 	for _, id := range ids {
 		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			q := s.q.WithTx(tx)
-			row, err := q.MarkAgentOffline(ctx, store.MarkAgentOfflineParams{ID: id, Cutoff: cutoff})
+			row, err := q.MarkAgentOffline(ctx, store.MarkAgentOfflineParams{ID: id, Cutoff: cutoff, Now: now})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // it called meanwhile
 			}
@@ -371,7 +418,8 @@ func (s *Service) MarkOffline(ctx context.Context) error {
 				return fmt.Errorf("set monitors pending: %w", err)
 			}
 			s.log.InfoContext(ctx, "agent offline", "agent_id", row.ID, "name", row.Name)
-			return s.changed(ctx, q, agentapi.Agent{ID: row.ID, Name: row.Name}, StatusOnline, StatusOffline, now)
+			off := spell{since: &now, hostProbe: row.HostProbe}
+			return s.changed(ctx, q, agentapi.Agent{ID: row.ID, Name: row.Name}, StatusOnline, StatusOffline, now, off)
 		})
 		if err != nil {
 			errs = append(errs, fmt.Errorf("agent %d: %w", id, err))
@@ -387,12 +435,16 @@ type Summary struct {
 	Name       string     `json:"name"`
 	Status     string     `json:"status"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
+	// HostMonitorID and HostStatus are the monitor that checks the agent's
+	// host from outside and its status, or nil when it has none.
+	HostMonitorID *int64  `json:"host_monitor_id"`
+	HostStatus    *string `json:"host_status"`
 }
 
 // UserRoutes returns the agent routes for every signed-in user: GET
 // /api/agents, the agents by name without anything only admins may see,
-// and GET /api/agents/{id}/containers, the Docker containers an agent
-// reported.
+// GET /api/agents/{id}/containers, the Docker containers an agent
+// reported, and GET /api/agents/{id}/events, its history.
 func (s *Service) UserRoutes(a *auth.Auth) map[string]http.Handler {
 	member := func(h http.HandlerFunc) http.Handler {
 		return a.RequireUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -414,5 +466,6 @@ func (s *Service) UserRoutes(a *auth.Auth) map[string]http.Handler {
 			writeJSON(w, http.StatusOK, map[string][]Summary{"agents": agents})
 		}),
 		"GET /api/agents/{id}/containers": member(s.serveAgentContainers),
+		"GET /api/agents/{id}/events":     member(s.serveAgentEvents),
 	}
 }

@@ -42,7 +42,7 @@ RETURNING *;
 -- credential replaces the agent's old one, if it had one, and the count of
 -- result batches starts over. previous_status is the status before.
 WITH prev AS (
-    SELECT p.id, p.status FROM agents p
+    SELECT p.id, p.status, p.offline_since, p.host_probe FROM agents p
     WHERE p.enrollment_token_hash = sqlc.arg(token_hash) AND p.enrollment_expires_at > sqlc.arg(now)
     FOR UPDATE
 )
@@ -59,32 +59,42 @@ UPDATE agents a SET
     arch = sqlc.arg(arch),
     last_ip = sqlc.narg(last_ip),
     acked_seq = 0,
+    offline_since = NULL,
+    host_probe = '',
     updated_at = sqlc.arg(now)
 FROM prev
 WHERE a.id = prev.id
-RETURNING a.id, a.name, prev.status AS previous_status;
+RETURNING a.id, a.name, prev.status AS previous_status, prev.offline_since AS previous_offline_since,
+    prev.host_probe AS previous_host_probe;
 
 -- name: TouchAgentByCredential :one
 -- Finds the agent a credential belongs to and records that it was seen,
 -- which makes it online, and the version it reported, if any.
--- previous_status says whether it was offline. A revoked agent's row is
+-- previous_status says whether it was offline; the previous offline_since
+-- and host_probe say since when, and what the check of its host saw. A revoked agent's row is
 -- gone, so its credential finds nothing.
 WITH prev AS (
-    SELECT p.id, p.status FROM agents p WHERE p.credential_hash = sqlc.arg(credential_hash) FOR NO KEY UPDATE
+    SELECT p.id, p.status, p.offline_since, p.host_probe FROM agents p WHERE p.credential_hash = sqlc.arg(credential_hash) FOR NO KEY UPDATE
 )
 UPDATE agents a SET
     status = 'online',
     last_seen_at = sqlc.arg(now)::timestamptz,
     last_ip = coalesce(sqlc.narg(last_ip), a.last_ip),
-    version = coalesce(sqlc.narg(version), a.version)
+    version = coalesce(sqlc.narg(version), a.version),
+    offline_since = NULL,
+    host_probe = ''
 FROM prev
 WHERE a.id = prev.id
-RETURNING a.id, a.name, prev.status AS previous_status;
+RETURNING a.id, a.name, prev.status AS previous_status, prev.offline_since AS previous_offline_since,
+    prev.host_probe AS previous_host_probe;
 
 -- name: ListAgentSummaries :many
 -- Every agent with what members may see, to name the places monitors run
--- from.
-SELECT id, name, status, last_seen_at FROM agents ORDER BY lower(name), id;
+-- from, and the status of the check of its host, if it has one.
+SELECT a.id, a.name, a.status, a.last_seen_at, m.id AS host_monitor_id, m.status AS host_status
+FROM agents a
+LEFT JOIN monitors m ON m.host_of_agent = a.id
+ORDER BY lower(a.name), a.id;
 
 -- name: SetAgentContainers :exec
 -- Stores the Docker containers an agent reported.
@@ -119,12 +129,64 @@ SELECT id FROM agents WHERE status = 'online' AND last_seen_at < sqlc.arg(cutoff
 
 -- name: MarkAgentOffline :one
 -- Takes an online agent offline when it still hasn't been seen since the
--- cutoff; a call that came in meanwhile keeps it online.
-UPDATE agents SET status = 'offline'
-WHERE id = sqlc.arg(id) AND status = 'online' AND last_seen_at < sqlc.arg(cutoff)::timestamptz
-RETURNING id, name;
+-- cutoff; a call that came in meanwhile keeps it online. An agent with a
+-- running host monitor gets its host checked: host_probe is 'pending'
+-- until the answer is in.
+UPDATE agents SET
+    status = 'offline',
+    offline_since = sqlc.arg(now)::timestamptz,
+    host_probe = CASE
+        WHEN EXISTS (SELECT 1 FROM monitors m WHERE m.host_of_agent = agents.id AND NOT m.paused) THEN 'pending'
+        ELSE ''
+    END
+WHERE agents.id = sqlc.arg(id) AND agents.status = 'online' AND agents.last_seen_at < sqlc.arg(cutoff)::timestamptz
+RETURNING agents.id, agents.name, agents.host_probe;
 
 -- name: NotifyAgentState :exec
 -- Sent inside the transaction that changes an agent's status. The payload
 -- is a small JSON object.
 SELECT pg_notify('agent_state', sqlc.arg(payload)::text);
+
+-- name: ListPendingHostProbes :many
+-- Offline agents whose offline alert waits for the check of their host.
+SELECT a.id
+FROM agents a
+WHERE a.status = 'offline' AND a.host_probe = 'pending'
+ORDER BY a.id;
+
+-- name: GetAgentHostProbe :one
+-- An agent's offline spell and the monitor that checks its host, if any.
+SELECT a.id, a.status, a.host_probe, m.id AS monitor_id
+FROM agents a
+LEFT JOIN monitors m ON m.host_of_agent = a.id
+WHERE a.id = $1;
+
+-- name: GetAgentHostProbeForUpdate :one
+-- An agent's offline spell, locked while the answer of its host check is
+-- stored, so a call that brings it online waits or comes first.
+SELECT a.id, a.name, a.status, a.host_probe, a.offline_since, a.last_seen_at, m.id AS monitor_id
+FROM agents a
+LEFT JOIN monitors m ON m.host_of_agent = a.id
+WHERE a.id = $1
+FOR NO KEY UPDATE OF a;
+
+-- name: SetAgentHostProbe :exec
+UPDATE agents SET host_probe = sqlc.arg(host_probe) WHERE id = sqlc.arg(id);
+
+-- name: InsertAgentEvent :exec
+INSERT INTO agent_events (agent_id, kind, at, message)
+VALUES (sqlc.arg(agent_id), sqlc.arg(kind), sqlc.arg(at), sqlc.arg(message));
+
+-- name: ListAgentEvents :many
+-- An agent's newest events first.
+SELECT id, kind, at, message FROM agent_events
+WHERE agent_id = sqlc.arg(agent_id)
+ORDER BY at DESC, id DESC
+LIMIT sqlc.arg(max_events);
+
+-- name: ListHostMonitors :many
+-- The monitors that check agents' hosts, with their agents.
+SELECT host_of_agent::bigint AS agent_id, id, type, config, status, status_since, paused
+FROM monitors
+WHERE host_of_agent IS NOT NULL
+ORDER BY host_of_agent;

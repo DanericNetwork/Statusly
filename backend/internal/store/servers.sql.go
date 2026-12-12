@@ -11,18 +11,25 @@ import (
 )
 
 const getServerAgent = `-- name: GetServerAgent :one
-SELECT id, name, status, last_seen_at, hostname, os, arch, version FROM agents WHERE id = $1
+SELECT a.id, a.name, a.status, a.last_seen_at, a.hostname, a.os, a.arch, a.version, a.host_probe,
+    h.id AS host_monitor_id, h.status AS host_status
+FROM agents a
+LEFT JOIN monitors h ON h.host_of_agent = a.id
+WHERE a.id = $1
 `
 
 type GetServerAgentRow struct {
-	ID         int64
-	Name       string
-	Status     string
-	LastSeenAt *time.Time
-	Hostname   string
-	Os         string
-	Arch       string
-	Version    string
+	ID            int64
+	Name          string
+	Status        string
+	LastSeenAt    *time.Time
+	Hostname      string
+	Os            string
+	Arch          string
+	Version       string
+	HostProbe     string
+	HostMonitorID *int64
+	HostStatus    *string
 }
 
 func (q *Queries) GetServerAgent(ctx context.Context, id int64) (GetServerAgentRow, error) {
@@ -37,6 +44,9 @@ func (q *Queries) GetServerAgent(ctx context.Context, id int64) (GetServerAgentR
 		&i.Os,
 		&i.Arch,
 		&i.Version,
+		&i.HostProbe,
+		&i.HostMonitorID,
+		&i.HostStatus,
 	)
 	return i, err
 }
@@ -82,22 +92,31 @@ func (q *Queries) GetServerMonitorOnAgent(ctx context.Context, arg GetServerMoni
 }
 
 const listServerAgents = `-- name: ListServerAgents :many
-SELECT id, name, status, last_seen_at, hostname, os, arch, version FROM agents ORDER BY lower(name), id
+SELECT a.id, a.name, a.status, a.last_seen_at, a.hostname, a.os, a.arch, a.version, a.host_probe,
+    h.id AS host_monitor_id, h.status AS host_status
+FROM agents a
+LEFT JOIN monitors h ON h.host_of_agent = a.id
+ORDER BY lower(a.name), a.id
 `
 
 type ListServerAgentsRow struct {
-	ID         int64
-	Name       string
-	Status     string
-	LastSeenAt *time.Time
-	Hostname   string
-	Os         string
-	Arch       string
-	Version    string
+	ID            int64
+	Name          string
+	Status        string
+	LastSeenAt    *time.Time
+	Hostname      string
+	Os            string
+	Arch          string
+	Version       string
+	HostProbe     string
+	HostMonitorID *int64
+	HostStatus    *string
 }
 
 // Every agent with what the server pages show to every signed-in user: no
 // tokens, address or alert settings.
+// host_monitor_id and host_status are the check of its host from outside,
+// if it has one.
 func (q *Queries) ListServerAgents(ctx context.Context) ([]ListServerAgentsRow, error) {
 	rows, err := q.db.Query(ctx, listServerAgents)
 	if err != nil {
@@ -116,6 +135,9 @@ func (q *Queries) ListServerAgents(ctx context.Context) ([]ListServerAgentsRow, 
 			&i.Os,
 			&i.Arch,
 			&i.Version,
+			&i.HostProbe,
+			&i.HostMonitorID,
+			&i.HostStatus,
 		); err != nil {
 			return nil, err
 		}

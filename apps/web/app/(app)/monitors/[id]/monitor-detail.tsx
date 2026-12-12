@@ -290,20 +290,34 @@ export function MonitorDetail({ id: rawId }: { id: string }) {
               )}
             </p>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)} disabled={!monitorType(monitor.type)}>
-              <PencilIcon />
-              {tm("edit")}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => void togglePause()}>
-              {monitor.paused ? <PlayIcon /> : <PauseIcon />}
-              {monitor.paused ? tm("resume") : tm("pause")}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setConfirmOpen(true)}>
-              <Trash2Icon />
-              {tm("delete")}
-            </Button>
-          </div>
+          {monitor.host_of_agent != null ? (
+            // The agent's settings own the check of its host.
+            <p className="max-w-xs shrink-0 text-sm text-muted-foreground">
+              {t.rich("hostOfAgent", {
+                name: locationName(String(monitor.host_of_agent)),
+                link: (chunks) => (
+                  <Link href="/admin/agents" className="underline underline-offset-4 hover:text-foreground">
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </p>
+          ) : (
+            <div className="flex shrink-0 gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)} disabled={!monitorType(monitor.type)}>
+                <PencilIcon />
+                {tm("edit")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void togglePause()}>
+                {monitor.paused ? <PlayIcon /> : <PauseIcon />}
+                {monitor.paused ? tm("resume") : tm("pause")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setConfirmOpen(true)}>
+                <Trash2Icon />
+                {tm("delete")}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

@@ -135,6 +135,10 @@ type Monitor struct {
 	Confirmation    string          `json:"confirmation"`
 	PushToken       string          `json:"push_token,omitempty"`
 	PushURL         string          `json:"push_url,omitempty"`
+	// HostOfAgent is the agent whose host this monitor checks from outside,
+	// or nil. The agent's settings own such a monitor: the routes here
+	// refuse to change it.
+	HostOfAgent *int64 `json:"host_of_agent"`
 }
 
 func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, locations []string) Monitor {
@@ -165,6 +169,7 @@ func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, locations [
 		ChannelIDs:      channelIDs,
 		Locations:       locations,
 		Confirmation:    row.Confirmation,
+		HostOfAgent:     row.HostOfAgent,
 	}
 	if row.PushToken != nil {
 		m.PushToken, m.PushURL = s.pushURL(row.ID, *row.PushToken)
@@ -494,6 +499,10 @@ func (s *Service) checkOnePerAgent(ctx context.Context, q *store.Queries, typ st
 // errNotFound means the monitor in the URL doesn't exist.
 var errNotFound = errors.New("monitor: not found")
 
+// errHostMonitor refuses a change to a monitor that checks an agent's
+// host through the monitor routes: the agent's settings own it.
+var errHostMonitor = errors.New("monitor: the agent's settings own this monitor")
+
 // invalidError carries validation problems out of a transaction.
 type invalidError struct{ fields map[string]string }
 
@@ -575,6 +584,18 @@ func linkChannels(ctx context.Context, q *store.Queries, id int64, ids *[]int64,
 // encrypted here, and a mask sent as one is an *invalidError.
 func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 	var row store.Monitor
+	now := s.now()
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		row, err = s.createIn(ctx, q, v, now)
+		return err
+	})
+	return row, err
+}
+
+// createIn is create in q's transaction.
+func (s *Service) createIn(ctx context.Context, q *store.Queries, v values, now time.Time) (store.Monitor, error) {
+	var row store.Monitor
 	config, fields, err := s.seal(v.typ, v.config, "", nil)
 	if err != nil {
 		return row, err
@@ -589,8 +610,7 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 			return row, err
 		}
 	}
-	now := s.now()
-	err = s.inTx(ctx, func(q *store.Queries) error {
+	err = func() error {
 		if err := lockLocations(ctx, q, v.locations); err != nil {
 			return err
 		}
@@ -626,7 +646,7 @@ func (s *Service) create(ctx context.Context, v values) (store.Monitor, error) {
 			return err
 		}
 		return notifyChanged(ctx, q, row.ID)
-	})
+	}()
 	return row, err
 }
 
@@ -646,6 +666,20 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 		if err != nil {
 			return err
 		}
+		if old.HostOfAgent != nil {
+			return errHostMonitor
+		}
+		row, err = s.updateIn(ctx, q, old, in, now)
+		return err
+	})
+	return row, err
+}
+
+// updateIn is update of the locked monitor old, in q's transaction.
+func (s *Service) updateIn(ctx context.Context, q *store.Queries, old store.Monitor, in input, now time.Time) (store.Monitor, error) {
+	var row store.Monitor
+	id := old.ID
+	err := func() error {
 		locations, err := q.ListMonitorLocations(ctx, id)
 		if err != nil {
 			return err
@@ -729,7 +763,7 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Monitor
 			return err
 		}
 		return notifyChanged(ctx, q, id)
-	})
+	}()
 	return row, err
 }
 
@@ -770,6 +804,13 @@ func (s *Service) setLocations(ctx context.Context, q *store.Queries, m store.Mo
 // remove deletes a monitor with its locations, results and events.
 func (s *Service) remove(ctx context.Context, id int64) error {
 	return s.inTx(ctx, func(q *store.Queries) error {
+		m, err := lock(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if m.HostOfAgent != nil {
+			return errHostMonitor
+		}
 		// Before the delete, while the agent it ran on can still be found.
 		if err := notifyChanged(ctx, q, id); err != nil {
 			return err
@@ -792,6 +833,9 @@ func (s *Service) pause(ctx context.Context, id int64) (store.Monitor, error) {
 	now := s.now()
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		old, err := lock(ctx, q, id)
+		if err == nil && old.HostOfAgent != nil {
+			return errHostMonitor
+		}
 		if err != nil || old.Paused {
 			row = old
 			return err
@@ -815,6 +859,9 @@ func (s *Service) resume(ctx context.Context, id int64) (store.Monitor, error) {
 	now := s.now()
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		old, err := lock(ctx, q, id)
+		if err == nil && old.HostOfAgent != nil {
+			return errHostMonitor
+		}
 		if err != nil || !old.Paused {
 			row = old
 			return err

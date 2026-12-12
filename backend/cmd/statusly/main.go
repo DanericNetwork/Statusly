@@ -286,6 +286,9 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		// Shorter than the runner's tick, so it runs on every tick: an
 		// agent goes offline at most a minute after its third missed poll.
 		housekeeping.Job{Name: "mark_agents_offline", Every: housekeeping.Tick / 2, Run: registry.MarkOffline},
+		// Right after mark_agents_offline, so an agent that just went offline
+		// has its host checked in the same tick.
+		housekeeping.Job{Name: "probe_agent_hosts", Every: housekeeping.Tick / 2, Run: registry.ProbeHosts},
 	)
 	background.Go(func() { hk.Run(ctx) })
 	background.Go(func() { mailer.Worker().Run(ctx) })

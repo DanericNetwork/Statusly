@@ -24,6 +24,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/httpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
+	"github.com/DanericNetwork/statusly/backend/internal/check/tcpcheck"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
@@ -56,6 +57,7 @@ func newEnv(t *testing.T) *env {
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
 	checks := check.NewRegistry()
 	checks.Register(httpcheck.Type, httpcheck.New("test"))
+	checks.Register(tcpcheck.Type, tcpcheck.New())
 	checks.Register(pushcheck.Type, pushcheck.New())
 	docker, err := dockercheck.New("")
 	if err != nil {

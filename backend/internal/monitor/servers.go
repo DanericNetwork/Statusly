@@ -41,18 +41,25 @@ var serverRanges = map[string]statsRange{
 // Latest are null without a server monitor, Latest also before its first
 // sample. Breaches are the thresholds Latest is past.
 type Server struct {
-	ID         int64                `json:"id"`
-	Name       string               `json:"name"`
-	Status     string               `json:"status"`
-	LastSeenAt *time.Time           `json:"last_seen_at"`
-	Hostname   string               `json:"hostname"`
-	OS         string               `json:"os"`
-	Arch       string               `json:"arch"`
-	Version    string               `json:"version"`
-	Monitor    *ServerMonitor       `json:"monitor"`
-	Thresholds *ServerThresholds    `json:"thresholds"`
-	Latest     *ServerSample        `json:"latest"`
-	Breaches   []servercheck.Breach `json:"breaches"`
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	Status     string     `json:"status"`
+	LastSeenAt *time.Time `json:"last_seen_at"`
+	Hostname   string     `json:"hostname"`
+	OS         string     `json:"os"`
+	Arch       string     `json:"arch"`
+	Version    string     `json:"version"`
+	// HostMonitorID and HostStatus are the monitor that checks the agent's
+	// host from outside and its status, nil when it has none; HostProbe is
+	// what that check answered since the agent went offline ("pending",
+	// "reachable", "unreachable", "unknown"), "" while it is online.
+	HostMonitorID *int64               `json:"host_monitor_id"`
+	HostStatus    *string              `json:"host_status"`
+	HostProbe     string               `json:"host_probe"`
+	Monitor       *ServerMonitor       `json:"monitor"`
+	Thresholds    *ServerThresholds    `json:"thresholds"`
+	Latest        *ServerSample        `json:"latest"`
+	Breaches      []servercheck.Breach `json:"breaches"`
 }
 
 // ServerMonitor is the server monitor that reports a server.
@@ -111,6 +118,7 @@ func (s *Service) server(ctx context.Context, agent store.ListServerAgentsRow, m
 	out := Server{
 		ID: agent.ID, Name: agent.Name, Status: agent.Status, LastSeenAt: agent.LastSeenAt,
 		Hostname: agent.Hostname, OS: agent.Os, Arch: agent.Arch, Version: agent.Version,
+		HostMonitorID: agent.HostMonitorID, HostStatus: agent.HostStatus, HostProbe: agent.HostProbe,
 		Breaches: []servercheck.Breach{},
 	}
 	if m == nil {

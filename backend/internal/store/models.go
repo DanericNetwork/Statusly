@@ -30,6 +30,16 @@ type Agent struct {
 	AckedSeq             int64
 	Containers           []string
 	ContainersError      string
+	OfflineSince         *time.Time
+	HostProbe            string
+}
+
+type AgentEvent struct {
+	ID      int64
+	AgentID int64
+	Kind    string
+	At      time.Time
+	Message string
 }
 
 type AuthToken struct {
@@ -168,6 +178,7 @@ type Monitor struct {
 	PushToken       *string
 	PushTokenHash   []byte
 	Confirmation    string
+	HostOfAgent     *int64
 }
 
 type MonitorChannel struct {

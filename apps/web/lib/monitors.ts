@@ -46,6 +46,8 @@ export type Monitor = {
   updated_at: string;
   push_token?: string;
   push_url?: string;
+  /** The agent whose host it checks from outside; its settings own the monitor, so it can't be edited here. */
+  host_of_agent?: number | null;
 };
 
 // The newest check of a monitor.

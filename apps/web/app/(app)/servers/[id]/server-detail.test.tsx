@@ -192,6 +192,15 @@ describe("ServerDetail", () => {
     expect(calls.some((u) => u.includes("/metrics"))).toBe(false);
   });
 
+  it("shows whether the host of an offline agent is still reachable", async () => {
+    mockBackend({ ...SERVER, status: "offline", host_monitor_id: 9, host_status: "up", host_probe: "reachable" });
+    renderWithProviders(<ServerDetail id="4" />);
+
+    const heading = await screen.findByRole("heading", { level: 1 });
+    expect(within(heading).getByText("Offline")).toBeInTheDocument();
+    expect(within(heading).getByText("Host reachable")).toBeInTheDocument();
+  });
+
   it("says so for a server that doesn't exist", async () => {
     mockBackend(null);
     renderWithProviders(<ServerDetail id="4" />);

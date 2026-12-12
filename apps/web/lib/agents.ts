@@ -17,8 +17,57 @@ export type AgentStatus = "pending" | "online" | "offline";
 export const MASTER = "master";
 
 // An agent as GET /api/agents gives it to every user, to name the places
-// monitors run from.
-export type AgentSummary = Pick<Agent, "id" | "name" | "status" | "last_seen_at">;
+// monitors run from. host_monitor_id and host_status are the monitor that
+// checks the agent's host from outside and its status; null when the agent
+// isn't "publicly reachable" (left out by places that only name agents).
+export type AgentSummary = Pick<Agent, "id" | "name" | "status" | "last_seen_at"> & {
+  host_monitor_id?: number | null;
+  host_status?: string | null;
+};
+
+// How a "publicly reachable" agent's host is checked from outside: a ping
+// or a TCP port on `address`, or an HTTP URL that answers `expected_status`.
+// It runs from `locations` (MASTER and other agents) as a monitor of its
+// own (monitor_id), whose status is `status`. The agent opens no port: the
+// check targets the host or a service on it.
+export type HostCheckMethod = "ping" | "tcp" | "http";
+
+export type HostCheck = {
+  monitor_id: number;
+  method: HostCheckMethod;
+  address: string;
+  port?: number;
+  url?: string;
+  expected_status?: number;
+  locations: string[];
+  status: string;
+  status_since: string;
+};
+
+export type HostCheckInput = Pick<HostCheck, "method" | "address" | "port" | "url" | "expected_status" | "locations">;
+
+// What the check of an offline agent's host answered for this offline
+// spell; "" while the agent is online or has no check.
+export type HostProbe = "" | "pending" | "reachable" | "unreachable" | "unknown";
+
+// What the host check says now, for the badges next to an agent's status:
+// null when there is no check, or its monitor has no say (paused, say).
+export type Reachability = "checking" | "reachable" | "unreachable";
+
+export function reachability(hostStatus: string | null | undefined, probe: HostProbe = ""): Reachability | null {
+  if (probe === "pending") return "checking";
+  switch (hostStatus) {
+    case "up":
+    case "degraded":
+      return "reachable";
+    case "down":
+      return "unreachable";
+    case "pending":
+      return "checking";
+    default:
+      return null;
+  }
+}
 
 export type Agent = {
   id: number;
@@ -39,6 +88,9 @@ export type Agent = {
   enrollment_expires_at: string | null;
   created_at: string;
   updated_at: string;
+  // null while the agent isn't "publicly reachable".
+  host_check: HostCheck | null;
+  host_probe: HostProbe;
 };
 
 // An enrollment token is in exactly one answer; the backend keeps only its
@@ -55,7 +107,23 @@ export const agentNameSchema = z.object({
 
 export type AgentName = z.infer<typeof agentNameSchema>;
 
-export type AgentPatch = Partial<Pick<Agent, "name" | "allow_local_alerts" | "local_alert_channel_ids">>;
+// host_check null turns the check off; an object turns it on or changes it.
+export type AgentPatch = Partial<Pick<Agent, "name" | "allow_local_alerts" | "local_alert_channel_ids">> & {
+  host_check?: HostCheckInput | null;
+};
+
+// One entry of an agent's history: it came online or went offline, or the
+// check of its host answered when it went offline, with that check's
+// message.
+export type AgentEventKind = "online" | "offline" | "host_reachable" | "host_unreachable" | "host_unknown";
+
+export type AgentEvent = { id: number; kind: AgentEventKind; at: string; message: string };
+
+// The newest first, at most 50. Open to every signed-in user; 404 for an
+// agent that is gone.
+export async function listAgentEvents(id: Agent["id"]): Promise<AgentEvent[]> {
+  return (await request<{ events: AgentEvent[] }>("GET", `/api/agents/${encodeURIComponent(id)}/events`)).events;
+}
 
 function agentUrl(id: Agent["id"]) {
   return `/api/admin/agents/${encodeURIComponent(id)}`;

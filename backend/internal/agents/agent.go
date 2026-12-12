@@ -126,7 +126,7 @@ func (s *Service) authenticate(ctx context.Context, credential string, r *http.R
 			return fmt.Errorf("find agent: %w", err)
 		}
 		agent = agentapi.Agent{ID: row.ID, Name: row.Name}
-		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now)
+		return s.changed(ctx, q, agent, row.PreviousStatus, StatusOnline, now, spell{since: row.PreviousOfflineSince, hostProbe: row.PreviousHostProbe})
 	})
 	return agent, err
 }

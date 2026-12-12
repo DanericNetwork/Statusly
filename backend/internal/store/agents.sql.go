@@ -14,7 +14,7 @@ import (
 const createAgent = `-- name: CreateAgent :one
 INSERT INTO agents (name, enrollment_token_hash, enrollment_expires_at, created_at, updated_at)
 VALUES ($1, $2, $3::timestamptz, $4, $4)
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe
 `
 
 type CreateAgentParams struct {
@@ -54,6 +54,8 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent
 		&i.AckedSeq,
 		&i.Containers,
 		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
 	)
 	return i, err
 }
@@ -72,7 +74,7 @@ func (q *Queries) DeleteAgent(ctx context.Context, id int64) (int64, error) {
 
 const enrollAgent = `-- name: EnrollAgent :one
 WITH prev AS (
-    SELECT p.id, p.status FROM agents p
+    SELECT p.id, p.status, p.offline_since, p.host_probe FROM agents p
     WHERE p.enrollment_token_hash = $8 AND p.enrollment_expires_at > $2
     FOR UPDATE
 )
@@ -89,10 +91,13 @@ UPDATE agents a SET
     arch = $6,
     last_ip = $7,
     acked_seq = 0,
+    offline_since = NULL,
+    host_probe = '',
     updated_at = $2
 FROM prev
 WHERE a.id = prev.id
-RETURNING a.id, a.name, prev.status AS previous_status
+RETURNING a.id, a.name, prev.status AS previous_status, prev.offline_since AS previous_offline_since,
+    prev.host_probe AS previous_host_probe
 `
 
 type EnrollAgentParams struct {
@@ -107,9 +112,11 @@ type EnrollAgentParams struct {
 }
 
 type EnrollAgentRow struct {
-	ID             int64
-	Name           string
-	PreviousStatus string
+	ID                   int64
+	Name                 string
+	PreviousStatus       string
+	PreviousOfflineSince *time.Time
+	PreviousHostProbe    string
 }
 
 // Trades an open, unexpired enrollment token for a credential in one
@@ -128,12 +135,18 @@ func (q *Queries) EnrollAgent(ctx context.Context, arg EnrollAgentParams) (Enrol
 		arg.TokenHash,
 	)
 	var i EnrollAgentRow
-	err := row.Scan(&i.ID, &i.Name, &i.PreviousStatus)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PreviousStatus,
+		&i.PreviousOfflineSince,
+		&i.PreviousHostProbe,
+	)
 	return i, err
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error FROM agents WHERE id = $1
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe FROM agents WHERE id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, id int64) (Agent, error) {
@@ -160,6 +173,8 @@ func (q *Queries) GetAgent(ctx context.Context, id int64) (Agent, error) {
 		&i.AckedSeq,
 		&i.Containers,
 		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
 	)
 	return i, err
 }
@@ -183,7 +198,7 @@ func (q *Queries) GetAgentContainers(ctx context.Context, id int64) (GetAgentCon
 }
 
 const getAgentForUpdate = `-- name: GetAgentForUpdate :one
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error FROM agents WHERE id = $1 FOR UPDATE
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe FROM agents WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one agent
@@ -212,23 +227,159 @@ func (q *Queries) GetAgentForUpdate(ctx context.Context, id int64) (Agent, error
 		&i.AckedSeq,
 		&i.Containers,
 		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
 	)
 	return i, err
 }
 
+const getAgentHostProbe = `-- name: GetAgentHostProbe :one
+SELECT a.id, a.status, a.host_probe, m.id AS monitor_id
+FROM agents a
+LEFT JOIN monitors m ON m.host_of_agent = a.id
+WHERE a.id = $1
+`
+
+type GetAgentHostProbeRow struct {
+	ID        int64
+	Status    string
+	HostProbe string
+	MonitorID *int64
+}
+
+// An agent's offline spell and the monitor that checks its host, if any.
+func (q *Queries) GetAgentHostProbe(ctx context.Context, id int64) (GetAgentHostProbeRow, error) {
+	row := q.db.QueryRow(ctx, getAgentHostProbe, id)
+	var i GetAgentHostProbeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.HostProbe,
+		&i.MonitorID,
+	)
+	return i, err
+}
+
+const getAgentHostProbeForUpdate = `-- name: GetAgentHostProbeForUpdate :one
+SELECT a.id, a.name, a.status, a.host_probe, a.offline_since, a.last_seen_at, m.id AS monitor_id
+FROM agents a
+LEFT JOIN monitors m ON m.host_of_agent = a.id
+WHERE a.id = $1
+FOR NO KEY UPDATE OF a
+`
+
+type GetAgentHostProbeForUpdateRow struct {
+	ID           int64
+	Name         string
+	Status       string
+	HostProbe    string
+	OfflineSince *time.Time
+	LastSeenAt   *time.Time
+	MonitorID    *int64
+}
+
+// An agent's offline spell, locked while the answer of its host check is
+// stored, so a call that brings it online waits or comes first.
+func (q *Queries) GetAgentHostProbeForUpdate(ctx context.Context, id int64) (GetAgentHostProbeForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getAgentHostProbeForUpdate, id)
+	var i GetAgentHostProbeForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.HostProbe,
+		&i.OfflineSince,
+		&i.LastSeenAt,
+		&i.MonitorID,
+	)
+	return i, err
+}
+
+const insertAgentEvent = `-- name: InsertAgentEvent :exec
+INSERT INTO agent_events (agent_id, kind, at, message)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertAgentEventParams struct {
+	AgentID int64
+	Kind    string
+	At      time.Time
+	Message string
+}
+
+func (q *Queries) InsertAgentEvent(ctx context.Context, arg InsertAgentEventParams) error {
+	_, err := q.db.Exec(ctx, insertAgentEvent,
+		arg.AgentID,
+		arg.Kind,
+		arg.At,
+		arg.Message,
+	)
+	return err
+}
+
+const listAgentEvents = `-- name: ListAgentEvents :many
+SELECT id, kind, at, message FROM agent_events
+WHERE agent_id = $1
+ORDER BY at DESC, id DESC
+LIMIT $2
+`
+
+type ListAgentEventsParams struct {
+	AgentID   int64
+	MaxEvents int32
+}
+
+type ListAgentEventsRow struct {
+	ID      int64
+	Kind    string
+	At      time.Time
+	Message string
+}
+
+// An agent's newest events first.
+func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams) ([]ListAgentEventsRow, error) {
+	rows, err := q.db.Query(ctx, listAgentEvents, arg.AgentID, arg.MaxEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentEventsRow
+	for rows.Next() {
+		var i ListAgentEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.At,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentSummaries = `-- name: ListAgentSummaries :many
-SELECT id, name, status, last_seen_at FROM agents ORDER BY lower(name), id
+SELECT a.id, a.name, a.status, a.last_seen_at, m.id AS host_monitor_id, m.status AS host_status
+FROM agents a
+LEFT JOIN monitors m ON m.host_of_agent = a.id
+ORDER BY lower(a.name), a.id
 `
 
 type ListAgentSummariesRow struct {
-	ID         int64
-	Name       string
-	Status     string
-	LastSeenAt *time.Time
+	ID            int64
+	Name          string
+	Status        string
+	LastSeenAt    *time.Time
+	HostMonitorID *int64
+	HostStatus    *string
 }
 
 // Every agent with what members may see, to name the places monitors run
-// from.
+// from, and the status of the check of its host, if it has one.
 func (q *Queries) ListAgentSummaries(ctx context.Context) ([]ListAgentSummariesRow, error) {
 	rows, err := q.db.Query(ctx, listAgentSummaries)
 	if err != nil {
@@ -243,6 +394,8 @@ func (q *Queries) ListAgentSummaries(ctx context.Context) ([]ListAgentSummariesR
 			&i.Name,
 			&i.Status,
 			&i.LastSeenAt,
+			&i.HostMonitorID,
+			&i.HostStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -255,7 +408,7 @@ func (q *Queries) ListAgentSummaries(ctx context.Context) ([]ListAgentSummariesR
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error FROM agents ORDER BY lower(name), id
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe FROM agents ORDER BY lower(name), id
 `
 
 func (q *Queries) ListAgents(ctx context.Context) ([]Agent, error) {
@@ -288,10 +441,86 @@ func (q *Queries) ListAgents(ctx context.Context) ([]Agent, error) {
 			&i.AckedSeq,
 			&i.Containers,
 			&i.ContainersError,
+			&i.OfflineSince,
+			&i.HostProbe,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHostMonitors = `-- name: ListHostMonitors :many
+SELECT host_of_agent::bigint AS agent_id, id, type, config, status, status_since, paused
+FROM monitors
+WHERE host_of_agent IS NOT NULL
+ORDER BY host_of_agent
+`
+
+type ListHostMonitorsRow struct {
+	AgentID     int64
+	ID          int64
+	Type        string
+	Config      []byte
+	Status      string
+	StatusSince time.Time
+	Paused      bool
+}
+
+// The monitors that check agents' hosts, with their agents.
+func (q *Queries) ListHostMonitors(ctx context.Context) ([]ListHostMonitorsRow, error) {
+	rows, err := q.db.Query(ctx, listHostMonitors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHostMonitorsRow
+	for rows.Next() {
+		var i ListHostMonitorsRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.ID,
+			&i.Type,
+			&i.Config,
+			&i.Status,
+			&i.StatusSince,
+			&i.Paused,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingHostProbes = `-- name: ListPendingHostProbes :many
+SELECT a.id
+FROM agents a
+WHERE a.status = 'offline' AND a.host_probe = 'pending'
+ORDER BY a.id
+`
+
+// Offline agents whose offline alert waits for the check of their host.
+func (q *Queries) ListPendingHostProbes(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listPendingHostProbes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -346,27 +575,37 @@ func (q *Queries) LockAgentResults(ctx context.Context, id int64) (LockAgentResu
 }
 
 const markAgentOffline = `-- name: MarkAgentOffline :one
-UPDATE agents SET status = 'offline'
-WHERE id = $1 AND status = 'online' AND last_seen_at < $2::timestamptz
-RETURNING id, name
+UPDATE agents SET
+    status = 'offline',
+    offline_since = $1::timestamptz,
+    host_probe = CASE
+        WHEN EXISTS (SELECT 1 FROM monitors m WHERE m.host_of_agent = agents.id AND NOT m.paused) THEN 'pending'
+        ELSE ''
+    END
+WHERE agents.id = $2 AND agents.status = 'online' AND agents.last_seen_at < $3::timestamptz
+RETURNING agents.id, agents.name, agents.host_probe
 `
 
 type MarkAgentOfflineParams struct {
+	Now    time.Time
 	ID     int64
 	Cutoff time.Time
 }
 
 type MarkAgentOfflineRow struct {
-	ID   int64
-	Name string
+	ID        int64
+	Name      string
+	HostProbe string
 }
 
 // Takes an online agent offline when it still hasn't been seen since the
-// cutoff; a call that came in meanwhile keeps it online.
+// cutoff; a call that came in meanwhile keeps it online. An agent with a
+// running host monitor gets its host checked: host_probe is 'pending'
+// until the answer is in.
 func (q *Queries) MarkAgentOffline(ctx context.Context, arg MarkAgentOfflineParams) (MarkAgentOfflineRow, error) {
-	row := q.db.QueryRow(ctx, markAgentOffline, arg.ID, arg.Cutoff)
+	row := q.db.QueryRow(ctx, markAgentOffline, arg.Now, arg.ID, arg.Cutoff)
 	var i MarkAgentOfflineRow
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(&i.ID, &i.Name, &i.HostProbe)
 	return i, err
 }
 
@@ -431,7 +670,7 @@ UPDATE agents SET
     enrollment_expires_at = $2::timestamptz,
     updated_at = $3
 WHERE id = $4
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe
 `
 
 type SetAgentEnrollmentTokenParams struct {
@@ -471,22 +710,41 @@ func (q *Queries) SetAgentEnrollmentToken(ctx context.Context, arg SetAgentEnrol
 		&i.AckedSeq,
 		&i.Containers,
 		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
 	)
 	return i, err
 }
 
+const setAgentHostProbe = `-- name: SetAgentHostProbe :exec
+UPDATE agents SET host_probe = $1 WHERE id = $2
+`
+
+type SetAgentHostProbeParams struct {
+	HostProbe string
+	ID        int64
+}
+
+func (q *Queries) SetAgentHostProbe(ctx context.Context, arg SetAgentHostProbeParams) error {
+	_, err := q.db.Exec(ctx, setAgentHostProbe, arg.HostProbe, arg.ID)
+	return err
+}
+
 const touchAgentByCredential = `-- name: TouchAgentByCredential :one
 WITH prev AS (
-    SELECT p.id, p.status FROM agents p WHERE p.credential_hash = $4 FOR NO KEY UPDATE
+    SELECT p.id, p.status, p.offline_since, p.host_probe FROM agents p WHERE p.credential_hash = $4 FOR NO KEY UPDATE
 )
 UPDATE agents a SET
     status = 'online',
     last_seen_at = $1::timestamptz,
     last_ip = coalesce($2, a.last_ip),
-    version = coalesce($3, a.version)
+    version = coalesce($3, a.version),
+    offline_since = NULL,
+    host_probe = ''
 FROM prev
 WHERE a.id = prev.id
-RETURNING a.id, a.name, prev.status AS previous_status
+RETURNING a.id, a.name, prev.status AS previous_status, prev.offline_since AS previous_offline_since,
+    prev.host_probe AS previous_host_probe
 `
 
 type TouchAgentByCredentialParams struct {
@@ -497,14 +755,17 @@ type TouchAgentByCredentialParams struct {
 }
 
 type TouchAgentByCredentialRow struct {
-	ID             int64
-	Name           string
-	PreviousStatus string
+	ID                   int64
+	Name                 string
+	PreviousStatus       string
+	PreviousOfflineSince *time.Time
+	PreviousHostProbe    string
 }
 
 // Finds the agent a credential belongs to and records that it was seen,
 // which makes it online, and the version it reported, if any.
-// previous_status says whether it was offline. A revoked agent's row is
+// previous_status says whether it was offline; the previous offline_since
+// and host_probe say since when, and what the check of its host saw. A revoked agent's row is
 // gone, so its credential finds nothing.
 func (q *Queries) TouchAgentByCredential(ctx context.Context, arg TouchAgentByCredentialParams) (TouchAgentByCredentialRow, error) {
 	row := q.db.QueryRow(ctx, touchAgentByCredential,
@@ -514,7 +775,13 @@ func (q *Queries) TouchAgentByCredential(ctx context.Context, arg TouchAgentByCr
 		arg.CredentialHash,
 	)
 	var i TouchAgentByCredentialRow
-	err := row.Scan(&i.ID, &i.Name, &i.PreviousStatus)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PreviousStatus,
+		&i.PreviousOfflineSince,
+		&i.PreviousHostProbe,
+	)
 	return i, err
 }
 
@@ -525,7 +792,7 @@ UPDATE agents SET
     local_alert_channel_ids = $3::bigint[],
     updated_at = $4
 WHERE id = $5
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe
 `
 
 type UpdateAgentParams struct {
@@ -566,6 +833,8 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 		&i.AckedSeq,
 		&i.Containers,
 		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
 	)
 	return i, err
 }

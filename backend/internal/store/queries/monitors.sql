@@ -307,3 +307,32 @@ FROM monitors m
 JOIN monitor_locations l ON l.monitor_id = m.id
 WHERE l.location = sqlc.arg(location) AND m.id <> sqlc.arg(except_id)
 ORDER BY m.type;
+
+-- name: GetAgentHostMonitor :one
+-- The monitor that checks an agent's host.
+SELECT * FROM monitors WHERE host_of_agent = $1;
+
+-- name: SetMonitorHostOfAgent :exec
+UPDATE monitors SET host_of_agent = sqlc.arg(agent_id) WHERE id = sqlc.arg(id);
+
+-- name: ListHostProbeResults :many
+-- Each location of a host monitor with its newest result checked after
+-- since, if any, and whether it counts (an agent that isn't online
+-- doesn't): what the locations saw after the agent went silent.
+SELECT
+    l.location,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    r.status AS result_status,
+    r.message AS result_message
+FROM monitor_locations l
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location AND c.checked_at > sqlc.arg(since)
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = sqlc.arg(monitor_id)
+ORDER BY l.location <> 'master', length(l.location), l.location;

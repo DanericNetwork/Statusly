@@ -60,6 +60,9 @@ type Item struct {
 	Action string `json:"action"`
 	// At is where the object is in the file, as a JSON path.
 	At string `json:"at"`
+	// ID is the object written or matched, 0 for one skipped; ids roll
+	// back with a preview, so a Report never shows them.
+	ID int64 `json:"-"`
 }
 
 // OpenSecret is a secret setting without a value.
@@ -220,7 +223,7 @@ func (im *importer) write(ctx context.Context, o object) (int64, error) {
 			return 0, err
 		}
 		if onlyOpenSecrets(fields, o.open) {
-			im.item(o, ActionSkip)
+			im.item(o, ActionSkip, 0)
 			im.openSecrets(o, o.open)
 			im.warn(o.at, "Left out until its secrets have values.")
 			return 0, nil
@@ -233,7 +236,7 @@ func (im *importer) write(ctx context.Context, o object) (int64, error) {
 		}
 		return 0, nil
 	}
-	im.item(o, action)
+	im.item(o, action, id)
 	if len(o.open) > 0 {
 		plain, err := o.plain(im.q, id)
 		if err != nil {
@@ -250,8 +253,8 @@ func (im *importer) write(ctx context.Context, o object) (int64, error) {
 	return id, nil
 }
 
-func (im *importer) item(o object, action string) {
-	im.report.Items = append(im.report.Items, Item{Kind: o.kind, Ref: o.ref, Name: o.name, Action: action, At: o.at})
+func (im *importer) item(o object, action string, id int64) {
+	im.report.Items = append(im.report.Items, Item{Kind: o.kind, Ref: o.ref, Name: o.name, Action: action, At: o.at, ID: id})
 	im.report.Counts[action]++
 }
 

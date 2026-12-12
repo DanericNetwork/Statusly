@@ -5,6 +5,7 @@ import { AdminOnly } from "@/components/app-shell/admin-only";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ConfigFileCard } from "@/components/transfer/config-file-card";
 import { ExportCard } from "@/components/transfer/export-card";
+import { KumaImportCard } from "@/components/transfer/kuma-import-card";
 import { MoveCard } from "@/components/transfer/move-card";
 import { ScheduledExportsCard } from "@/components/transfer/scheduled-exports-card";
 import { TransferCodeCard } from "@/components/transfer/transfer-code-card";
@@ -31,6 +32,7 @@ export default async function TransferPage() {
         <ExportCard />
         <ScheduledExportsCard />
         <ConfigFileCard />
+        <KumaImportCard />
       </div>
     </AdminOnly>
   );

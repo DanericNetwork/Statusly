@@ -72,6 +72,13 @@ var reservedSlugs = map[string]bool{
 	"status-pages": true, "sw": true, "users": true,
 }
 
+// SlugAllowed reports whether slug may be a page's address: its form, its
+// length and that it isn't reserved. Whether another page has it is up to
+// the database.
+func SlugAllowed(slug string) bool {
+	return slug != "" && len(slug) <= MaxSlugLength && slugPattern.MatchString(slug) && !reservedSlugs[slug]
+}
+
 // accentPattern is a colour as #rrggbb.
 var accentPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 

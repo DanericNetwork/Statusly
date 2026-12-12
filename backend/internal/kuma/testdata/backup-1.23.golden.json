@@ -1,0 +1,349 @@
+{
+  "source": {
+    "format": "backup",
+    "version": "1.23.16"
+  },
+  "document": {
+    "format": "statusly.config/v1",
+    "monitors": [
+      {
+        "ref": "api",
+        "name": "API",
+        "type": "http",
+        "config": {
+          "accepted_statuses": [
+            "200-299",
+            "301"
+          ],
+          "basic_auth": {
+            "password": "hunter2",
+            "username": "bob"
+          },
+          "body": "{\"ping\":true}",
+          "follow_redirects": false,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Env": "prod"
+          },
+          "ignore_tls_errors": true,
+          "method": "POST",
+          "url": "https://api.example.com/health"
+        },
+        "interval_seconds": 30,
+        "timeout_seconds": 10,
+        "retries": 3,
+        "paused": false,
+        "tags": [],
+        "channels": [
+          "team-discord",
+          "ops-slack"
+        ]
+      },
+      {
+        "ref": "homepage",
+        "name": "Homepage",
+        "type": "http",
+        "config": {
+          "keyword": {
+            "absent": true,
+            "value": "Maintenance"
+          },
+          "url": "https://www.example.com"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": [
+          "on-call-telegram"
+        ]
+      },
+      {
+        "ref": "queue-depth",
+        "name": "Queue depth",
+        "type": "http",
+        "config": {
+          "json": {
+            "op": "equals",
+            "path": "data.status",
+            "value": "ok"
+          },
+          "url": "https://api.example.com/queue"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": [
+          "incident-hook"
+        ]
+      },
+      {
+        "ref": "workers",
+        "name": "Workers",
+        "type": "http",
+        "config": {
+          "url": "https://api.example.com/workers"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": []
+      },
+      {
+        "ref": "postgres",
+        "name": "Postgres",
+        "type": "tcp",
+        "config": {
+          "host": "db.internal",
+          "port": 5432
+        },
+        "interval_seconds": 120,
+        "timeout_seconds": 5,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": [
+          "ntfy-alerts"
+        ]
+      },
+      {
+        "ref": "router",
+        "name": "Router",
+        "type": "ping",
+        "config": {
+          "host": "10.0.0.1"
+        },
+        "interval_seconds": 20,
+        "timeout_seconds": 2,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": []
+      },
+      {
+        "ref": "mx-records",
+        "name": "MX records",
+        "type": "dns",
+        "config": {
+          "hostname": "example.com",
+          "record_type": "MX",
+          "resolver": "9.9.9.9"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": [
+          "gotify"
+        ]
+      },
+      {
+        "ref": "nightly-backup",
+        "name": "Nightly backup",
+        "type": "push",
+        "config": {},
+        "interval_seconds": 86400,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "channels": [
+          "email-ops"
+        ]
+      },
+      {
+        "ref": "redis-container",
+        "name": "Redis container",
+        "type": "docker",
+        "config": {
+          "container": "redis"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": false,
+        "tags": [],
+        "master": false,
+        "agents": [
+          "edge"
+        ],
+        "channels": []
+      },
+      {
+        "ref": "old-site-gone",
+        "name": "Old site gone",
+        "type": "http",
+        "config": {
+          "url": "https://old.example.com"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": true,
+        "tags": [],
+        "channels": []
+      },
+      {
+        "ref": "staging",
+        "name": "Staging",
+        "type": "http",
+        "config": {
+          "url": "https://staging.example.com"
+        },
+        "interval_seconds": 60,
+        "timeout_seconds": 48,
+        "retries": 0,
+        "paused": true,
+        "tags": [],
+        "channels": []
+      }
+    ],
+    "status_pages": [],
+    "channels": [
+      {
+        "ref": "team-discord",
+        "name": "Team Discord",
+        "type": "discord",
+        "config": {
+          "mention": "@here",
+          "url": "https://discord.com/api/webhooks/123/abc",
+          "username": "Kuma"
+        },
+        "is_default": true,
+        "enabled": true
+      },
+      {
+        "ref": "ops-slack",
+        "name": "Ops Slack",
+        "type": "slack",
+        "config": {
+          "url": "https://hooks.slack.com/services/T0/B0/xyz"
+        },
+        "is_default": false,
+        "enabled": true
+      },
+      {
+        "ref": "on-call-telegram",
+        "name": "On-call Telegram",
+        "type": "telegram",
+        "config": {
+          "bot_token": "123456789:AAHfakeTokenForTests_abcdefgh",
+          "chat_id": "-100200300",
+          "message_thread_id": 7,
+          "silent": true
+        },
+        "is_default": false,
+        "enabled": true
+      },
+      {
+        "ref": "incident-hook",
+        "name": "Incident Hook",
+        "type": "webhook",
+        "config": {
+          "headers": {
+            "X-Api-Key": "s3cret"
+          },
+          "url": "https://hooks.example.com/kuma"
+        },
+        "is_default": false,
+        "enabled": true
+      },
+      {
+        "ref": "ntfy-alerts",
+        "name": "ntfy alerts",
+        "type": "ntfy",
+        "config": {
+          "down_priority": 4,
+          "server": "https://ntfy.example.com",
+          "token": "tk_abc123",
+          "topic": "kuma-alerts"
+        },
+        "is_default": false,
+        "enabled": true
+      },
+      {
+        "ref": "gotify",
+        "name": "Gotify",
+        "type": "gotify",
+        "config": {
+          "down_priority": 8,
+          "server": "https://gotify.example.com",
+          "token": "AbCdEf"
+        },
+        "is_default": false,
+        "enabled": true
+      },
+      {
+        "ref": "email-ops",
+        "name": "Email ops",
+        "type": "email",
+        "config": {
+          "to": [
+            "ops@example.com",
+            "oncall@example.com"
+          ]
+        },
+        "is_default": false,
+        "enabled": true
+      }
+    ],
+    "maintenance_windows": []
+  },
+  "skipped": [
+    {
+      "kind": "channel",
+      "name": "Pushover phone",
+      "reason": "Statusly has no pushover channel."
+    },
+    {
+      "kind": "monitor",
+      "name": "CAA record",
+      "reason": "Statusly doesn't ask for CAA records."
+    },
+    {
+      "kind": "monitor",
+      "name": "Backend services",
+      "reason": "Statusly has no monitor groups; the monitors in it are imported on their own."
+    },
+    {
+      "kind": "monitor",
+      "name": "Sensor bus",
+      "reason": "Statusly has no mqtt monitor."
+    }
+  ],
+  "notes": [
+    {
+      "kind": "channel",
+      "name": "Ops Slack",
+      "message": "The channel and user name overrides aren't carried over; messages go where the webhook points."
+    },
+    {
+      "kind": "channel",
+      "name": "Email ops",
+      "message": "Mail goes out through the mail server in Statusly's settings, not smtp.example.com."
+    },
+    {
+      "kind": "monitor",
+      "name": "Workers",
+      "message": "The JSON query $count(workers[status='up']) can't be carried over, so only the status code is checked. Add a JSON check in Statusly."
+    },
+    {
+      "kind": "monitor",
+      "name": "Redis container",
+      "message": "Runs on the agent edge; check that it sees the container."
+    },
+    {
+      "kind": "monitor",
+      "name": "Old site gone",
+      "message": "Statusly has no upside down mode, so it's paused: it would report the opposite."
+    }
+  ],
+  "push": [
+    "nightly-backup"
+  ]
+}

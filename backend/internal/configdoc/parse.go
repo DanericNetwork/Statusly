@@ -43,13 +43,13 @@ func Parse(raw []byte) (Document, error) {
 	doc.Channels = decodeEach[Channel](top.Channels, "$.channels", fields)
 	doc.MaintenanceWindows = decodeEach[MaintenanceWindow](top.MaintenanceWindows, "$.maintenance_windows", fields)
 
-	checkRefs(fields, "$.monitors", "monitor", monitorFallback, len(doc.Monitors), func(i int) (string, string) {
+	checkRefs(fields, "$.monitors", "monitor", MonitorFallback, len(doc.Monitors), func(i int) (string, string) {
 		return doc.Monitors[i].Ref, doc.Monitors[i].Name
 	})
-	checkRefs(fields, "$.channels", "channel", channelFallback, len(doc.Channels), func(i int) (string, string) {
+	checkRefs(fields, "$.channels", "channel", ChannelFallback, len(doc.Channels), func(i int) (string, string) {
 		return doc.Channels[i].Ref, doc.Channels[i].Name
 	})
-	checkRefs(fields, "$.maintenance_windows", "window", windowFallback, len(doc.MaintenanceWindows), func(i int) (string, string) {
+	checkRefs(fields, "$.maintenance_windows", "window", WindowFallback, len(doc.MaintenanceWindows), func(i int) (string, string) {
 		return doc.MaintenanceWindows[i].Ref, doc.MaintenanceWindows[i].Title
 	})
 	seen := map[string]bool{}

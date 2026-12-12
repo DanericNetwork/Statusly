@@ -43,6 +43,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/identity"
 	"github.com/DanericNetwork/statusly/backend/internal/incident"
+	"github.com/DanericNetwork/statusly/backend/internal/kuma"
 	"github.com/DanericNetwork/statusly/backend/internal/mail"
 	"github.com/DanericNetwork/statusly/backend/internal/mail/smtpmail"
 	"github.com/DanericNetwork/statusly/backend/internal/maintenance"
@@ -283,7 +284,9 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },
 		Logger:   logger,
 	})
-	configs := configdoc.New(configdoc.Deps{Pool: pool, Monitors: monitors, Channels: alerts, Pages: pages, Windows: windows}, logger)
+	fileDeps := configdoc.Deps{Pool: pool, Monitors: monitors, Channels: alerts, Pages: pages, Windows: windows}
+	configs := configdoc.New(fileDeps, logger)
+	kumas := kuma.New(fileDeps, logger)
 	registry := agents.New(pool, agents.Config{
 		Identity:    ident,
 		PublicURL:   func() string { return settings.Get(cfg, settings.PublicURL) },
@@ -379,7 +382,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
 		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a),
-		sender.AdminRoutes(a), sender.Routes(), ident.Routes(), configs.AdminRoutes(a)))
+		sender.AdminRoutes(a), sender.Routes(), ident.Routes(), configs.AdminRoutes(a), kumas.AdminRoutes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

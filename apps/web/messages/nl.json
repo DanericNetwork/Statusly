@@ -811,7 +811,10 @@
     "bannerTitle": "Deze server verhuist.",
     "bannerSince": "Sinds {since}.",
     "bannerBody": "Alles is alleen-lezen tot de verhuizing klaar is of geannuleerd.",
-    "bannerLink": "Naar Verhuizen"
+    "bannerLink": "Naar Verhuizen",
+    "bannerMoved": "Deze server is verhuisd naar <link>{url}</link>.",
+    "bannerMovedBody": "Gebruik vanaf nu de nieuwe server. Alles hier is alleen-lezen.",
+    "movedTo": "Verhuisd naar <link>{url}</link>."
   },
   "HostCheck": {
     "title": "Publiek bereikbaar: {name}",
@@ -956,7 +959,8 @@
       "checksFailed": "De backend kan zijn database nog niet gebruiken. Bekijk de logs van de backend en laad deze pagina daarna opnieuw.",
       "continue": "Verder",
       "restore": "Terugzetten uit een export",
-      "restoreHint": "Verhuis je van een andere Statusly? Zet het exportbestand terug in plaats van alles opnieuw in te stellen."
+      "restoreHint": "Verhuis je vanaf een andere Statusly? Zet alles direct over van de oude server met een overdrachtscode, of herstel de export, in plaats van opnieuw in te stellen.",
+      "transfer": "Overzetten van een andere Statusly-server"
     },
     "admin": {
       "email": "E-mailadres",
@@ -1025,6 +1029,51 @@
         "restore_failed": "Het terugzetten is mislukt. De database is weer leeg, dus je kunt het opnieuw proberen.",
         "too_big": "Het bestand is te groot voor deze verbinding. Gebruik in plaats daarvan statusly import op de server.",
         "failed": "Dat is niet gelukt. Probeer het opnieuw."
+      }
+    },
+    "transfer": {
+      "title": "Overzetten van een andere Statusly-server",
+      "description": "Deze server haalt alles direct op bij de oude: geen bestand om te downloaden of te uploaden. Alleen de oude server hoeft bereikbaar te zijn. Instellingen in de .env van deze server gaan nog steeds voor.",
+      "code": "Overdrachtscode",
+      "codeHint": "Maak hem aan op de oude server onder Overzetten. Hij werkt één keer, een uur lang.",
+      "codeRequired": "Plak de overdrachtscode.",
+      "connect": "Verbinden",
+      "connecting": "Verbinden…",
+      "back": "Terug naar de installatie",
+      "confirmHint": "Als je de overdracht start, gaat de oude server in verhuismodus: hij neemt geen wijzigingen meer aan, voert zelf geen controles uit en verstuurt niets. Daarna komt alles naar deze server. Iedereen logt hier opnieuw in met zijn oude account.",
+      "start": "Overdracht starten",
+      "another": "Andere code gebruiken",
+      "receiving": "Ontvangen van de oude server… {size}",
+      "runningHint": "Houd deze pagina open. Als er iets misgaat, wordt deze database weer leeggemaakt en verlaat de oude server de verhuismodus, zodat je het opnieuw kunt proberen.",
+      "checking": "Controleren wat er binnenkwam…",
+      "done": "Overgezet. Log in met een account van de oude server.",
+      "doneHint": "De oude server laat nu zien dat hij hierheen is verhuisd en blijft in verhuismodus. Zet hem uit zodra deze server werkt.",
+      "reportFailed": "De oude server heeft niet gehoord dat de overdracht gelukt is. Hij verlaat de verhuismodus na een uur vanzelf: houd hem in verhuismodus tot je hem uitzet, anders draaien er twee servers.",
+      "signIn": "Naar inloggen",
+      "failedHint": "Deze database is weer leeg. Maak een nieuwe overdrachtscode op de oude server om het opnieuw te proberen.",
+      "retry": "Opnieuw met een nieuwe code",
+      "summary": {
+        "name": "Naam",
+        "url": "Adres",
+        "version": "Statusly-versie",
+        "size": "Grootte database",
+        "unknown": "Onbekend"
+      },
+      "errors": {
+        "code_invalid": "Dit is geen Statusly-overdrachtscode. Kopieer de hele code van de oude server.",
+        "code_wrong": "De oude server kent deze code niet. Maak daar een nieuwe aan.",
+        "code_expired": "Deze code is verlopen. Maak een nieuwe aan op de oude server.",
+        "code_used": "Deze code is al gebruikt. Maak een nieuwe aan op de oude server.",
+        "transfer_locked": "Te veel verkeerde codes. De oude server weigert overdrachten een tijdje; probeer het over 15 minuten opnieuw.",
+        "transfer_over": "De oude server heeft deze overdracht beëindigd. Maak daar een nieuwe code aan.",
+        "insecure_url": "Een overdracht heeft HTTPS nodig, tenzij beide servers op localhost draaien.",
+        "unreachable": "Deze server kan de oude niet bereiken. Controleer of hij verbinding kan maken met het adres van de oude server.",
+        "transfer_broken": "De verbinding viel weg tijdens de overdracht. Deze database is weer leeg.",
+        "export_too_new": "De oude server draait een nieuwere Statusly ({version}). Werk deze server eerst bij naar {version}.",
+        "not_empty": "Deze server heeft al gegevens, zoals een beheerdersaccount. Een overdracht werkt alleen op een nieuwe installatie.",
+        "restore_running": "Er loopt al een herstel of overdracht. Wacht tot die klaar is.",
+        "file_damaged": "Wat er binnenkwam is beschadigd. Deze database is weer leeg.",
+        "failed": "De overdracht is mislukt. Deze database is weer leeg, dus je kunt het opnieuw proberen."
       }
     }
   },
@@ -1658,5 +1707,38 @@
     "saved": "{title} is opgeslagen.",
     "created": "{title} is toegevoegd.",
     "saveFailed": "Het venster kon niet worden opgeslagen. Probeer het opnieuw."
+  },
+  "TransferCode": {
+    "title": "Overzetten naar een nieuwe server",
+    "description": "Verhuis deze Statusly zonder bestand: de nieuwe server haalt alles hier op met een eenmalige overdrachtscode.",
+    "badgeRunning": "Bezig",
+    "step1": "Maak hier een overdrachtscode aan. Dat bevriest nog niets.",
+    "step2": "Kies op de nieuwe server in de installatie \"Overzetten van een andere Statusly-server\" en plak de code.",
+    "step3": "Als je daar de overdracht start, gaat deze server in verhuismodus en stuurt hij alles door.",
+    "create": "Overdrachtscode aanmaken",
+    "createNew": "Nieuwe code aanmaken",
+    "createFailed": "De code kon niet worden aangemaakt. Probeer het opnieuw.",
+    "noPublicURL": "Stel eerst de publieke URL van deze server in bij de instellingen: de nieuwe server maakt daar verbinding mee.",
+    "running": "Er loopt een overdracht. Annuleer die eerst.",
+    "codeLabel": "Overdrachtscode",
+    "codeHint": "Werkt één keer, tot {expires}. Hij geeft toegang tot alles op deze server, dus plak hem alleen in je nieuwe server.",
+    "codeHidden": "Er staat een code klaar tot {expires}. Hij wordt maar één keer getoond: kwijt? Maak een nieuwe aan.",
+    "readyBody": "Er is nog niets bevroren. De verhuismodus begint als de nieuwe server de overdracht start.",
+    "copy": "Code kopiëren",
+    "copied": "Code gekopieerd.",
+    "copyFailed": "Kopiëren lukte niet. Selecteer de code en kopieer hem zelf.",
+    "discard": "Code weggooien",
+    "discardFailed": "De code kon niet worden weggegooid. Probeer het opnieuw.",
+    "sending": "Versturen naar de nieuwe server…",
+    "sendingBytes": "Versturen naar de nieuwe server… {size}",
+    "waiting": "Verstuurd. De nieuwe server zet het nu terug.",
+    "runningBody": "Deze server staat in verhuismodus.",
+    "deadline": "Als de nieuwe server niets terugmeldt, eindigt de verhuismodus vanzelf om {deadline}.",
+    "cancel": "Overdracht annuleren",
+    "cancelFailed": "De overdracht kon niet worden geannuleerd. Probeer het opnieuw.",
+    "done": "Verhuisd naar <link>{url}</link>.",
+    "doneBody": "Deze server blijft in verhuismodus en neemt dus geen wijzigingen aan. Zet hem uit zodra de nieuwe server werkt, en draag de agents aan die over.",
+    "failed": "De overdracht is mislukt. Deze server werkt weer als voorheen zodra de verhuismodus is afgelopen.",
+    "expired": "De laatste code is verlopen voordat hij werd gebruikt."
   }
 }

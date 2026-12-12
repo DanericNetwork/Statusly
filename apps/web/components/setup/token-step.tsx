@@ -72,12 +72,14 @@ type TokenChecksProps = {
   onContinue: () => void;
   // Starts a restore from an export instead of the normal setup.
   onRestore: () => void;
+  // Starts a direct transfer from another server instead.
+  onTransfer: () => void;
 };
 
 // What the token step checked: the version, the database and its
 // migrations. From here the admin sets up from scratch or restores an
 // export of another server.
-export function TokenChecks({ checks, onContinue, onRestore }: TokenChecksProps) {
+export function TokenChecks({ checks, onContinue, onRestore, onTransfer }: TokenChecksProps) {
   const t = useTranslations("Setup.token");
   const ok = checks.database && checks.migrations;
 
@@ -95,6 +97,9 @@ export function TokenChecks({ checks, onContinue, onRestore }: TokenChecksProps)
       <div className="flex flex-wrap gap-2">
         <Button disabled={!ok} onClick={onContinue}>
           {t("continue")}
+        </Button>
+        <Button variant="outline" disabled={!ok} onClick={onTransfer}>
+          {t("transfer")}
         </Button>
         <Button variant="outline" disabled={!ok} onClick={onRestore}>
           {t("restore")}

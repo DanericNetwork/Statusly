@@ -73,6 +73,9 @@ type restoreJob struct {
 	err        *apiError
 	// tooNew is the version that wrote an export too new for this server.
 	tooNew string
+	// pull is set when the export comes straight from the old master
+	// (pull.go) instead of an upload.
+	pull *pullJob
 }
 
 // NewRestorer returns the wizard's restore. dir holds the upload; leftovers
@@ -105,6 +108,10 @@ func (s *Restorer) Routes(wizard func(http.Handler) http.Handler) map[string]htt
 		"POST /api/setup/import/start":  wizard(http.HandlerFunc(s.serveStart)),
 		"DELETE /api/setup/import":      wizard(http.HandlerFunc(s.serveDiscard)),
 		"GET /api/setup/import/status":  s.status(wizard(http.HandlerFunc(s.serveStatus))),
+		// A direct transfer from the old master, with a transfer code. Its
+		// status and discard are the routes above.
+		"POST /api/setup/transfer/connect": wizard(http.HandlerFunc(s.serveConnect)),
+		"POST /api/setup/transfer/start":   wizard(http.HandlerFunc(s.servePull)),
 	}
 }
 
@@ -140,6 +147,13 @@ type statusView struct {
 	Code     string    `json:"code,omitempty"`
 	// Version is the version that wrote the export, when it is too new.
 	Version string `json:"version,omitempty"`
+	// Source is the old master of a direct transfer, and Received the
+	// bytes of its stream so far.
+	Source   *SourceInfo `json:"source,omitempty"`
+	Received int64       `json:"received,omitempty"`
+	// ReportFailed means the restore worked, but the old master didn't hear
+	// of it: it leaves move mode by itself after a while.
+	ReportFailed bool `json:"report_failed,omitempty"`
 }
 
 // summary is what the manifest says, for the admin to confirm.
@@ -172,6 +186,10 @@ func (s *Restorer) view() statusView {
 	if j.err != nil {
 		v.Error, v.Code, v.Version = j.err.Error, j.err.Code, j.tooNew
 	}
+	if p := j.pull; p != nil {
+		src := p.source
+		v.Source, v.Received, v.ReportFailed = &src, p.received.Load(), p.reportFailed
+	}
 	return v
 }
 
@@ -192,7 +210,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // running reports whether the check or the restore runs. Call it with mu
 // held.
 func (s *Restorer) running() bool {
-	return s.uploading || (s.job != nil && (s.job.state == stateChecking || s.job.state == stateRestoring))
+	if s.uploading || s.job == nil {
+		return s.uploading
+	}
+	switch s.job.state {
+	case stateReceiving, stateChecking, stateRestoring:
+		return true
+	}
+	return false
 }
 
 var errRunning = apiError{Error: "A restore is already running. Wait for it to finish.", Code: "restore_running"}
@@ -207,7 +232,9 @@ var notEmpty = apiError{
 // discard removes the job and its file. Call it with mu held.
 func (s *Restorer) discard() {
 	if s.job != nil {
-		_ = os.Remove(s.job.file)
+		if s.job.file != "" {
+			_ = os.Remove(s.job.file)
+		}
 		s.job = nil
 	}
 }
@@ -399,6 +426,9 @@ func (s *Restorer) serveDiscard(w http.ResponseWriter, _ *http.Request) {
 // shows.
 func (s *Restorer) failure(err error) *apiError {
 	tooNew, isTooNew := errors.AsType[*TooNewError](err)
+	if pe, ok := errors.AsType[*pullError](err); ok {
+		return &apiError{Error: pe.Msg, Code: pe.Code}
+	}
 	switch {
 	case errors.Is(err, ErrWrongPassphrase):
 		return &apiError{Error: "The passphrase doesn't open this file.", Code: "passphrase_wrong"}

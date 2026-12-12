@@ -5,6 +5,7 @@ import { AdminOnly } from "@/components/app-shell/admin-only";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ExportCard } from "@/components/transfer/export-card";
 import { MoveCard } from "@/components/transfer/move-card";
+import { TransferCodeCard } from "@/components/transfer/transfer-code-card";
 
 // The app shell renders this page only once the browser knows the session,
 // so Next.js can't check it for instant navigation.
@@ -23,6 +24,7 @@ export default async function TransferPage() {
     <AdminOnly>
       <PageHeader title={t("title")} description={t("description")} />
       <div className="flex flex-col gap-6">
+        <TransferCodeCard />
         <MoveCard />
         <ExportCard />
       </div>

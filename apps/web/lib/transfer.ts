@@ -7,7 +7,8 @@
 
 import { z } from "zod";
 
-import { csrfToken } from "./session";
+import { request } from "./api";
+import { change, csrfToken } from "./session";
 
 export const EXPORT_URL = "/api/admin/transfer/export";
 
@@ -64,4 +65,44 @@ export async function startExport({ passphrase, history }: ExportInput): Promise
   } finally {
     form.remove();
   }
+}
+
+// A direct transfer to a new server (internal/transfer/send.go): this server
+// makes a one-time transfer code, and the new server's setup wizard pulls
+// everything with it.
+export const CODE_URL = "/api/admin/transfer/code";
+
+export type TransferCodeState = "none" | "ready" | "expired" | "sending" | "waiting" | "done" | "failed";
+
+export type TransferCodeStatus = {
+  state: TransferCodeState;
+  // The code itself, only in the answer that made it.
+  code?: string;
+  created_at?: string;
+  expires_at?: string;
+  started_at?: string;
+  sent_at?: string;
+  // When move mode ends by itself, unless the new server reports success.
+  deadline?: string;
+  sent_bytes?: number;
+  new_url?: string;
+  error?: string;
+};
+
+export function getTransferCode(): Promise<TransferCodeStatus> {
+  return request<TransferCodeStatus>("GET", CODE_URL);
+}
+
+export function createTransferCode(): Promise<TransferCodeStatus> {
+  return change<TransferCodeStatus>("POST", CODE_URL);
+}
+
+// Discards the code, or cancels the transfer under way.
+export function discardTransferCode(): Promise<TransferCodeStatus> {
+  return change<TransferCodeStatus>("DELETE", CODE_URL);
+}
+
+// Whether a transfer runs and the page should keep polling.
+export function transferRunning(status: TransferCodeStatus): boolean {
+  return status.state === "ready" || status.state === "sending" || status.state === "waiting";
 }

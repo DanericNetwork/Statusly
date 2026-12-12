@@ -7,7 +7,18 @@ import { ApiError, request } from "./api";
 
 export const IMPORT_URL = "/api/setup/import";
 
-export type RestoreState = "none" | "uploaded" | "checking" | "checked" | "restoring" | "done" | "failed";
+export type RestoreState =
+  | "none"
+  | "uploaded"
+  | "checking"
+  | "checked"
+  | "restoring"
+  | "done"
+  | "failed"
+  // A direct transfer: the old server answered and waits for the admin to
+  // confirm, then its export streams in.
+  | "connected"
+  | "receiving";
 
 export type RestoreStep = "prepare" | "copy" | "secrets" | "migrate" | "check" | "finish";
 
@@ -35,6 +46,21 @@ export type RestoreStatus = {
   code?: string;
   // The version that wrote the export, when it is too new for this server.
   version?: string;
+  // A direct transfer: the old server, and the bytes of its stream so far.
+  source?: TransferSource;
+  received?: number;
+  // The restore worked, but the old server didn't hear of it.
+  report_failed?: boolean;
+};
+
+// What the old server says about itself in a direct transfer.
+export type TransferSource = {
+  name: string;
+  url: string;
+  version: string;
+  schema_version: number;
+  instance_id: string;
+  database_bytes: number;
 };
 
 // The order of the steps, for the progress bar.
@@ -93,7 +119,20 @@ export function uploadExport(token: string, file: Blob, onProgress: (share: numb
 
 // Whether the backend is busy and the page should keep polling.
 export function isRunning(status: RestoreStatus): boolean {
-  return status.state === "checking" || status.state === "restoring";
+  return status.state === "receiving" || status.state === "checking" || status.state === "restoring";
+}
+
+// A direct transfer from another Statusly (internal/transfer/pull.go): the
+// admin pastes a transfer code of the old server, checks what it is, and
+// confirms. Status and discard are the restore's routes.
+export const TRANSFER_URL = "/api/setup/transfer";
+
+export function connectTransfer(token: string, code: string, newURL: string) {
+  return call("POST", `${TRANSFER_URL}/connect`, token, { code, new_url: newURL });
+}
+
+export function startTransfer(token: string) {
+  return call("POST", `${TRANSFER_URL}/start`, token);
 }
 
 // The share of the restore done, from 0 to 1: each step counts the same,

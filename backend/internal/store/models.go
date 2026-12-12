@@ -137,6 +137,7 @@ type Instance struct {
 	ID          pgtype.UUID
 	CreatedAt   time.Time
 	MovingSince *time.Time
+	MovedTo     *string
 }
 
 type LoginAttempt struct {
@@ -389,6 +390,24 @@ type StatusPageMonitor struct {
 	MonitorID    int64
 	DisplayName  *string
 	Position     int32
+}
+
+type TransferCode struct {
+	Singleton     bool
+	SecretHash    []byte
+	CreatedAt     *time.Time
+	ExpiresAt     *time.Time
+	UsedAt        *time.Time
+	MovingSince   *time.Time
+	OwnMove       bool
+	Deadline      *time.Time
+	SentAt        *time.Time
+	DoneAt        *time.Time
+	NewUrl        *string
+	FailedAt      *time.Time
+	Error         *string
+	WrongAttempts int32
+	LockedUntil   *time.Time
 }
 
 type User struct {

@@ -811,7 +811,10 @@
     "bannerTitle": "This server is moving.",
     "bannerSince": "Since {since}.",
     "bannerBody": "Everything is read-only until the move is done or cancelled.",
-    "bannerLink": "Go to Transfer"
+    "bannerLink": "Go to Transfer",
+    "bannerMoved": "This server moved to <link>{url}</link>.",
+    "bannerMovedBody": "Use the new server from now on. Everything here is read-only.",
+    "movedTo": "Moved to <link>{url}</link>."
   },
   "HostCheck": {
     "title": "Publicly reachable: {name}",
@@ -956,7 +959,8 @@
       "checksFailed": "The backend can't use its database yet. Check the backend logs, then reload this page.",
       "continue": "Continue",
       "restore": "Restore from an export",
-      "restoreHint": "Moving from another Statusly? Restore its export file instead of setting up from scratch."
+      "restoreHint": "Moving from another Statusly? Transfer straight from the old server with a transfer code, or restore its export file, instead of setting up from scratch.",
+      "transfer": "Transfer from another Statusly server"
     },
     "admin": {
       "email": "Email",
@@ -1025,6 +1029,51 @@
         "restore_failed": "The restore failed. The database is empty again, so you can try again.",
         "too_big": "The file is too big for this connection. Use statusly import on the server instead.",
         "failed": "That didn't work. Try again."
+      }
+    },
+    "transfer": {
+      "title": "Transfer from another Statusly server",
+      "description": "This server pulls everything straight from the old one: no file to download or upload. Only the old server needs to be reachable. Settings in this server's .env still win.",
+      "code": "Transfer code",
+      "codeHint": "Create it on the old server under Transfer. It works once, for one hour.",
+      "codeRequired": "Paste the transfer code.",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "back": "Back to setup",
+      "confirmHint": "Starting the transfer puts the old server in move mode: it takes no changes, runs none of its own checks and sends nothing. Then everything streams to this server. Everyone signs in again here with their old account.",
+      "start": "Start transfer",
+      "another": "Use another code",
+      "receiving": "Receiving from the old server… {size}",
+      "runningHint": "Keep this page open. If anything fails, this database is emptied again and the old server leaves move mode, so you can retry.",
+      "checking": "Checking what arrived…",
+      "done": "Transferred. Sign in with an account of the old server.",
+      "doneHint": "The old server now shows that it moved here, and stays in move mode. Switch it off once this server works.",
+      "reportFailed": "The old server didn't hear that the transfer worked. It leaves move mode by itself after an hour: until you switch it off, keep it in move mode or two servers run.",
+      "signIn": "Go to sign in",
+      "failedHint": "This database is empty again. Create a new transfer code on the old server to try again.",
+      "retry": "Try again with a new code",
+      "summary": {
+        "name": "Name",
+        "url": "Address",
+        "version": "Statusly version",
+        "size": "Database size",
+        "unknown": "Unknown"
+      },
+      "errors": {
+        "code_invalid": "This is not a Statusly transfer code. Copy the whole code from the old server.",
+        "code_wrong": "The old server doesn't know this code. Create a new one there.",
+        "code_expired": "This code has expired. Create a new one on the old server.",
+        "code_used": "This code was already used. Create a new one on the old server.",
+        "transfer_locked": "Too many wrong codes. The old server refuses transfers for a while; try again in 15 minutes.",
+        "transfer_over": "The old server ended this transfer. Create a new code there.",
+        "insecure_url": "A transfer needs HTTPS, unless both servers run on localhost.",
+        "unreachable": "This server can't reach the old one. Check that it can connect to the old server's address.",
+        "transfer_broken": "The connection broke during the transfer. This database is empty again.",
+        "export_too_new": "The old server runs a newer Statusly ({version}). Update this server to {version} first.",
+        "not_empty": "This server already has data, such as an admin account. A transfer only runs on a fresh install.",
+        "restore_running": "A restore or transfer is already running. Wait for it to finish.",
+        "file_damaged": "What arrived is damaged. This database is empty again.",
+        "failed": "The transfer failed. This database is empty again, so you can try again."
       }
     }
   },
@@ -1658,5 +1707,38 @@
     "saved": "{title} is saved.",
     "created": "{title} is added.",
     "saveFailed": "The window couldn't be saved. Try again."
+  },
+  "TransferCode": {
+    "title": "Transfer to a new server",
+    "description": "Move this Statusly without handling a file: the new server pulls everything from here with a one-time transfer code.",
+    "badgeRunning": "Running",
+    "step1": "Create a transfer code here. That doesn't freeze anything yet.",
+    "step2": "On the new server, choose \"Transfer from another Statusly server\" in the setup wizard and paste the code.",
+    "step3": "When you start the transfer there, this server enters move mode and sends everything over.",
+    "create": "Create transfer code",
+    "createNew": "Create a new code",
+    "createFailed": "The code couldn't be created. Try again.",
+    "noPublicURL": "Set this server's public URL in the settings first: the new server connects to it.",
+    "running": "A transfer is running. Cancel it first.",
+    "codeLabel": "Transfer code",
+    "codeHint": "Works once, until {expires}. It opens everything on this server, so only paste it into your new server.",
+    "codeHidden": "A code is ready until {expires}. It is shown only once: lost it? Create a new one.",
+    "readyBody": "Nothing is frozen yet. Move mode starts when the new server starts the transfer.",
+    "copy": "Copy code",
+    "copied": "Code copied.",
+    "copyFailed": "Copying didn't work. Select the code and copy it yourself.",
+    "discard": "Discard code",
+    "discardFailed": "The code couldn't be discarded. Try again.",
+    "sending": "Sending to the new server…",
+    "sendingBytes": "Sending to the new server… {size}",
+    "waiting": "Sent. The new server is restoring it.",
+    "runningBody": "This server is in move mode.",
+    "deadline": "If the new server doesn't report back, move mode ends by itself at {deadline}.",
+    "cancel": "Cancel transfer",
+    "cancelFailed": "The transfer couldn't be cancelled. Try again.",
+    "done": "Moved to <link>{url}</link>.",
+    "doneBody": "This server stays in move mode, so it takes no changes. Switch it off once the new server works, and hand the agents over to it.",
+    "failed": "The transfer failed. This server works as before once move mode has ended.",
+    "expired": "The last code expired before it was used."
   }
 }

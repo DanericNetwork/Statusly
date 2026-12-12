@@ -69,7 +69,14 @@ services:
       PGPASSWORD: statusly
       # A fixed key for dev only. Never use it anywhere else.
       APP_SECRET_KEY: ZGV2LW9ubHkta2V5LWRvLW5vdC11c2UtaW4tcHJvZCE=
-      PUBLIC_URL: http://localhost
+      # Set PUBLIC_URL (in .env or the shell) to http://localhost:<HTTP_PORT>
+      # when HTTP_PORT moves, so transfer codes point at this stack.
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
+      # A transfer code of another dev stack names localhost, which inside
+      # this container is the container itself: dial the host instead.
+      STATUSLY_TRANSFER_LOCALHOST: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - .:/repo
       - go_mod:/go/pkg/mod

@@ -80,7 +80,7 @@ func (a restoreAPI) wait(token string) statusView {
 		if code != http.StatusOK {
 			a.t.Fatalf("status = %d", code)
 		}
-		if v.State != stateChecking && v.State != stateRestoring {
+		if v.State != stateReceiving && v.State != stateChecking && v.State != stateRestoring {
 			return v
 		}
 		time.Sleep(20 * time.Millisecond)

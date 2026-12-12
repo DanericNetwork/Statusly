@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { getRedirectUrl, getRewrittenUrl, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { config, proxy, resetSetupFinished } from "./proxy";
+import { config, proxy, resetSetupFinished, statusPageCsp } from "./proxy";
 
 function backend(answer: { completed: boolean } | Error) {
   const fetchMock = vi.fn(async () => {
@@ -75,6 +75,36 @@ describe("proxy", () => {
       ),
     );
     expect(getRewrittenUrl(await proxy(page("/status/acme")))).toBeNull();
+  });
+
+  it("limits what a status page's custom CSS may load, unless the page allows external resources", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/api/setup/status")) return new Response(JSON.stringify({ completed: true }), { status: 200 });
+        if (url.endsWith("/api/public/status/open"))
+          return new Response(null, { status: 200, headers: { "X-Statusly-External-Resources": "allow" } });
+        if (url.endsWith("/api/public/status/closed"))
+          return new Response(null, { status: 200, headers: { "X-Statusly-External-Resources": "block" } });
+        return new Response(null, { status: 503 });
+      }),
+    );
+    const csp = async (path: string) => (await proxy(page(path))).headers.get("Content-Security-Policy");
+
+    const strict = statusPageCsp(false);
+    expect(strict).toBe("style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:");
+    expect(await csp("/status/closed")).toBe(strict);
+    expect(await csp("/status/closed/history")).toBe(strict);
+    // While the backend can't say, the strict policy.
+    expect(await csp("/status/down")).toBe(strict);
+
+    const open = await csp("/status/open");
+    expect(open).toBe(statusPageCsp(true));
+    for (const directive of ["style-src", "img-src", "font-src"]) {
+      expect(open).toMatch(new RegExp(`${directive} [^;]* https:(;|$)`));
+    }
+    // Other pages are not status pages.
+    expect(await csp("/monitors")).toBeNull();
   });
 
   it("runs for pages only", () => {

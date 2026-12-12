@@ -146,7 +146,7 @@ func TestPublicPage(t *testing.T) {
 	wantKeys(t, "the answer", got.body, "status_page")
 	wantKeys(t, "the page", page,
 		"title", "description", "footer_text", "style", "theme", "accent_color", "show_uptime", "show_response_times",
-		"history_days", "noindex", "logo_url", "favicon_url", "status", "incidents", "maintenance", "groups")
+		"history_days", "noindex", "logo_url", "favicon_url", "custom_css_url", "status", "incidents", "maintenance", "groups")
 	groups, _ := page.(map[string]any)["groups"].([]any)
 	if len(groups) == 0 {
 		t.Fatalf("no groups: %s", got.raw)

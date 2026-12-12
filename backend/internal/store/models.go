@@ -364,21 +364,23 @@ type SetupState struct {
 }
 
 type StatusPage struct {
-	ID                int64
-	Slug              string
-	Title             string
-	Description       string
-	Style             string
-	AccentColor       *string
-	Theme             string
-	ShowUptime        bool
-	ShowResponseTimes bool
-	HistoryDays       int32
-	FooterText        string
-	Published         bool
-	Noindex           bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                     int64
+	Slug                   string
+	Title                  string
+	Description            string
+	Style                  string
+	AccentColor            *string
+	Theme                  string
+	ShowUptime             bool
+	ShowResponseTimes      bool
+	HistoryDays            int32
+	FooterText             string
+	Published              bool
+	Noindex                bool
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	CustomCss              string
+	AllowExternalResources bool
 }
 
 type StatusPageGroup struct {

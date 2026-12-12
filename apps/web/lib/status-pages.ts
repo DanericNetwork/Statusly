@@ -28,6 +28,7 @@ export const MAX_PAGE_MONITORS = 200;
 export const MAX_GROUP_NAME_LENGTH = 100;
 export const MAX_DISPLAY_NAME_LENGTH = 100;
 export const MAX_IMAGE_SIZE = 512 * 1024;
+export const MAX_CUSTOM_CSS_BYTES = 64 * 1024;
 
 // The image types the backend accepts, for the file picker.
 export const IMAGE_TYPES = "image/png,image/svg+xml,image/webp";
@@ -53,6 +54,9 @@ export type StatusPage = {
   footer_text: string;
   published: boolean;
   noindex: boolean;
+  custom_css: string;
+  /** Whether the custom CSS may load images and fonts from other sites. */
+  allow_external_resources: boolean;
   logo: StatusPageImage | null;
   favicon: StatusPageImage | null;
   created_at: string;
@@ -82,6 +86,8 @@ export type StatusPageInput = Partial<{
   footer_text: string;
   published: boolean;
   noindex: boolean;
+  custom_css: string;
+  allow_external_resources: boolean;
 }>;
 
 // The body of PUT …/layout: every group with its monitors, in order.
@@ -96,6 +102,29 @@ const slug = z
   .min(1, "slugRequired")
   .max(MAX_SLUG_LENGTH, "slugTooLong")
   .regex(SLUG_PATTERN, "slugInvalid");
+
+// What the backend's checkCSS refuses in custom CSS, as a FormErrors key, or
+// null. A basic check: the page's Content-Security-Policy is what keeps the
+// CSS from loading what it shouldn't.
+const IMPORT_PATTERN = /@import\s*(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"');]*))/gi;
+
+export function customCssProblem(css: string): string | null {
+  if (new TextEncoder().encode(css).length > MAX_CUSTOM_CSS_BYTES) return "customCssTooLong";
+  if (css.toLowerCase().includes("</style")) return "customCssStyleTag";
+  for (const m of css.matchAll(IMPORT_PATTERN)) {
+    const url = m[1] ?? m[2] ?? m[3] ?? "";
+    if (!url.toLowerCase().startsWith("https://")) return "customCssImport";
+  }
+  return null;
+}
+
+const customCss = z
+  .string()
+  .trim()
+  .superRefine((css, ctx) => {
+    const problem = customCssProblem(css);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  });
 
 const title = z.string().trim().min(1, "titleRequired").max(MAX_TITLE_LENGTH, "titleTooLong");
 
@@ -118,6 +147,8 @@ export const statusPageSchema = z.object({
   history_days: z.number().refine((n) => (HISTORY_DAYS as readonly number[]).includes(n)),
   published: z.boolean(),
   noindex: z.boolean(),
+  custom_css: customCss,
+  allow_external_resources: z.boolean(),
 });
 
 export type StatusPageValues = z.infer<typeof statusPageSchema>;
@@ -136,6 +167,8 @@ export function valuesFrom(page: StatusPage): StatusPageValues {
     history_days: page.history_days,
     published: page.published,
     noindex: page.noindex,
+    custom_css: page.custom_css,
+    allow_external_resources: page.allow_external_resources,
   };
 }
 

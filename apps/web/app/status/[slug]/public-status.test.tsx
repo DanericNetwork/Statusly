@@ -1,7 +1,12 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { TIME_ZONE } from "@/i18n/config";
 import type { PublicDay, PublishedStatusPage } from "@/lib/public-status";
+import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 
 import { PublicStatus } from "./public-status";
@@ -33,6 +38,7 @@ const PAGE: PublishedStatusPage = {
   history_days: 30,
   noindex: false,
   logo_url: null,
+  custom_css_url: null,
   favicon_url: null,
   status: "operational",
   incidents: [],
@@ -82,6 +88,28 @@ async function tick(ms: number) {
 }
 
 describe("PublicStatus", () => {
+  it("loads the page's custom CSS as a stylesheet of its own, never inline", () => {
+    const url = "/api/public/status/acme/custom.css?v=0123456789abcdef";
+    const html = renderToString(
+      <NextIntlClientProvider locale="en" messages={en} timeZone={TIME_ZONE}>
+        <TooltipProvider>
+          <PublicStatus slug="acme" initial={{ ...PAGE, custom_css_url: url }} fetchedAt={FETCHED_AT} />
+        </TooltipProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain(`<link rel="stylesheet" href="${url}"/>`);
+    expect(html).not.toContain("<style");
+    // Without custom CSS, no link.
+    const plain = renderToString(
+      <NextIntlClientProvider locale="en" messages={en} timeZone={TIME_ZONE}>
+        <TooltipProvider>
+          <PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />
+        </TooltipProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(plain).not.toContain("custom.css");
+  });
+
   it("shows the page's state, groups and monitors with their uptime", () => {
     mockBackend(() => json(200, { status_page: PAGE }));
     renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);

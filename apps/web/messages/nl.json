@@ -152,6 +152,9 @@
     "descriptionTooLong": "Gebruik hoogstens 1000 tekens.",
     "footerTooLong": "Gebruik hoogstens 500 tekens.",
     "accentInvalid": "Gebruik een kleur zoals #16a34a.",
+    "customCssTooLong": "Gebruik maximaal 64 KB CSS.",
+    "customCssStyleTag": "Haal de sluitende style-tag weg: de CSS mag die niet bevatten.",
+    "customCssImport": "Gebruik @import alleen met https://-adressen.",
     "maintenanceTitleRequired": "Vul een titel in.",
     "maintenanceTitleTooLong": "Houd de titel op maximaal 100 tekens.",
     "maintenanceDescriptionTooLong": "Houd de beschrijving op maximaal 1.000 tekens.",
@@ -1506,6 +1509,7 @@
     "tabs": {
       "general": "Algemeen",
       "appearance": "Weergave",
+      "css": "Eigen CSS",
       "layout": "Indeling"
     },
     "tabHasErrors": "Dit tabblad bevat een fout",
@@ -1532,6 +1536,11 @@
     "publishedDescription": "Iedereen met het adres kan de pagina zien. Een concept is niet openbaar.",
     "noindex": "Verbergen voor zoekmachines",
     "noindexDescription": "Vraagt zoekmachines de pagina niet op te nemen. Bezoekers met het adres zien hem nog steeds.",
+    "customCss": "Eigen CSS",
+    "customCssDescription": "Je eigen CSS voor deze pagina, geladen na de ingebouwde opmaak. Hij geldt in elke stijl en op de geschiedenispagina, en het voorbeeld toont hem terwijl je typt.",
+    "customCssDocs": "Klassen en variabelen die je kunt gebruiken",
+    "allowExternalResources": "Externe afbeeldingen en lettertypen toestaan in eigen CSS",
+    "allowExternalResourcesDescription": "Uit: de CSS kan alleen afbeeldingen en lettertypen van deze site laden. Aan: ook van andere sites via https. Een lettertype van Google Fonts laden stuurt bijvoorbeeld het IP-adres van elke bezoeker naar Google, waarvoor onder de AVG toestemming nodig kan zijn.",
     "style": "Stijl",
     "styles": {
       "bars": {

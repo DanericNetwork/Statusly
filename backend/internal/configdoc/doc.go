@@ -78,6 +78,8 @@ type StatusPage struct {
 	FooterText        *string  `json:"footer_text,omitempty"`
 	Published         *bool    `json:"published,omitempty"`
 	Noindex           *bool    `json:"noindex,omitempty"`
+	CustomCSS         *string  `json:"custom_css,omitempty"`
+	AllowExternal     *bool    `json:"allow_external_resources,omitempty"`
 	Groups            *[]Group `json:"groups,omitempty"`
 }
 

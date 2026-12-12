@@ -217,6 +217,7 @@ const seedFile = `{
   ],
   "status_pages": [
     {"ref": "public", "title": "Example status", "accent_color": "#336699", "published": true,
+     "custom_css": ".sl-page { --sl-radius: 0; }", "allow_external_resources": true,
      "groups": [
        {"name": "Services", "monitors": [{"monitor": "api", "display_name": "Public API"}, {"monitor": "website-shop"}]},
        {"name": "", "monitors": [{"monitor": "api-2"}]}

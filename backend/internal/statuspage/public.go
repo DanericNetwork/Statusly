@@ -125,6 +125,7 @@ type PublicPage struct {
 	Noindex           bool                `json:"noindex"`
 	LogoURL           *string             `json:"logo_url"`
 	FaviconURL        *string             `json:"favicon_url"`
+	CustomCSSURL      *string             `json:"custom_css_url"`
 	Status            Overall             `json:"status"`
 	Incidents         []PublicIncident    `json:"incidents"`
 	Maintenance       []PublicMaintenance `json:"maintenance"`
@@ -177,10 +178,11 @@ type PublicDayIncident struct {
 // limited per client IP.
 func (s *Service) publicRoutes() map[string]http.Handler {
 	return map[string]http.Handler{
-		"GET /api/public/status/{slug}":         s.limited(s.servePublic),
-		"GET /api/public/status/{slug}/history": s.limited(s.serveHistory),
-		"GET /api/public/status/{slug}/logo":    s.limited(s.servePublicImage(kindLogo)),
-		"GET /api/public/status/{slug}/favicon": s.limited(s.servePublicImage(kindFavicon)),
+		"GET /api/public/status/{slug}":            s.limited(s.servePublic),
+		"GET /api/public/status/{slug}/history":    s.limited(s.serveHistory),
+		"GET /api/public/status/{slug}/logo":       s.limited(s.servePublicImage(kindLogo)),
+		"GET /api/public/status/{slug}/favicon":    s.limited(s.servePublicImage(kindFavicon)),
+		"GET /api/public/status/{slug}/custom.css": s.limited(s.serveCustomCSS),
 	}
 }
 
@@ -225,6 +227,7 @@ func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set(ExternalResourcesHeader, externalResources(row.AllowExternalResources))
 	if r.Method == http.MethodHead {
 		w.Header().Set("Cache-Control", publicCacheControl)
 		w.WriteHeader(http.StatusOK)
@@ -291,6 +294,7 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 		ShowResponseTimes: row.ShowResponseTimes,
 		HistoryDays:       days,
 		Noindex:           row.Noindex,
+		CustomCSSURL:      customCSSURL(row.Slug, row.CustomCss),
 		Incidents:         []PublicIncident{},
 		Maintenance:       []PublicMaintenance{},
 		Groups:            []PublicGroup{},

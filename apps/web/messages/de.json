@@ -152,6 +152,9 @@
     "descriptionTooLong": "Verwende höchstens 1000 Zeichen.",
     "footerTooLong": "Verwende höchstens 500 Zeichen.",
     "accentInvalid": "Verwende eine Farbe wie #16a34a.",
+    "customCssTooLong": "Verwende höchstens 64 KB CSS.",
+    "customCssStyleTag": "Entferne den schließenden style-Tag: Das CSS darf keinen enthalten.",
+    "customCssImport": "Verwende @import nur mit https://-Adressen.",
     "maintenanceTitleRequired": "Gib einen Titel ein.",
     "maintenanceTitleTooLong": "Der Titel darf höchstens 100 Zeichen lang sein.",
     "maintenanceDescriptionTooLong": "Die Beschreibung darf höchstens 1.000 Zeichen lang sein.",
@@ -1506,6 +1509,7 @@
     "tabs": {
       "general": "Allgemein",
       "appearance": "Darstellung",
+      "css": "Eigenes CSS",
       "layout": "Aufbau"
     },
     "tabHasErrors": "Dieser Tab enthält einen Fehler",
@@ -1532,6 +1536,11 @@
     "publishedDescription": "Jeder mit der Adresse kann die Seite sehen. Ein Entwurf ist nicht öffentlich.",
     "noindex": "Vor Suchmaschinen verbergen",
     "noindexDescription": "Bittet Suchmaschinen, die Seite nicht aufzunehmen. Besucher mit der Adresse sehen sie trotzdem.",
+    "customCss": "Eigenes CSS",
+    "customCssDescription": "Dein eigenes CSS für diese Seite, geladen nach den eingebauten Styles. Es gilt in jedem Stil und auf der Verlaufsseite, und die Vorschau zeigt es beim Tippen.",
+    "customCssDocs": "Klassen und Variablen, die du verwenden kannst",
+    "allowExternalResources": "Externe Bilder und Schriften im eigenen CSS erlauben",
+    "allowExternalResourcesDescription": "Aus: Das CSS kann Bilder und Schriften nur von dieser Seite laden. An: auch von anderen Seiten über https. Eine Schrift von Google Fonts zu laden, sendet zum Beispiel die IP-Adresse jedes Besuchers an Google, wofür nach der DSGVO eine Einwilligung nötig sein kann.",
     "style": "Stil",
     "styles": {
       "bars": {

@@ -21,6 +21,7 @@ const PAGE: PublishedStatusPage = {
   history_days: 30,
   noindex: false,
   logo_url: null,
+  custom_css_url: null,
   favicon_url: null,
   status: "operational",
   incidents: [],

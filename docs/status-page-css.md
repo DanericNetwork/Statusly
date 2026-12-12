@@ -4,10 +4,20 @@ Every public status page has classes, attributes and CSS variables made for cust
 
 Target only what this page lists. Everything else in the markup can change in any release: the Tailwind utility classes (`flex`, `bg-card` and so on), the element types and the nesting.
 
+* [Adding CSS to a page](#adding-css-to-a-page)
 * [Theme variables](#theme-variables)
 * [Classes](#classes)
 * [State attributes](#state-attributes)
 * [Examples](#examples)
+
+## Adding CSS to a page
+
+Open the page in the status page editor and go to the **Custom CSS** tab. The preview next to it applies the CSS as you type; save to publish it. Each page has its own CSS: it applies to that page only, in all three styles and on its history page. Anyone who can edit status pages can change it.
+
+* **How it is served.** The CSS is a stylesheet of its own, at `/api/public/status/<slug>/custom.css?v=<version>`, loaded after the built-in styles, so a rule as specific as a built-in one wins. It is never inlined into the page's HTML. The version changes with the CSS, so browsers and CDNs pick up a change right away.
+* **Limits.** At most 64 KB. Saving refuses CSS that contains `</style`, and an `@import` of anything but an `https://` address.
+* **Other sites.** The public page's Content-Security-Policy lets the CSS load stylesheets, images and fonts from this Statusly only, so it can't pull in trackers or fonts from elsewhere. An `@import` of Google Fonts, for example, is blocked. To allow it, turn on **Allow external images and fonts in custom CSS** on the same tab: the policy then also allows any `https:` address. Mind the GDPR: a font from Google Fonts sends every visitor's IP address to Google, which may need their consent. Self-hosting the font avoids that.
+* **The preview.** The preview sits inside the app, so it scopes the CSS to the preview: rules for `html`, `body` or `:root` don't show there, while they do on the public page. Rules for `.sl-page` and the other hooks below show in both. The preview doesn't apply the Content-Security-Policy, so an external font shows there either way.
 
 ## Theme variables
 
@@ -149,6 +159,8 @@ The **On** column says where each class appears: in the `bars`, `list` and `card
 ```
 
 ### A custom font
+
+This one loads from Google Fonts, so it needs **Allow external images and fonts in custom CSS** on.
 
 ```css
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap");

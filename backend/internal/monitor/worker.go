@@ -442,8 +442,12 @@ func locationName(location, agentName string) string {
 // no longer down by its rule) with how long that lasted. A first success
 // (pending to up) is no news, and neither is degraded from up. The
 // monitor's retries already keep a flapping target from alerting on every
-// failed check.
+// failed check. A monitor that checks an agent's host queues none: its
+// answer is part of the agent's alerts.
 func queueAlert(ctx context.Context, q *store.Queries, m store.Monitor, to string, at time.Time, reason string, locations *notify.Locations, sent *notification.SentLocally) error {
+	if m.HostOfAgent != nil {
+		return nil
+	}
 	ev := notify.Event{At: at, Monitor: &notify.Monitor{ID: m.ID, Name: m.Name}}
 	switch {
 	case to == StatusDown:

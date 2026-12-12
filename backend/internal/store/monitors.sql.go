@@ -79,7 +79,7 @@ INSERT INTO monitors (
     $9, $10,
     $11, $11, $11
 )
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent
 `
 
 type CreateMonitorParams struct {
@@ -128,6 +128,7 @@ func (q *Queries) CreateMonitor(ctx context.Context, arg CreateMonitorParams) (M
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
 }
@@ -206,8 +207,38 @@ func (q *Queries) DropSharedLocation(ctx context.Context, location string) ([]in
 	return items, nil
 }
 
+const getAgentHostMonitor = `-- name: GetAgentHostMonitor :one
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent FROM monitors WHERE host_of_agent = $1
+`
+
+// The monitor that checks an agent's host.
+func (q *Queries) GetAgentHostMonitor(ctx context.Context, hostOfAgent *int64) (Monitor, error) {
+	row := q.db.QueryRow(ctx, getAgentHostMonitor, hostOfAgent)
+	var i Monitor
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Type,
+		&i.Config,
+		&i.IntervalSeconds,
+		&i.TimeoutSeconds,
+		&i.Retries,
+		&i.Paused,
+		&i.Tags,
+		&i.Status,
+		&i.StatusSince,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PushToken,
+		&i.PushTokenHash,
+		&i.Confirmation,
+		&i.HostOfAgent,
+	)
+	return i, err
+}
+
 const getMonitor = `-- name: GetMonitor :one
-SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation FROM monitors WHERE id = $1
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent FROM monitors WHERE id = $1
 `
 
 func (q *Queries) GetMonitor(ctx context.Context, id int64) (Monitor, error) {
@@ -230,12 +261,13 @@ func (q *Queries) GetMonitor(ctx context.Context, id int64) (Monitor, error) {
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
 }
 
 const getMonitorForUpdate = `-- name: GetMonitorForUpdate :one
-SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation FROM monitors WHERE id = $1 FOR UPDATE
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent FROM monitors WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one monitor
@@ -260,6 +292,7 @@ func (q *Queries) GetMonitorForUpdate(ctx context.Context, id int64) (Monitor, e
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
 }
@@ -391,6 +424,66 @@ func (q *Queries) ListAgentMonitors(ctx context.Context, location string) ([]Lis
 			&i.TimeoutSeconds,
 			&i.Retries,
 			&i.Locations,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHostProbeResults = `-- name: ListHostProbeResults :many
+SELECT
+    l.location,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    r.status AS result_status,
+    r.message AS result_message
+FROM monitor_locations l
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location AND c.checked_at > $1
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE l.monitor_id = $2
+ORDER BY l.location <> 'master', length(l.location), l.location
+`
+
+type ListHostProbeResultsParams struct {
+	Since     time.Time
+	MonitorID int64
+}
+
+type ListHostProbeResultsRow struct {
+	Location      string
+	Offline       bool
+	ResultStatus  *string
+	ResultMessage *string
+}
+
+// Each location of a host monitor with its newest result checked after
+// since, if any, and whether it counts (an agent that isn't online
+// doesn't): what the locations saw after the agent went silent.
+func (q *Queries) ListHostProbeResults(ctx context.Context, arg ListHostProbeResultsParams) ([]ListHostProbeResultsRow, error) {
+	rows, err := q.db.Query(ctx, listHostProbeResults, arg.Since, arg.MonitorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHostProbeResultsRow
+	for rows.Next() {
+		var i ListHostProbeResultsRow
+		if err := rows.Scan(
+			&i.Location,
+			&i.Offline,
+			&i.ResultStatus,
+			&i.ResultMessage,
 		); err != nil {
 			return nil, err
 		}
@@ -696,7 +789,7 @@ func (q *Queries) ListMonitorLocations(ctx context.Context, monitorID int64) ([]
 }
 
 const listMonitors = `-- name: ListMonitors :many
-SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation FROM monitors ORDER BY lower(name), id
+SELECT id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent FROM monitors ORDER BY lower(name), id
 `
 
 func (q *Queries) ListMonitors(ctx context.Context) ([]Monitor, error) {
@@ -725,6 +818,7 @@ func (q *Queries) ListMonitors(ctx context.Context) ([]Monitor, error) {
 			&i.PushToken,
 			&i.PushTokenHash,
 			&i.Confirmation,
+			&i.HostOfAgent,
 		); err != nil {
 			return nil, err
 		}
@@ -920,7 +1014,7 @@ const pauseMonitor = `-- name: PauseMonitor :one
 UPDATE monitors
 SET paused = true, status = 'paused', status_since = $1, updated_at = $1
 WHERE id = $2
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent
 `
 
 type PauseMonitorParams struct {
@@ -948,6 +1042,7 @@ func (q *Queries) PauseMonitor(ctx context.Context, arg PauseMonitorParams) (Mon
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
 }
@@ -975,7 +1070,7 @@ const resumeMonitor = `-- name: ResumeMonitor :one
 UPDATE monitors
 SET paused = false, status = 'pending', status_since = $1, updated_at = $1
 WHERE id = $2
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent
 `
 
 type ResumeMonitorParams struct {
@@ -1003,8 +1098,23 @@ func (q *Queries) ResumeMonitor(ctx context.Context, arg ResumeMonitorParams) (M
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
+}
+
+const setMonitorHostOfAgent = `-- name: SetMonitorHostOfAgent :exec
+UPDATE monitors SET host_of_agent = $1 WHERE id = $2
+`
+
+type SetMonitorHostOfAgentParams struct {
+	AgentID *int64
+	ID      int64
+}
+
+func (q *Queries) SetMonitorHostOfAgent(ctx context.Context, arg SetMonitorHostOfAgentParams) error {
+	_, err := q.db.Exec(ctx, setMonitorHostOfAgent, arg.AgentID, arg.ID)
+	return err
 }
 
 const setMonitorLocationState = `-- name: SetMonitorLocationState :exec
@@ -1033,7 +1143,7 @@ const setMonitorPushToken = `-- name: SetMonitorPushToken :one
 UPDATE monitors
 SET push_token = $1, push_token_hash = $2, updated_at = $3
 WHERE id = $4
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent
 `
 
 type SetMonitorPushTokenParams struct {
@@ -1069,6 +1179,7 @@ func (q *Queries) SetMonitorPushToken(ctx context.Context, arg SetMonitorPushTok
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
 }
@@ -1141,7 +1252,7 @@ UPDATE monitors SET
     push_token_hash = $10,
     updated_at = $11
 WHERE id = $12
-RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation
+RETURNING id, name, type, config, interval_seconds, timeout_seconds, retries, paused, tags, status, status_since, created_at, updated_at, push_token, push_token_hash, confirmation, host_of_agent
 `
 
 type UpdateMonitorParams struct {
@@ -1192,6 +1303,7 @@ func (q *Queries) UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (M
 		&i.PushToken,
 		&i.PushTokenHash,
 		&i.Confirmation,
+		&i.HostOfAgent,
 	)
 	return i, err
 }

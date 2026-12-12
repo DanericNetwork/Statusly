@@ -336,7 +336,8 @@
     "locationNoChecks": "Noch keine Prüfungen",
     "degradedExplanation": "Einige Standorte fallen aus, aber nicht genug, um als Störung zu zählen.",
     "allLocations": "Alle Standorte",
-    "locationFilter": "Nach Standort filtern"
+    "locationFilter": "Nach Standort filtern",
+    "hostOfAgent": "Prüft den Host von Agent {name}. Ändere das in den <link>Einstellungen</link> des Agents."
   },
   "ServerMetrics": {
     "title": "Neueste Messwerte",
@@ -764,7 +765,58 @@
     "localAlertChannelsFailed": "Die Kanäle konnten nicht geladen werden. Beim Speichern bleiben die Kanäle des Agenten, wie sie sind.",
     "localAlertNoChannels": "Noch keine Kanäle. <link>Füge zuerst einen hinzu</link>.",
     "localAlertsChannelsRequired": "Wähle mindestens einen Kanal, oder schalte lokale Meldungen aus.",
-    "localAlertsSaved": "Lokale Meldungen für {name} sind gespeichert."
+    "localAlertsSaved": "Lokale Meldungen für {name} sind gespeichert.",
+    "hostCheck": "Öffentlich erreichbar",
+    "history": "Verlauf"
+  },
+  "HostCheck": {
+    "title": "Öffentlich erreichbar: {name}",
+    "description": "Statusly prüft den Host dieses Agents von außen. Wenn der Agent sich nicht mehr meldet, zeigt diese Prüfung, ob der Server ausgefallen ist oder nur der Agent (oder seine Verbindung) gestoppt hat. Der Agent selbst öffnet weiterhin keinen Port: Prüfe den Host oder einen Dienst darauf, etwa SSH oder eine Website.",
+    "enabled": "Öffentlich erreichbar",
+    "enabledDescription": "Den Host ständig von außen prüfen, und sobald der Agent offline geht.",
+    "method": "Prüfung",
+    "methods": {
+      "ping": "Ping (ICMP)",
+      "tcp": "TCP-Port",
+      "http": "HTTP(S)-URL"
+    },
+    "address": "Adresse",
+    "addressDescription": "Der öffentliche Hostname oder die IP-Adresse des Hosts.",
+    "addressRequired": "Gib die Adresse des Hosts ein.",
+    "port": "Port",
+    "portDescription": "Ein Port, der auf dem Host antwortet, etwa 22 für SSH.",
+    "portInvalid": "Gib einen Port von 1 bis 65535 ein.",
+    "url": "URL",
+    "urlDescription": "Eine Seite, die der Host ausliefert.",
+    "urlRequired": "Gib eine URL ein.",
+    "expectedStatus": "Erwarteter Statuscode",
+    "statusInvalid": "Gib einen Statuscode von 100 bis 599 ein.",
+    "locations": "Prüfen von",
+    "locationsDescription": "Der Host gilt erst als nicht erreichbar, wenn ihn keine der prüfenden Stellen erreicht, damit ein Problem mit dem Netzwerk dieses Servers nicht dem Host angelastet wird.",
+    "locationsRequired": "Wähle mindestens eine Stelle.",
+    "thisServer": "Dieser Server",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saved": "Die Host-Prüfung von {name} ist gespeichert.",
+    "failed": "Das hat nicht geklappt. Versuche es noch einmal.",
+    "badgeTitle": "Die Prüfung des Hosts des Agents von außen",
+    "reachability": {
+      "checking": "Host wird geprüft",
+      "reachable": "Host erreichbar",
+      "unreachable": "Host nicht erreichbar"
+    },
+    "historyTitle": "Verlauf: {name}",
+    "historyDescription": "Wann der Agent offline ging und zurückkam, und was die Prüfung seines Hosts sah.",
+    "historyFailed": "Der Verlauf konnte nicht geladen werden.",
+    "historyEmpty": "Noch ist nichts passiert.",
+    "close": "Schließen",
+    "events": {
+      "online": "Agent online",
+      "offline": "Agent offline",
+      "host_reachable": "Host noch erreichbar: der Agent oder seine Verbindung ist gestoppt",
+      "host_unreachable": "Host nicht erreichbar: der Server ist wahrscheinlich ausgefallen",
+      "host_unknown": "Keine rechtzeitige Antwort der Host-Prüfung"
+    }
   },
   "Locations": {
     "thisServer": "Dieser Server",

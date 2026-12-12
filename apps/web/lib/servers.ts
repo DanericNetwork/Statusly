@@ -3,7 +3,7 @@
 // server monitor is listed too, without metrics. All reads, open to every
 // signed-in user.
 
-import type { AgentStatus } from "./agents";
+import type { AgentStatus, HostProbe } from "./agents";
 import { request } from "./api";
 import { timeline, usedPercent, type MonitorStatus, type ServerPoint, type ServerSnapshot } from "./monitors";
 
@@ -50,6 +50,12 @@ export type Server = {
   os: string;
   arch: string;
   version: string;
+  // The check of the agent's host from outside (a monitor of its own) and
+  // its status; null when the agent isn't "publicly reachable". host_probe
+  // is what it answered since the agent went offline.
+  host_monitor_id?: number | null;
+  host_status?: string | null;
+  host_probe?: HostProbe;
   monitor: ServerMonitor | null;
   thresholds: ServerThresholds | null;
   latest: ServerSnapshot | null;

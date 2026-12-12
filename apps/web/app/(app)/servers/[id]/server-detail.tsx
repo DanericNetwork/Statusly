@@ -10,6 +10,7 @@ import { StatusDot } from "@/components/monitors/status-dot";
 import { useServerFormat } from "@/components/servers/format";
 import { MetricChart, type ChartLine } from "@/components/servers/metric-chart";
 import { Snapshot } from "@/components/servers/snapshot";
+import { ReachabilityBadge } from "@/components/agents/reachability-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +24,7 @@ import {
   type CheckResultEvent,
   type MonitorStateEvent,
 } from "@/hooks/use-live-events";
-import type { AgentStatus } from "@/lib/agents";
+import { reachability, type AgentStatus } from "@/lib/agents";
 import { ApiError } from "@/lib/api";
 import {
   diskChartPoints,
@@ -79,6 +80,7 @@ export function ServerDetail({ id: rawId }: { id: string }) {
   useEffect(load, [load]);
 
   const monitorId = state.kind === "ready" ? (state.server.monitor?.id ?? null) : null;
+  const hostMonitorId = state.kind === "ready" ? (state.server.host_monitor_id ?? null) : null;
 
   useLiveEvents({
     // Events sent while the stream was down are lost, so read everything again.
@@ -93,7 +95,8 @@ export function ServerDetail({ id: rawId }: { id: string }) {
       setHistoryReload((n) => n + 1);
     },
     monitor_state: (e: MonitorStateEvent) => {
-      if (e.monitor_id === monitorId) load();
+      // The check of the agent's host is a monitor of its own.
+      if (e.monitor_id === monitorId || e.monitor_id === hostMonitorId) load();
     },
     agent_state: (e: AgentStateEvent) => {
       if (e.agent_id === id) load();
@@ -167,6 +170,9 @@ export function ServerDetail({ id: rawId }: { id: string }) {
               <span aria-hidden className={cn("size-1.5 rounded-full", AGENT_DOT[server.status])} />
               {ta(`statuses.${server.status}`)}
             </Badge>
+            {server.host_monitor_id != null && (
+              <ReachabilityBadge reachability={reachability(server.host_status, server.host_probe)} />
+            )}
           </h1>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {monitor && (

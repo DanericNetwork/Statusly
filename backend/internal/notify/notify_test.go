@@ -23,6 +23,14 @@ func TestRenderText(t *testing.T) {
 	seen := Event{Kind: MonitorDown, At: at, Monitor: api, SeenFrom: "agent-ams"}
 	seenReason := Event{Kind: MonitorDown, At: at, Monitor: api, SeenFrom: "agent-ams", Reason: "status 500"}
 	upSeen := Event{Kind: MonitorUp, At: at, Monitor: api, SeenFrom: "agent-ams", DowntimeSeconds: 300}
+	office := &Agent{ID: 2, Name: "Office"}
+	offline := Event{Kind: AgentOffline, At: at, Agent: office}
+	hostUp := Event{Kind: AgentOfflineHostReachable, At: at, Agent: office}
+	hostDown := Event{Kind: AgentOfflineHostUnreachable, At: at, Agent: office}
+	hostDownReason := Event{Kind: AgentOfflineHostUnreachable, At: at, Agent: office, Reason: "connection refused"}
+	back := Event{Kind: AgentOnline, At: at, Agent: office}
+	backAfter := Event{Kind: AgentOnline, At: at, Agent: office, OfflineSeconds: 720, Host: HostReachable}
+	backDown := Event{Kind: AgentOnline, At: at, Agent: office, OfflineSeconds: 3600, Host: HostUnreachable}
 
 	tests := []struct {
 		language string
@@ -59,6 +67,17 @@ func TestRenderText(t *testing.T) {
 		{"nl", seenReason, "down", "API heeft een storing, alleen gezien vanaf agent-ams: status 500"},
 		{"de", downFrom, "down", "API hat eine Störung von 2 von 3 Standorten aus: master, agent-ams."},
 		{"de", upSeen, "up", "API ist wieder erreichbar, nur von agent-ams aus gesehen. Die Störung dauerte 5 Minuten."},
+		{"en", offline, "", "Agent Office is offline. Its checks don't count until it reports again."},
+		{"en", hostUp, "", "Agent Office is offline, but its host is still reachable. The agent process or its outbound network failed."},
+		{"en", hostDown, "", "Agent Office is offline and its host is unreachable. The server is probably down."},
+		{"en", hostDownReason, "", "Agent Office is offline and its host is unreachable: connection refused. The server is probably down."},
+		{"en", back, "", "Agent Office is online again."},
+		{"en", backAfter, "", "Agent Office is online again. It was offline for 12 minutes. Its host stayed reachable."},
+		{"en", backDown, "", "Agent Office is online again. It was offline for 1 hour. Its host was unreachable."},
+		{"nl", hostUp, "", "Agent Office is offline, maar zijn host is nog bereikbaar. Het agentproces of zijn uitgaande verbinding is uitgevallen."},
+		{"nl", backAfter, "", "Agent Office is weer online. Hij was 12 minuten offline. Zijn host bleef bereikbaar."},
+		{"de", hostDown, "", "Agent Office ist offline und sein Host ist nicht erreichbar. Der Server ist wahrscheinlich ausgefallen."},
+		{"de", backDown, "", "Agent Office ist wieder online. Er war 1 Stunde offline. Sein Host war nicht erreichbar."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.language+"/"+string(tt.ev.Kind), func(t *testing.T) {

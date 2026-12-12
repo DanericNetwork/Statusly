@@ -336,7 +336,8 @@
     "locationNoChecks": "Nog geen controles",
     "degradedExplanation": "Sommige locaties falen, maar niet genoeg om als storing te tellen.",
     "allLocations": "Alle locaties",
-    "locationFilter": "Filteren op locatie"
+    "locationFilter": "Filteren op locatie",
+    "hostOfAgent": "Controleert de host van agent {name}. Wijzig dit in de <link>instellingen</link> van de agent."
   },
   "ServerMetrics": {
     "title": "Laatste meetwaarden",
@@ -764,7 +765,58 @@
     "localAlertChannelsFailed": "De kanalen konden niet worden geladen. Bij opslaan blijven de kanalen van de agent zoals ze zijn.",
     "localAlertNoChannels": "Nog geen kanalen. <link>Voeg er eerst een toe</link>.",
     "localAlertsChannelsRequired": "Kies minstens één kanaal, of zet lokale meldingen uit.",
-    "localAlertsSaved": "Lokale meldingen voor {name} zijn opgeslagen."
+    "localAlertsSaved": "Lokale meldingen voor {name} zijn opgeslagen.",
+    "hostCheck": "Publiek bereikbaar",
+    "history": "Geschiedenis"
+  },
+  "HostCheck": {
+    "title": "Publiek bereikbaar: {name}",
+    "description": "Statusly controleert de host van deze agent van buitenaf. Als de agent niet meer meldt, laat die controle zien of de server plat ligt of alleen de agent (of zijn verbinding) is gestopt. De agent opent zelf nog steeds geen poort: controleer de host of een dienst erop, zoals SSH of een website.",
+    "enabled": "Publiek bereikbaar",
+    "enabledDescription": "Controleer de host altijd van buitenaf, en zodra de agent offline gaat.",
+    "method": "Controle",
+    "methods": {
+      "ping": "Ping (ICMP-echo)",
+      "tcp": "TCP-poort",
+      "http": "HTTP(S)-URL"
+    },
+    "address": "Adres",
+    "addressDescription": "De publieke hostnaam of het IP-adres van de host.",
+    "addressRequired": "Vul het adres van de host in.",
+    "port": "Poort",
+    "portDescription": "Een poort die op de host antwoordt, zoals 22 voor SSH.",
+    "portInvalid": "Vul een poort van 1 tot 65535 in.",
+    "url": "Webadres (URL)",
+    "urlDescription": "Een pagina die de host serveert.",
+    "urlRequired": "Vul een URL in.",
+    "expectedStatus": "Verwachte statuscode",
+    "statusInvalid": "Vul een statuscode van 100 tot 599 in.",
+    "locations": "Controleren vanaf",
+    "locationsDescription": "De host telt pas als onbereikbaar als geen enkele plek die hem controleert hem bereikt, zodat een probleem met het netwerk van deze server de host niet de schuld geeft.",
+    "locationsRequired": "Kies minstens één plek.",
+    "thisServer": "Deze server",
+    "cancel": "Annuleren",
+    "save": "Opslaan",
+    "saved": "De hostcontrole van {name} is opgeslagen.",
+    "failed": "Dat lukte niet. Probeer het opnieuw.",
+    "badgeTitle": "De controle van de host van de agent van buitenaf",
+    "reachability": {
+      "checking": "Host wordt gecontroleerd",
+      "reachable": "Host bereikbaar",
+      "unreachable": "Host onbereikbaar"
+    },
+    "historyTitle": "Geschiedenis: {name}",
+    "historyDescription": "Wanneer de agent offline ging en terugkwam, en wat de controle van zijn host zag.",
+    "historyFailed": "De geschiedenis kon niet worden geladen.",
+    "historyEmpty": "Er is nog niets gebeurd.",
+    "close": "Sluiten",
+    "events": {
+      "online": "Agent weer online",
+      "offline": "Agent ging offline",
+      "host_reachable": "Host nog bereikbaar: de agent of zijn verbinding is gestopt",
+      "host_unreachable": "Host onbereikbaar: de server ligt waarschijnlijk plat",
+      "host_unknown": "Geen antwoord van de hostcontrole op tijd"
+    }
   },
   "Locations": {
     "thisServer": "Deze server",

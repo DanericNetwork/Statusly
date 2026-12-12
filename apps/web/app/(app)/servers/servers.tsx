@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { ReachabilityBadge } from "@/components/agents/reachability-badge";
 import { StatusDot } from "@/components/monitors/status-dot";
 import { useServerFormat } from "@/components/servers/format";
 import { BreachMark } from "@/components/servers/snapshot";
@@ -17,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useCoalesced } from "@/hooks/use-coalesced";
 import { useDuration } from "@/hooks/use-duration";
 import { useLiveEvents, type CheckResultEvent, type MonitorStateEvent } from "@/hooks/use-live-events";
-import type { AgentStatus } from "@/lib/agents";
+import { reachability, type AgentStatus } from "@/lib/agents";
 import { usedPercent } from "@/lib/monitors";
 import { findBreach, listServers, type Breach, type Server } from "@/lib/servers";
 
@@ -49,9 +50,10 @@ export function Servers() {
 
   useEffect(load, [load]);
 
-  // Only the server monitors of the listed servers change what it shows.
+  // Only the server monitors of the listed servers, and the checks of their
+  // hosts from outside, change what it shows.
   const listed = (monitorId: number) =>
-    state.kind === "ready" && state.servers.some((s) => s.monitor?.id === monitorId);
+    state.kind === "ready" && state.servers.some((s) => s.monitor?.id === monitorId || s.host_monitor_id === monitorId);
 
   useLiveEvents({
     // Events sent while the stream was down are lost, so read the list again.
@@ -180,10 +182,16 @@ function ServerRow({ server, now }: { server: Server; now: Date }) {
       </TableCell>
       <TableCell>
         {server.status !== "online" ? (
-          <Badge variant="outline">
-            <span aria-hidden className={cn("size-1.5 rounded-full", AGENT_DOT[server.status])} />
-            {ta(`statuses.${server.status}`)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">
+              <span aria-hidden className={cn("size-1.5 rounded-full", AGENT_DOT[server.status])} />
+              {ta(`statuses.${server.status}`)}
+            </Badge>
+            {/* Whether the server is down or only its agent stopped. */}
+            {server.host_monitor_id != null && (
+              <ReachabilityBadge reachability={reachability(server.host_status, server.host_probe)} />
+            )}
+          </div>
         ) : monitor ? (
           <span className="flex items-center gap-2">
             <StatusDot status={monitor.status} pulse />

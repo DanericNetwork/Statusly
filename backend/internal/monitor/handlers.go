@@ -196,6 +196,10 @@ func (s *Service) writeFailure(w http.ResponseWriter, r *http.Request, err error
 		writeInvalid(w, inv.fields)
 	case errors.Is(err, errNotFound):
 		writeNotFound(w)
+	case errors.Is(err, errHostMonitor):
+		writeError(w, http.StatusConflict, apiError{
+			Error: "This monitor checks an agent's host. Change it in the agent's settings.", Code: "host_monitor",
+		})
 	case errors.Is(err, errNotPushed):
 		writeError(w, http.StatusConflict, apiError{Error: "Only push monitors have a push token.", Code: "not_push_monitor"})
 	default:

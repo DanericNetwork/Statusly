@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/DanericNetwork/statusly/backend/internal/store"
+
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 )
 
@@ -39,9 +41,14 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, fmt.Errorf("list agents: %w", err))
 		return
 	}
+	hosts, err := s.hostChecks(r.Context(), s.q)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	agents := make([]Agent, len(rows))
 	for i, row := range rows {
-		agents[i] = agentFrom(row)
+		agents[i] = agentFrom(row, hosts[row.ID])
 	}
 	writeJSON(w, http.StatusOK, map[string][]Agent{"agents": agents})
 }
@@ -57,7 +64,7 @@ func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request) {
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	writeJSON(w, http.StatusCreated, withEnrollment{Agent: agentFrom(row), Enrollment: enrollment})
+	writeJSON(w, http.StatusCreated, withEnrollment{Agent: agentFrom(row, nil), Enrollment: enrollment})
 }
 
 // serveUpdate changes the fields that are sent and keeps the rest.
@@ -78,7 +85,7 @@ func (s *Service) serveUpdate(w http.ResponseWriter, r *http.Request) {
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]Agent{"agent": agentFrom(row)})
+	s.writeAgent(w, r, row)
 }
 
 // serveDelete revokes an agent: it is removed with its credential.
@@ -105,7 +112,22 @@ func (s *Service) serveEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 	if s.writeFailure(w, r, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, withEnrollment{Agent: agentFrom(row), Enrollment: enrollment})
+	hosts, err := s.hostChecks(r.Context(), s.q)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, withEnrollment{Agent: agentFrom(row, hosts[row.ID]), Enrollment: enrollment})
+}
+
+// writeAgent answers with one agent and the check of its host.
+func (s *Service) writeAgent(w http.ResponseWriter, r *http.Request, row store.Agent) {
+	hosts, err := s.hostChecks(r.Context(), s.q)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]Agent{"agent": agentFrom(row, hosts[row.ID])})
 }
 
 func writeNotFound(w http.ResponseWriter) {

@@ -1,7 +1,17 @@
 "use client";
 
 import { cn } from "cn";
-import { BellRingIcon, KeyRoundIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, ServerIcon, Trash2Icon } from "lucide-react";
+import {
+  BellRingIcon,
+  GlobeIcon,
+  HistoryIcon,
+  KeyRoundIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PlusIcon,
+  ServerIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ReachabilityBadge } from "@/components/agents/reachability-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,12 +39,13 @@ import {
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useLiveEvents, type AgentStateEvent } from "@/hooks/use-live-events";
+import { useLiveEvents, type AgentStateEvent, type MonitorStateEvent } from "@/hooks/use-live-events";
 import {
   createAgent,
   deleteAgent,
   listAgents,
   newEnrollmentToken,
+  reachability,
   updateAgent,
   type Agent,
   type AgentStatus,
@@ -42,6 +54,8 @@ import {
 
 import { AgentNameDialog } from "./agent-name-dialog";
 import { EnrollmentDialog } from "./enrollment-dialog";
+import { HistoryDialog } from "./history-dialog";
+import { HostCheckDialog } from "./host-check-dialog";
 import { LocalAlertsDialog } from "./local-alerts-dialog";
 
 type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; agents: Agent[] };
@@ -68,6 +82,12 @@ export function Agents() {
   // The agent whose local alerts are set stays while the dialog animates out.
   const [alerting, setAlerting] = useState<Agent | null>(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  // The agent whose host check is set, or whose history is shown, stays
+  // while its dialog animates out.
+  const [checking, setChecking] = useState<Agent | null>(null);
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [viewing, setViewing] = useState<Agent | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   // The last action asked about stays while the dialog animates out.
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -86,20 +106,43 @@ export function Agents() {
   useLiveEvents({
     // Changes sent while the stream was down are lost, so read the list again.
     onOpen: load,
-    // An agent that comes back online was seen at that moment.
-    agent_state: (e: AgentStateEvent) =>
+    // An agent that comes back online was seen at that moment. Going
+    // offline starts the check of its host, so read the list again for it.
+    agent_state: (e: AgentStateEvent) => {
       setState((s) =>
         s.kind === "ready"
           ? {
               kind: "ready",
               agents: s.agents.map((a) =>
                 a.id === e.agent_id
-                  ? { ...a, status: e.to, last_seen_at: e.to === "online" ? e.at : a.last_seen_at }
+                  ? {
+                      ...a,
+                      status: e.to,
+                      last_seen_at: e.to === "online" ? e.at : a.last_seen_at,
+                      host_probe: e.to === "online" ? "" : a.host_probe,
+                    }
                   : a,
               ),
             }
           : s,
-      ),
+      );
+      if (e.to === "offline") load();
+    },
+    // The check of an agent's host is a monitor of its own.
+    monitor_state: (e: MonitorStateEvent) =>
+      setState((s) => {
+        if (s.kind !== "ready" || !s.agents.some((a) => a.host_check?.monitor_id === e.monitor_id)) return s;
+        // The answer for an offline agent comes with it.
+        if (s.agents.some((a) => a.host_check?.monitor_id === e.monitor_id && a.host_probe === "pending")) load();
+        return {
+          kind: "ready",
+          agents: s.agents.map((a) =>
+            a.host_check?.monitor_id === e.monitor_id
+              ? { ...a, host_check: { ...a.host_check, status: e.to, status_since: e.at } }
+              : a,
+          ),
+        };
+      }),
   });
 
   function retry() {
@@ -206,6 +249,19 @@ export function Agents() {
         }}
       />
 
+      <HostCheckDialog
+        open={checkOpen}
+        onOpenChange={setCheckOpen}
+        agent={checking}
+        agents={state.agents}
+        onSaved={(agent) => {
+          put(agent);
+          setCheckOpen(false);
+        }}
+      />
+
+      <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} agent={viewing} />
+
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           {confirm && (
@@ -294,6 +350,14 @@ export function Agents() {
                   setAlerting(agent);
                   setAlertsOpen(true);
                 }}
+                onHostCheck={() => {
+                  setChecking(agent);
+                  setCheckOpen(true);
+                }}
+                onHistory={() => {
+                  setViewing(agent);
+                  setHistoryOpen(true);
+                }}
                 onRevoke={() => ask({ kind: "revoke", agent })}
               />
             ))}
@@ -311,6 +375,8 @@ type AgentActionsProps = {
   onNewToken: () => void;
   onRename: () => void;
   onLocalAlerts: () => void;
+  onHostCheck: () => void;
+  onHistory: () => void;
   onRevoke: () => void;
 };
 
@@ -341,10 +407,13 @@ function AgentRow({ agent, ...actions }: AgentActionsProps) {
         </div>
       </TableCell>
       <TableCell>
-        <Badge variant="outline">
-          <span aria-hidden className={cn("size-1.5 rounded-full", DOT[agent.status])} />
-          {t(`statuses.${agent.status}`)}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline">
+            <span aria-hidden className={cn("size-1.5 rounded-full", DOT[agent.status])} />
+            {t(`statuses.${agent.status}`)}
+          </Badge>
+          {agent.host_check && <ReachabilityBadge reachability={reachability(agent.host_check.status, agent.host_probe)} />}
+        </div>
       </TableCell>
       <TableCell className="hidden sm:table-cell">
         {/* `now` ticks every 30 s, so a request that just arrived can be newer. */}
@@ -372,7 +441,7 @@ function AgentRow({ agent, ...actions }: AgentActionsProps) {
   );
 }
 
-function AgentActions({ agent, onNewToken, onRename, onLocalAlerts, onRevoke }: AgentActionsProps) {
+function AgentActions({ agent, onNewToken, onRename, onLocalAlerts, onHostCheck, onHistory, onRevoke }: AgentActionsProps) {
   const t = useTranslations("Agents");
 
   // Not modal, so the dialog an item opens gets the focus and the pointer
@@ -396,6 +465,14 @@ function AgentActions({ agent, onNewToken, onRename, onLocalAlerts, onRevoke }: 
         <DropdownMenuItem onSelect={onLocalAlerts}>
           <BellRingIcon />
           {t("localAlerts")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onHostCheck}>
+          <GlobeIcon />
+          {t("hostCheck")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onHistory}>
+          <HistoryIcon />
+          {t("history")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onRevoke}>

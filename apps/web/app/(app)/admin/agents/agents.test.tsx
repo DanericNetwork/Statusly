@@ -28,6 +28,8 @@ const PENDING: Omit<Agent, "id" | "name"> = {
   enrollment_expires_at: "2099-01-01T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:00Z",
+  host_check: null,
+  host_probe: "",
 };
 
 const AMSTERDAM: Agent = {
@@ -76,6 +78,22 @@ function mockBackend(load: { status: number; body: unknown } = { status: 200, bo
     }
     if (method === "DELETE" && url === "/api/admin/agents/2") return new Response(null, { status: 204 });
     if (method === "GET" && url === "/api/notifications/channels") return json(200, { channels: CHANNELS });
+    if (method === "PATCH" && url === "/api/admin/agents/1") {
+      const { host_check } = body as { host_check: Record<string, unknown> | null };
+      if (host_check?.address === "bad host") {
+        return json(422, { error: "Check the highlighted fields.", fields: { "host_check.address": "Enter a host name or an IP address." } });
+      }
+      const check = host_check && { ...host_check, monitor_id: 9, status: "pending", status_since: "2026-12-10T10:00:00Z" };
+      return json(200, { agent: { ...AMSTERDAM, host_check: check } });
+    }
+    if (method === "GET" && url === "/api/agents/1/events") {
+      return json(200, {
+        events: [
+          { id: 3, kind: "host_unreachable", at: "2026-12-10T09:01:00Z", message: "connection refused" },
+          { id: 2, kind: "offline", at: "2026-12-10T09:00:00Z", message: "" },
+        ],
+      });
+    }
     if (method === "PATCH" && url === "/api/admin/agents/2") {
       const patch = body as Partial<Agent>;
       // Channel 3 stands for one deleted meanwhile.
@@ -267,6 +285,85 @@ describe("Agents", () => {
     expect(await within(dialog).findByText("Channel 3 doesn't exist.")).toBeInTheDocument();
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("turns on the host check from this server and another agent", async () => {
+    const { calls } = mockBackend({
+      status: 200,
+      body: { agents: [AMSTERDAM, { ...BERLIN, status: "online", enrolled_at: "2026-12-02T10:00:00Z" }, CORK] },
+    });
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Amsterdam" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Publicly reachable" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publicly reachable: Amsterdam" });
+    await user.click(within(dialog).getByRole("switch", { name: "Publicly reachable" }));
+    // It starts from the address the agent calls from.
+    expect(within(dialog).getByRole("textbox", { name: "Address" })).toHaveValue("192.0.2.10");
+    // An agent can't check its own host, and a pending one checks nothing.
+    expect(within(dialog).queryByRole("checkbox", { name: "Amsterdam" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: "Cork" })).not.toBeInTheDocument();
+
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Check" }), "tcp");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Berlin" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.url).toBe("/api/admin/agents/1");
+    expect(patch?.body).toEqual({
+      host_check: { method: "tcp", address: "192.0.2.10", port: 22, locations: ["master", "2"] },
+    });
+    expect(toastSuccess).toHaveBeenCalledWith("The host check of Amsterdam is saved.");
+    expect(within(row("Amsterdam")).getByText("Checking host")).toBeInTheDocument();
+  });
+
+  it("shows a refused host address on its field", async () => {
+    mockBackend();
+    const { user } = renderWithProviders(<Agents />);
+
+    await user.click(await screen.findByRole("button", { name: "Actions for Amsterdam" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Publicly reachable" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publicly reachable: Amsterdam" });
+    await user.click(within(dialog).getByRole("switch", { name: "Publicly reachable" }));
+    const address = within(dialog).getByRole("textbox", { name: "Address" });
+    await user.clear(address);
+    await user.type(address, "bad host");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await within(dialog).findByText("Enter a host name or an IP address.")).toBeInTheDocument();
+  });
+
+  it("shows whether an offline agent's host is reachable, and the agent's history", async () => {
+    mockBackend({
+      status: 200,
+      body: {
+        agents: [
+          {
+            ...AMSTERDAM,
+            status: "offline",
+            host_probe: "unreachable",
+            host_check: {
+              monitor_id: 9,
+              method: "ping",
+              address: "192.0.2.10",
+              locations: ["master"],
+              status: "down",
+              status_since: "2026-12-10T09:01:00Z",
+            },
+          },
+        ],
+      },
+    });
+    const { user } = renderWithProviders(<Agents />);
+
+    expect(await within(await screen.findByRole("row", { name: /Amsterdam/ })).findByText("Host unreachable")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions for Amsterdam" }));
+    await user.click(await screen.findByRole("menuitem", { name: "History" }));
+    const dialog = await screen.findByRole("dialog", { name: "History: Amsterdam" });
+    expect(await within(dialog).findByText("Host unreachable: the server is probably down")).toBeInTheDocument();
+    expect(within(dialog).getByText(/connection refused/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Agent offline")).toBeInTheDocument();
   });
 
   it("invites to add the first agent", async () => {

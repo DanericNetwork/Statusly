@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
@@ -33,6 +34,9 @@ type statusError struct {
 	msg    string
 	// code is the master's error code, such as "moving".
 	code string
+	// movedTo is the signed new address of a master that moved (code
+	// "moved").
+	movedTo *agentapi.MovedTo
 }
 
 // movingCode is the code of an answer from a master in move mode.
@@ -42,6 +46,21 @@ const movingCode = "moving"
 func moving(err error) bool {
 	var se *statusError
 	return errors.As(err, &se) && se.code == movingCode
+}
+
+// movedTo returns the signed new address in err, from a master that moved.
+func movedTo(err error) (agentapi.MovedTo, bool) {
+	var se *statusError
+	if errors.As(err, &se) && se.code == agentapi.MovedCode && se.movedTo != nil {
+		return *se.movedTo, true
+	}
+	return agentapi.MovedTo{}, false
+}
+
+// isMoved reports whether err comes from a master that moved.
+func isMoved(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && se.code == agentapi.MovedCode
 }
 
 func (e *statusError) Error() string {
@@ -61,15 +80,34 @@ func (e *statusError) permanent() bool {
 
 // client calls the master's agent API.
 type client struct {
-	http      *http.Client
+	http *http.Client
+	// master is the master's URL at the start; followed replaces it once
+	// the agent followed the master to a new address.
 	master    string
+	followed  atomic.Pointer[string]
 	bearer    string
 	userAgent string
 }
 
+// base is the master's URL now.
+func (c *client) base() string {
+	if p := c.followed.Load(); p != nil {
+		return *p
+	}
+	return c.master
+}
+
+// follow points every later call at the master's new URL.
+func (c *client) follow(master string) { c.followed.Store(&master) }
+
 // do sends a request with a JSON body (when body isn't nil) and returns
 // the answer. The caller closes its body.
 func (c *client) do(ctx context.Context, method, path string, body any, header http.Header) (*http.Response, error) {
+	return c.doAt(ctx, c.base(), method, path, body, header)
+}
+
+// doAt is do at the master at base.
+func (c *client) doAt(ctx context.Context, base, method, path string, body any, header http.Header) (*http.Response, error) {
 	var rd io.Reader = http.NoBody
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -78,7 +116,7 @@ func (c *client) do(ctx context.Context, method, path string, body any, header h
 		}
 		rd = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.master+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, base+path, rd)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +186,34 @@ func (c *client) reportContainers(ctx context.Context, report agentapi.Container
 	return answer(res, http.StatusNoContent, nil)
 }
 
+// identity asks the master for the instance identity.
+func (c *client) identity(ctx context.Context) (agentapi.Identity, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	res, err := c.do(ctx, http.MethodGet, agentapi.IdentityPath, nil, nil)
+	if err != nil {
+		return agentapi.Identity{}, err
+	}
+	defer drain(res)
+	var id agentapi.Identity
+	err = answer(res, http.StatusOK, &id)
+	return id, err
+}
+
+// me checks that the master at base takes this agent's credential.
+func (c *client) me(ctx context.Context, base string) (agentapi.Agent, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	res, err := c.doAt(ctx, base, http.MethodGet, agentapi.MePath, nil, nil)
+	if err != nil {
+		return agentapi.Agent{}, err
+	}
+	defer drain(res)
+	var me agentapi.Me
+	err = answer(res, http.StatusOK, &me)
+	return me.Agent, err
+}
+
 // answer decodes a JSON answer with the status wanted into v (unless v is
 // nil), or turns any other into an error: errUnauthorized for 401, else a
 // statusError with the master's message.
@@ -166,11 +232,16 @@ func answer(res *http.Response, want int, v any) error {
 		return errUnauthorized
 	}
 	var e struct {
-		Error string `json:"error"`
-		Code  string `json:"code"`
+		Error   string            `json:"error"`
+		Code    string            `json:"code"`
+		MovedTo *agentapi.MovedTo `json:"moved_to"`
 	}
 	_ = json.NewDecoder(body).Decode(&e)
-	return &statusError{status: res.StatusCode, msg: strings.TrimSpace(e.Error), code: e.Code}
+	se := &statusError{status: res.StatusCode, msg: strings.TrimSpace(e.Error), code: e.Code}
+	if e.Code == agentapi.MovedCode {
+		se.movedTo = e.MovedTo
+	}
+	return se
 }
 
 // drain reads what is left of an answer and closes it, so the connection

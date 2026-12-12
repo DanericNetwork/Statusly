@@ -34,6 +34,7 @@ type Agent struct {
 	ContainersError      string
 	OfflineSince         *time.Time
 	HostProbe            string
+	MovedToldAt          *time.Time
 }
 
 type AgentEvent struct {
@@ -138,6 +139,8 @@ type Instance struct {
 	CreatedAt   time.Time
 	MovingSince *time.Time
 	MovedTo     *string
+	AnnouncedAt *time.Time
+	RestoredAt  *time.Time
 }
 
 type LoginAttempt struct {

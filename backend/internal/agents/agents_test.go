@@ -79,7 +79,7 @@ func newEnv(t *testing.T) *env {
 	})
 	windows := maintenance.New(e.pool, maintenance.Config{TimeZone: func() string { return "UTC" }, Logger: discard})
 	e.s = New(e.pool, Config{
-		PublicURL: publicURL, Monitors: monitors, Maintenance: windows, Logger: discard,
+		PublicURL: publicURL, Monitors: monitors, Maintenance: windows, Logger: discard, Identity: testIdentity,
 		LocalAlerts: LocalAlertSources{
 			Channels: channels,
 			Site:     func() agentapi.Site { return agentapi.Site{Name: "Statusly", Language: "en", TimeZone: "UTC"} },

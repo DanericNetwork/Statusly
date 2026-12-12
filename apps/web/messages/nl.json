@@ -771,7 +771,11 @@
     "localAlertsChannelsRequired": "Kies minstens één kanaal, of zet lokale meldingen uit.",
     "localAlertsSaved": "Lokale meldingen voor {name} zijn opgeslagen.",
     "hostCheck": "Publiek bereikbaar",
-    "history": "Geschiedenis"
+    "history": "Geschiedenis",
+    "movedTold": "Weet van de verhuizing",
+    "movedToldAt": "Nieuw adres doorgegeven op {time}",
+    "reconnected": "Weer verbonden",
+    "notReconnected": "Nog niet verbonden"
   },
   "Transfer": {
     "title": "Verhuizen",
@@ -814,7 +818,24 @@
     "bannerLink": "Naar Verhuizen",
     "bannerMoved": "Deze server is verhuisd naar <link>{url}</link>.",
     "bannerMovedBody": "Gebruik vanaf nu de nieuwe server. Alles hier is alleen-lezen.",
-    "movedTo": "Verhuisd naar <link>{url}</link>."
+    "movedTo": "Verhuisd naar <link>{url}</link>.",
+    "announceTitle": "Geef agents het nieuwe adres",
+    "announceDescription": "Zet de export terug op de nieuwe server en vul daarna de URL in. Deze server controleert of de nieuwe dezelfde installatie is en vertelt dan elke agent over te stappen. Agents hoeven niet opnieuw te koppelen.",
+    "announceUrl": "URL van de nieuwe server",
+    "announceUrlHint": "Alleen nodig als het domein verandert. Gaat alleen de DNS naar de nieuwe server, dan maken agents zelf weer verbinding.",
+    "announce": "Controleer en vertel agents",
+    "announceAgain": "Controleer en wijzig het adres",
+    "announced": "Agents horen dat ze moeten overstappen naar de nieuwe server.",
+    "announceFailed": "Dat lukte niet. Probeer het opnieuw.",
+    "announcedTo": "Sinds {since} horen agents dat ze moeten overstappen naar <link>{url}</link>.",
+    "announcedAgents": "<link>De agentpagina</link> toont welke agents het al weten.",
+    "announcedKeepRunning": "Laat deze server nog een paar dagen draaien, zodat agents die nu offline zijn het nieuwe adres horen zodra ze terug zijn.",
+    "announceErrors": {
+      "url": "Vul een URL in die begint met https:// of http://, zoals https://status.example.com.",
+      "same_url": "Dat is de URL van deze server zelf. Verandert alleen de DNS, dan maken agents zelf weer verbinding.",
+      "identity": "De server op die URL kon niet bewijzen dat hij deze installatie is. Zet daar eerst de export terug en controleer de URL.",
+      "not_moving": "Er loopt geen verhuizing meer."
+    }
   },
   "HostCheck": {
     "title": "Publiek bereikbaar: {name}",

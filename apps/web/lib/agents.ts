@@ -91,6 +91,12 @@ export type Agent = {
   // null while the agent isn't "publicly reachable".
   host_check: HostCheck | null;
   host_probe: HostProbe;
+  // After a move: when this (old) server told the agent the new address,
+  // null before.
+  moved_told_at: string | null;
+  // After a restore on this (new) server, in the last 30 days: whether the
+  // agent called here since; null otherwise.
+  reconnected: boolean | null;
 };
 
 // An enrollment token is in exactly one answer; the backend keeps only its

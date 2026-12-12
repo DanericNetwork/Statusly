@@ -25,7 +25,8 @@ var Tables = []Table{
 	// The setup token and its failure count stay behind.
 	{Name: "setup_state", Omit: []string{"token_ciphertext", "token_failures", "token_failed_at", "token_locked_until"}},
 	// With their credential hashes, so agents keep working after a move.
-	{Name: "agents"},
+	// Which agents the old master told about the move is its own business.
+	{Name: "agents", Omit: []string{"moved_told_at"}},
 	{Name: "monitors"},
 	{Name: "monitor_locations"},
 	{Name: "notification_channels"},
@@ -60,7 +61,7 @@ var Tables = []Table{
 // Excluded lists the tables an export leaves out, each with the reason.
 var Excluded = map[string]string{ //nolint:gosec // table names and reasons, not credentials
 	"goose_db_version":  "the migrations' own bookkeeping: the manifest has the schema version",
-	"instance":          "the server's own id: the manifest names it, and a restored server keeps its own",
+	"instance":          "the instance's id and move state: the manifest names the id, and a restore takes it over",
 	"secret_key_check":  "tied to APP_SECRET_KEY: a restored server has its own key",
 	"sessions":          "users sign in again on the new server",
 	"login_attempts":    "sign-in throttling, only meaningful where it happened",

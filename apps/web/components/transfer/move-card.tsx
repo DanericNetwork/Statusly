@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useSession } from "@/components/app-shell/session-context";
+import { AnnounceForm } from "@/components/transfer/announce-form";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,7 +62,8 @@ export function MoveCard() {
       <CardContent className="flex flex-col gap-4 text-sm">
         {move.moving ? (
           <>
-            {move.moved_to ? (
+            {/* Once announced, the form below names the new server. */}
+            {move.moved_to && !move.announced_at ? (
               <p className="font-medium">
                 {t.rich("movedTo", {
                   url: move.moved_to,
@@ -84,6 +86,7 @@ export function MoveCard() {
                 {t("cancel")}
               </Button>
             </div>
+            <AnnounceForm />
           </>
         ) : (
           <>

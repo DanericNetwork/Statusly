@@ -80,13 +80,19 @@ func Enroll(ctx context.Context, opts EnrollOptions) (agentapi.Agent, error) {
 		return agentapi.Agent{}, errors.New("the master's answer has no credential")
 	}
 
-	err = saveCredential(opts.StateDir, credential{
+	cred := credential{
 		Master:     master,
 		AgentID:    enrolled.Agent.ID,
 		AgentName:  enrolled.Agent.Name,
 		Credential: enrolled.Credential,
 		EnrolledAt: time.Now().UTC(),
-	})
+	}
+	if id := enrolled.Identity; id != nil {
+		if _, err := agentapi.DecodePublicKey(id.PublicKey); err == nil && id.InstanceID != "" {
+			cred.InstanceID, cred.PublicKey = id.InstanceID, id.PublicKey
+		}
+	}
+	err = saveCredential(opts.StateDir, cred)
 	if err != nil {
 		return agentapi.Agent{}, fmt.Errorf("store the credential (the token is used up; ask an admin for a new one): %w", err)
 	}

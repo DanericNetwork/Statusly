@@ -9,6 +9,10 @@
 //     claim no work (they ask Paused);
 //   - reads, such as public status pages, keep working.
 //
+// Once the new server runs, the admin announces its URL (Announce): the
+// agent API then answers every agent with a message signed by the instance
+// key that names the new URL, so agents follow by themselves.
+//
 // Cancelling the move resumes all of it. The state lives in Postgres, and
 // every backend follows it through NOTIFY move_changed and a periodic
 // re-read, so they all freeze and resume together.
@@ -51,8 +55,15 @@ type Mode struct {
 	log  *slog.Logger
 	// since is the start of the move, nil when the instance doesn't move.
 	since atomic.Pointer[time.Time]
-	// movedTo is the new server's URL once a direct transfer finished.
+	// movedTo is the new server's URL once a direct transfer finished, or
+	// once the admin announced it.
 	movedTo atomic.Pointer[string]
+	// announced is when agents started being told about movedTo, nil
+	// before.
+	announced atomic.Pointer[time.Time]
+	// follow checks a new server and tells agents about it; nil turns
+	// announcing off.
+	follow *Follow
 
 	mu sync.Mutex
 	// wake lists the NOTIFY channels of the workers to wake on a cancel,
@@ -93,6 +104,16 @@ func (m *Mode) MovedTo() string {
 	return ""
 }
 
+// Announced returns the URL agents are told to follow, and since when; ok
+// is false before the admin announced one.
+func (m *Mode) Announced() (url string, since time.Time, ok bool) {
+	p := m.announced.Load()
+	if p == nil || !m.Moving() {
+		return "", time.Time{}, false
+	}
+	return m.MovedTo(), *p, true
+}
+
 // Moving reports whether the instance moves. Workers pass it as their
 // pause check.
 func (m *Mode) Moving() bool {
@@ -128,14 +149,14 @@ func (m *Mode) Start(ctx context.Context) (time.Time, error) {
 // Cancel ends the move: writes, checks and sending resume on this server.
 func (m *Mode) Cancel(ctx context.Context) error {
 	err := m.change(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE instance SET moving_since = NULL, moved_to = NULL WHERE moving_since IS NOT NULL`)
+		tag, err := tx.Exec(ctx, `UPDATE instance SET moving_since = NULL, moved_to = NULL, announced_at = NULL WHERE moving_since IS NOT NULL`)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrNotMoving
 		}
-		return nil
+		return forgetTold(ctx, tx)
 	})
 	if err != nil {
 		return err
@@ -150,14 +171,14 @@ func (m *Mode) Cancel(ctx context.Context) error {
 func (m *Mode) CancelSince(ctx context.Context, since time.Time) error {
 	err := m.change(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx,
-			`UPDATE instance SET moving_since = NULL, moved_to = NULL WHERE moving_since = $1`, since)
+			`UPDATE instance SET moving_since = NULL, moved_to = NULL, announced_at = NULL WHERE moving_since = $1`, since)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrNotMoving
 		}
-		return nil
+		return forgetTold(ctx, tx)
 	})
 	if err != nil {
 		return err
@@ -166,29 +187,59 @@ func (m *Mode) CancelSince(ctx context.Context, since time.Time) error {
 	return nil
 }
 
+// forgetTold forgets which agents were told about a move that ended.
+func forgetTold(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `UPDATE agents SET moved_told_at = NULL WHERE moved_told_at IS NOT NULL`)
+	return err
+}
+
 // MarkMoved records that the instance moved to url. Move mode stays on.
+// Agents are not told until the admin announces it; a URL already
+// announced stays.
 func (m *Mode) MarkMoved(ctx context.Context, url string) error {
+	var movedTo string
 	err := m.change(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE instance SET moved_to = $1 WHERE moving_since IS NOT NULL`, url)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
+		err := tx.QueryRow(ctx, `UPDATE instance SET moved_to = CASE WHEN announced_at IS NULL THEN $1 ELSE moved_to END
+			WHERE moving_since IS NOT NULL RETURNING moved_to`, url).Scan(&movedTo)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotMoving
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	m.movedTo.Store(&url)
+	m.movedTo.Store(&movedTo)
 	return nil
+}
+
+// Announce starts telling agents that the instance moved to url. The
+// caller checked that url is this instance. A new URL replaces the one
+// announced before.
+func (m *Mode) Announce(ctx context.Context, url string) (time.Time, error) {
+	var at time.Time
+	err := m.change(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `UPDATE instance SET moved_to = $1, announced_at = now()
+			WHERE moving_since IS NOT NULL RETURNING announced_at`, url).Scan(&at)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotMoving
+		}
+		return err
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	at = at.UTC()
+	m.movedTo.Store(&url)
+	m.announced.Store(&at)
+	return at, nil
 }
 
 // resumed clears the local state after a cancel and wakes the workers.
 func (m *Mode) resumed(ctx context.Context) {
 	m.since.Store(nil)
 	m.movedTo.Store(nil)
+	m.announced.Store(nil)
 	// Only now: a worker woken before the state cleared would go back to
 	// sleep. Other backends follow move_changed, else their next idle tick.
 	m.mu.Lock()
@@ -245,16 +296,19 @@ func (m *Mode) Run(ctx context.Context) {
 
 // reload reads the state from the database.
 func (m *Mode) reload(ctx context.Context) error {
-	var since *time.Time
+	var since, announced *time.Time
 	var movedTo *string
-	if err := m.pool.QueryRow(ctx, `SELECT moving_since, moved_to FROM instance`).Scan(&since, &movedTo); err != nil {
+	if err := m.pool.QueryRow(ctx, `SELECT moving_since, moved_to, announced_at FROM instance`).Scan(&since, &movedTo, &announced); err != nil {
 		return fmt.Errorf("read the move state: %w", err)
 	}
-	if since != nil {
-		utc := since.UTC()
-		since = &utc
+	for _, t := range []**time.Time{&since, &announced} {
+		if *t != nil {
+			utc := (*t).UTC()
+			*t = &utc
+		}
 	}
 	m.since.Store(since)
 	m.movedTo.Store(movedTo)
+	m.announced.Store(announced)
 	return nil
 }

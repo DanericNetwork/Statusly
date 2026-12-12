@@ -47,6 +47,9 @@ func TestRefused(t *testing.T) {
 		{http.MethodPost, "/api/setup/finish", false},
 		// The new server's report of a direct transfer.
 		{http.MethodPost, "/api/transfer/report", false},
+		// The identity challenge, and announcing the new URL.
+		{http.MethodPost, "/api/instance/challenge", false},
+		{http.MethodPost, "/api/admin/transfer/announce", false},
 		// Not the API: the web app's pages.
 		{http.MethodPost, "/monitors", false},
 	}
@@ -292,4 +295,120 @@ func (c *client) send(method, path, body string) (int, map[string]any) {
 	var out map[string]any
 	_ = json.NewDecoder(res.Body).Decode(&out)
 	return res.StatusCode, out
+}
+
+func TestAnnounce(t *testing.T) {
+	pool := dbtest.EmptyDB(t)
+	ctx := t.Context()
+	a := auth.New(pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
+	m, err := Load(ctx, pool, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	m.UseFollow(Follow{
+		Check: func(_ context.Context, url string) error {
+			if url != "https://new.example.com" {
+				return errors.New("another instance")
+			}
+			return nil
+		},
+		Agents: func(w http.ResponseWriter, _ *http.Request, url string) {
+			told = append(told, url)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"code":"moved"}`))
+		},
+		PublicURL: func() string { return "https://old.example.com/" },
+	})
+	mux := http.NewServeMux()
+	for _, routes := range []map[string]http.Handler{a.Routes(), m.Routes(a)} {
+		for pattern, h := range routes {
+			mux.Handle(pattern, h)
+		}
+	}
+	srv := httptest.NewServer(m.Gate(mux))
+	t.Cleanup(srv.Close)
+	admin := browser(t, srv, "boss@example.com")
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE email = 'boss@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	agent := func() (int, map[string]any) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/agent/v1/config", nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	announce := func(url string) (int, map[string]any) {
+		return admin.send(http.MethodPost, "/api/admin/transfer/announce", `{"url":"`+url+`"}`)
+	}
+
+	if status, body := announce("https://new.example.com"); status != http.StatusConflict || body["code"] != "not_moving" {
+		t.Errorf("announce without a move: %d %v", status, body)
+	}
+	if _, err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MarkMoved(ctx, "https://reported.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := agent(); body["code"] != Code {
+		t.Errorf("an agent before the announcement: %v, want code moving", body)
+	}
+	for url, code := range map[string]string{
+		"ftp://new.example.com":        "url",
+		"https://new.example.com/?x=1": "url",
+		"https://old.example.com":      "same_url",
+		"https://wrong.example.com":    "identity",
+	} {
+		if status, body := announce(url); status != http.StatusUnprocessableEntity || body["code"] != code {
+			t.Errorf("announce %s: %d %v, want 422 %s", url, status, body, code)
+		}
+	}
+	if _, _, ok := m.Announced(); ok {
+		t.Fatal("announced after refusals")
+	}
+
+	status, body := announce("https://new.example.com/")
+	if status != http.StatusOK || body["moved_to"] != "https://new.example.com" || body["announced_at"] == nil {
+		t.Fatalf("announce: %d %v", status, body)
+	}
+	if status, body := agent(); status != http.StatusServiceUnavailable || body["code"] != "moved" ||
+		len(told) != 1 || told[0] != "https://new.example.com" {
+		t.Errorf("an agent after the announcement: %d %v, told %v", status, body, told)
+	}
+	// A late report of the direct transfer leaves the announced URL.
+	if err := m.MarkMoved(ctx, "https://reported.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if url, _, ok := m.Announced(); !ok || url != "https://new.example.com" {
+		t.Errorf("Announced() = %q, %v", url, ok)
+	}
+	// Another backend sees it too.
+	other, err := Load(ctx, pool, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if url, _, ok := other.Announced(); !ok || url != "https://new.example.com" {
+		t.Errorf("another backend: Announced() = %q, %v", url, ok)
+	}
+
+	if _, err := pool.Exec(ctx, `INSERT INTO agents (name, status, credential_hash, enrolled_at, created_at, updated_at, moved_told_at)
+		VALUES ('Office', 'online', decode(repeat('ab', 32), 'hex'), now(), now(), now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Cancel(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := m.Announced(); ok {
+		t.Error("still announced after cancelling")
+	}
+	var stillTold int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM agents WHERE moved_told_at IS NOT NULL`).Scan(&stillTold); err != nil || stillTold != 0 {
+		t.Errorf("agents still told after cancelling: %d, %v", stillTold, err)
+	}
 }

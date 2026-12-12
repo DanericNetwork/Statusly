@@ -167,10 +167,13 @@ func TestRestore(t *testing.T) {
 		}
 	})
 
-	t.Run("instance keeps its id", func(t *testing.T) {
+	t.Run("instance takes over the source's id", func(t *testing.T) {
+		want := verify(t, file).Manifest.InstanceID
 		var got string
-		if err := pool.QueryRow(ctx, `SELECT id::text FROM instance`).Scan(&got); err != nil || got != instance {
-			t.Errorf("instance id = %s, %v; want %s", got, err, instance)
+		var restored bool
+		if err := pool.QueryRow(ctx, `SELECT id::text, restored_at IS NOT NULL FROM instance`).Scan(&got, &restored); err != nil ||
+			got != want || got == instance || !restored {
+			t.Errorf("instance id = %s (restored %v), %v; want %s, not %s", got, restored, err, want, instance)
 		}
 	})
 

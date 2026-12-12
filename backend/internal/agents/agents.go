@@ -68,7 +68,10 @@ type Config struct {
 	// LocalAlerts gives an agent with local alerts what it needs to send
 	// them.
 	LocalAlerts LocalAlertSources
-	Logger      *slog.Logger
+	// Identity is the instance identity, which agents keep to follow a
+	// move. Nil leaves it out.
+	Identity IdentitySource
+	Logger   *slog.Logger
 }
 
 // Service serves the admin and agent routes.
@@ -81,6 +84,7 @@ type Service struct {
 	// nil turns local alerts off.
 	windows WindowSource
 	local   LocalAlertSources
+	ident   IdentitySource
 	log     *slog.Logger
 	now     func() time.Time
 	// enrollByIP limits enrollment attempts per client IP, so enrollment
@@ -108,6 +112,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Service {
 		monitors:   cfg.Monitors,
 		windows:    cfg.Maintenance,
 		local:      cfg.LocalAlerts,
+		ident:      cfg.Identity,
 		log:        logger,
 		now:        time.Now,
 		enrollByIP: ratelimit.New(6*time.Second, 10),
@@ -140,6 +145,13 @@ type Agent struct {
 	// "pending", "reachable", "unreachable", "unknown", or "" while the
 	// agent is online or has no check.
 	HostProbe string `json:"host_probe"`
+	// MovedToldAt is when this (old) master told the agent where the
+	// master moved, nil before.
+	MovedToldAt *time.Time `json:"moved_told_at"`
+	// Reconnected says whether the agent called this server since an
+	// export was restored on it; nil when it wasn't restored in the last
+	// 30 days, or the agent isn't enrolled.
+	Reconnected *bool `json:"reconnected"`
 }
 
 func agentFrom(row store.Agent, host *HostCheck) Agent {
@@ -165,6 +177,7 @@ func agentFrom(row store.Agent, host *HostCheck) Agent {
 		UpdatedAt:            row.UpdatedAt,
 		HostCheck:            host,
 		HostProbe:            row.HostProbe,
+		MovedToldAt:          row.MovedToldAt,
 	}
 }
 

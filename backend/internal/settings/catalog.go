@@ -2,6 +2,7 @@ package settings
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"encoding/base64"
 	"errors"
@@ -71,6 +72,16 @@ var (
 	// public key, which browsers subscribe with, is derived from it, so the
 	// two can't drift apart. A new key cuts off every subscribed device.
 	VAPIDPrivateKey = define(spec[string]{Name: "vapid_private_key", Env: "VAPID_PRIVATE_KEY", Secret: true, Check: vapidKey})
+)
+
+// Instance identity.
+var (
+	// InstanceKey is the instance's Ed25519 private key (its 32-byte seed),
+	// base64url without padding. serve generates one on first start, and an
+	// export carries it. Agents keep the public key and follow a move only
+	// when it is signed with this key, so a new key cuts every agent off
+	// from following the next move.
+	InstanceKey = define(spec[string]{Name: "instance_key", Env: "INSTANCE_KEY", Secret: true, Check: instanceKey})
 )
 
 // Data retention. Housekeeping jobs prune what is older.
@@ -170,6 +181,19 @@ func vapidKey(s string) error {
 	}
 	if err != nil {
 		return errors.New("must be a P-256 private key, base64url without padding")
+	}
+	return nil
+}
+
+// instanceKey accepts an Ed25519 seed as base64url without padding, or
+// nothing (not generated yet).
+func instanceKey(s string) error {
+	if s == "" {
+		return nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil || len(raw) != ed25519.SeedSize {
+		return errors.New("must be a 32-byte Ed25519 seed, base64url without padding")
 	}
 	return nil
 }

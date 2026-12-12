@@ -2,9 +2,6 @@
 
 Statusly runs on one server with docker compose: a Go backend, a Next.js web app, Caddy in front and Postgres for all data.
 
-> [!NOTE]
-> Statusly is being built. Sections marked _TODO_ are filled in by the tickets that add those parts.
-
 ## Layout
 
 ```text
@@ -52,9 +49,10 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
   Dockerfile.dev       dev image: Node and pnpm, for `next dev`
   Dockerfile           production image: the standalone Next.js server
 backend/               Go module github.com/DanericNetwork/statusly/backend
-  cmd/statusly/        the one binary: serve, migrate, healthcheck, agent
+  cmd/statusly/        the one binary: serve, migrate, check-db, healthcheck, version, agent
   internal/server/     HTTP server, health probes, request log
   internal/database/   Postgres pool and migration runner
+  internal/dbcheck/    checks that a database fits this build, for `statusly check-db` and the restore drill
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
@@ -91,6 +89,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/agent/buffer/ the agent's bbolt file: results until the master acks them, and the last config
   internal/events/     live updates to the browser: GET /api/events (Server-Sent Events)
   internal/check/      monitor types: each a checker in Go code, kept in a registry
+  internal/check/state/ a monitor's state machine per location, and its overall state from its locations
   internal/check/httpcheck/ the HTTP(S) monitor type
   internal/check/tcpcheck/ the TCP port monitor type
   internal/check/pingcheck/ the ping (ICMP) monitor type
@@ -324,13 +323,19 @@ Then, as `deploy` (`ssh deploy@server`):
    cd ~/statusly && cp .env.example .env && chmod 600 .env && nano .env
    ```
 
-3. If the images are private, log in to GHCR with a GitHub token that has only `read:packages`:
+3. Back up `.env` in a password manager: `scripts/env-backup.sh` prints it and records its fingerprint (see [.env](#env)).
+
+4. If the images are private, log in to GHCR with a GitHub token that has only `read:packages`:
 
    ```sh
    docker login ghcr.io -u <github-user> --password-stdin
    ```
 
-4. Start the stack: `docker compose pull && docker compose up -d`.
+5. Start the stack: `docker compose pull && docker compose up -d`. The images exist once the first release is out (see [Deploys](#deploys)). Before that, `docker compose build` builds them from the checkout.
+
+6. Open `PUBLIC_URL` and finish the [setup wizard](#the-setup-wizard). Its token is in `docker compose logs backend | grep setup_token`.
+
+7. Run the [restore drill](#restore-drill): `scripts/restore-drill.sh`. The `backup` service makes a dump when it starts, so there is one to drill at once. Run it again after the first nightly dump.
 
 ## Production stack
 
@@ -503,6 +508,30 @@ Write SQL in `backend/internal/store/queries/<area>.sql`, then run `make sqlc` a
 ```sh
 TEST_DATABASE_URL='postgres://postgres@localhost:5432/postgres?sslmode=disable' make test
 ```
+
+## Logs and health
+
+The backend is one binary, `statusly`:
+
+| Command | What it does |
+| -- | -- |
+| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`), the [housekeeping](#housekeeping) ticker and the [outbox](#the-outbox) worker. Stops cleanly on SIGTERM: open requests and a running job get 20 seconds to finish. |
+| `statusly migrate` | Applies pending migrations and exits. |
+| `statusly check-db` | Checks that the schema has every migration of this release and that `APP_SECRET_KEY` opens every stored secret, prints one line per check and exits 0 when all pass, else 1. It changes nothing. The [restore drill](#restore-drill) runs it against a restored dump. |
+| `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
+| `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
+| `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |
+
+Health probes:
+
+| Route | Answer |
+| -- | -- |
+| `GET /healthz` | `200 {"status": "ok", "version": "..."}` while the process runs. It checks nothing else, so a Postgres hiccup never makes Docker restart the backend. |
+| `GET /readyz` | `200 {"status": "ok"}` when Postgres answers a ping within 2 seconds, else `503 {"error": "not ready"}`. |
+
+The backend logs JSON to stderr, one line per request (`method`, `path`, `status`, `bytes`, `duration_ms`). The probes are logged only at debug level. The level is the `log_level` setting: `debug`, `info` (default), `warn` or `error`. It changes without a restart; `LOG_LEVEL` locks it.
+
+Errors use one format: `{"error": "message"}`, plus `"fields": {"field": "message"}` for validation errors and a machine-readable `"code"` for refusals such as `"limit_reached"`.
 
 ## Settings
 
@@ -1587,27 +1616,3 @@ An agent stopping says nothing about its server: the server may be down, or only
 | `probe_agent_hosts` | every tick (1 minute) | Checks the hosts of agents that just went offline from outside and sends their offline alert (see [Publicly reachable agents](#publicly-reachable-agents)) |
 
 A new job is a `housekeeping.Job{Name, Every, Run}` added in `serve` (`backend/cmd/statusly/main.go`).
-
-## Logs and health
-
-The backend is one binary, `statusly`:
-
-| Command | What it does |
-| -- | -- |
-| `statusly serve` | Checks `APP_SECRET_KEY`, applies pending migrations, loads the settings, logs the setup token while setup isn't finished, then runs the API on `LISTEN_ADDR` (default `:8080`), the [housekeeping](#housekeeping) ticker and the [outbox](#the-outbox) worker. Stops cleanly on SIGTERM: open requests and a running job get 20 seconds to finish. |
-| `statusly migrate` | Applies pending migrations and exits. |
-| `statusly check-db` | Checks that the schema has every migration of this release and that `APP_SECRET_KEY` opens every stored secret, prints one line per check and exits 0 when all pass, else 1. It changes nothing. The [restore drill](#restore-drill) runs it against a restored dump. |
-| `statusly healthcheck` | Calls the local `/healthz` and exits 0 when it answers 200, else 1. The Docker health check uses it, because the image has no shell or curl. |
-| `statusly version` | Prints the version. Release builds set it with `-ldflags "-X main.version=${VERSION}"`; other builds say `dev`. |
-| `statusly agent …` | The agent: `enroll`, `run` and `healthcheck` (see [Running an agent](#running-an-agent)). |
-
-Health probes:
-
-| Route | Answer |
-| -- | -- |
-| `GET /healthz` | `200 {"status": "ok", "version": "..."}` while the process runs. It checks nothing else, so a Postgres hiccup never makes Docker restart the backend. |
-| `GET /readyz` | `200 {"status": "ok"}` when Postgres answers a ping within 2 seconds, else `503 {"error": "not ready"}`. |
-
-The backend logs JSON to stderr, one line per request (`method`, `path`, `status`, `bytes`, `duration_ms`). The probes are logged only at debug level. The level is the `log_level` setting: `debug`, `info` (default), `warn` or `error`. It changes without a restart; `LOG_LEVEL` locks it.
-
-Errors use one format: `{"error": "message"}`, plus `"fields": {"field": "message"}` for validation errors and a machine-readable `"code"` for refusals such as `"limit_reached"`.

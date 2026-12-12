@@ -26,6 +26,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/clientip"
+	"github.com/DanericNetwork/statusly/backend/internal/localdial"
 	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 )
@@ -53,17 +54,29 @@ func New(pool *pgxpool.Pool, cfg *settings.Store, logger *slog.Logger) *Service 
 	}
 	return &Service{
 		pool: pool, cfg: cfg, log: logger.With("area", "identity"),
-		http: &http.Client{
-			Timeout: checkTimeout,
-			// The URL an admin entered must answer itself.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		http: checkClient(""),
 		byIP: ratelimit.New(time.Second, 30),
+	}
+}
+
+// checkClient returns the client that checks other servers. It dials alias
+// in place of localhost, unless alias is empty (see localdial).
+func checkClient(alias string) *http.Client {
+	return &http.Client{
+		Timeout:   checkTimeout,
+		Transport: localdial.Transport(alias, checkTimeout),
+		// The URL an admin entered must answer itself.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
 // SetHTTPClient replaces the client that checks other servers (tests).
 func (s *Service) SetHTTPClient(c *http.Client) { s.http = c }
+
+// SetLocalhostAlias makes the check of another server dial alias in place
+// of localhost, as a direct transfer does (localdial.Env). The dev stack
+// needs it to tell agents about a second dev stack on the same machine.
+func (s *Service) SetLocalhostAlias(alias string) { s.http = checkClient(alias) }
 
 // EnsureKey generates the instance key on first start and stores it as a
 // secret setting. A key from INSTANCE_KEY, or one stored before (or

@@ -148,6 +148,8 @@ Run `make help` to list every target.
 | Reset the dev stack and its data | `make dev-reset` |
 | Build the production images | `make images` |
 | Build the agent's release files into `dist/` | `make agent-binaries` |
+| Release | `gh release create v1.2.3 --target main --generate-notes` (see [Deploys](#deploys)) |
+| Deploy on the server | `git pull && docker compose pull && docker compose up -d` (see [Deploys](#deploys)) |
 | Run what CI runs | `make check` |
 | Run one CI job | `make check-scripts`, `make check-config`, `make check-backend`, `make check-web` |
 | Lint, typecheck, test or build the web app | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
@@ -256,7 +258,7 @@ Without `TEST_DATABASE_URL`, `make check` skips the database tests. Set it as in
 `.github/workflows/ci.yml` runs every check. It never runs on a push or a pull request: run it by hand, or let a release run it.
 
 * **By hand.** In GitHub, open Actions, pick **CI**, then **Run workflow**. Or run `gh workflow run ci.yml --ref main`, then `gh run watch`.
-* **From a release.** `release.yml` (added with the production images) calls it with `workflow_call` before it builds any image.
+* **From a release.** `release.yml` calls it with `workflow_call` before it builds any image (see [Deploys](#deploys)).
 * **Jobs.** Each job runs one `make check-*` target, so CI and `make check` can't drift apart. The Backend job runs the tests against a Postgres 16 service container through `TEST_DATABASE_URL`. The Web job installs with `pnpm install --frozen-lockfile`, so a stale `pnpm-lock.yaml` fails it.
 * **Versions.** Go comes from `backend/go.mod`, Node from `.nvmrc` and pnpm from `package.json`. golangci-lint is pinned in the workflow.
 
@@ -375,7 +377,13 @@ Behind a tunnel, binding both ports to `127.0.0.1` leaves nothing exposed: the t
 
 ## Deploys
 
-_TODO._
+Nothing deploys by itself, and GitHub never connects to the server. [`docs/deploy.md`](docs/deploy.md) has every step, rollback and agent updates included.
+
+* **Release.** Merge into `main`, then `gh release create v1.2.3 --target main --generate-notes`. Publishing the release starts `.github/workflows/release.yml`.
+* **Release workflow.** It calls `ci.yml` first; if a check fails, nothing is pushed. Then buildx builds `statusly-backend` (`linux/amd64`, `linux/arm64`) and `statusly-web` (`linux/amd64`), with a GitHub Actions cache per image, and pushes them to GHCR. The release tag goes in as the `VERSION` build arg, and OCI labels carry the source, revision and version. It also attaches the [agent's release files](#installing-an-agent) to the release.
+* **Tags.** A full release gets its own tag (`v1.2.3`) and `latest`. A pre-release (`v1.2.3-rc.1`) gets only its own tag, and `releases/latest` skips it.
+* **Deploy.** On the server, in `~/statusly`: `git pull && docker compose pull && docker compose up -d`. The backend applies the migrations on start. Afterwards: `docker compose ps` and `docker image prune -f`.
+* **Rollback.** Set `IMAGE_TAG=v1.2.2` in `.env`, then pull and up again; delete the line to follow `latest` again. Migrations are forward only: when the old backend can't run on the new schema, fix forward with a new release.
 
 ## Backups
 

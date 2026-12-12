@@ -151,6 +151,22 @@ describe("SetupWizard", () => {
     expect(storedToken()).toBeNull();
   });
 
+  it("offers a restore from an export next to the normal setup", async () => {
+    storeToken("right-token");
+    mockBackend({
+      "GET /api/setup/status": { status: 200, body: { completed: false, token_from_env: false } },
+      "GET /api/setup": { status: 200, body: overview("token", { admin: "red" }) },
+      "GET /api/setup/import/status": { status: 200, body: { state: "none" } },
+    });
+    const { user } = renderWithProviders(<SetupWizard />);
+
+    await user.click(await screen.findByRole("button", { name: "Restore from an export" }));
+    expect(await screen.findByLabelText("Export file")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Back to setup" }));
+    expect(await screen.findByText("Database reachable")).toBeInTheDocument();
+  });
+
   it("leaves when setup is already finished", async () => {
     mockBackend({ "GET /api/setup/status": { status: 200, body: { completed: true, token_from_env: false } } });
     renderWithProviders(<SetupWizard />);

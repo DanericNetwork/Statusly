@@ -928,7 +928,9 @@
       "ok": "Ja",
       "notOk": "Nein",
       "checksFailed": "Das Backend kann seine Datenbank noch nicht nutzen. Prüfe die Logs des Backends und lade diese Seite dann neu.",
-      "continue": "Weiter"
+      "continue": "Weiter",
+      "restore": "Aus einem Export wiederherstellen",
+      "restoreHint": "Ziehst du von einem anderen Statusly um? Stelle seine Exportdatei wieder her, statt alles neu einzurichten."
     },
     "admin": {
       "email": "E-Mail-Adresse",
@@ -947,6 +949,56 @@
       "ready": "Alles ist eingerichtet.",
       "finish": "Einrichtung abschließen",
       "incomplete": "Einige Schritte brauchen noch Aufmerksamkeit."
+    },
+    "restore": {
+      "title": "Aus einem Export wiederherstellen",
+      "description": "Lade eine Exportdatei eines anderen Statusly. Dieser Server läuft danach genau wie der alte. Einstellungen in der .env dieses Servers haben Vorrang.",
+      "file": "Exportdatei",
+      "fileHint": "Die .statusly-Datei, die du auf dem alten Server unter Umzug heruntergeladen hast.",
+      "fileRequired": "Wähle die Exportdatei.",
+      "upload": "Hochladen",
+      "back": "Zurück zur Einrichtung",
+      "uploading": "Wird hochgeladen… {percent}%",
+      "passphrase": "Passphrase",
+      "passphraseHint": "Die Passphrase, mit der der Export erstellt wurde.",
+      "passphraseRequired": "Gib die Passphrase ein.",
+      "check": "Datei prüfen",
+      "another": "Andere Datei wählen",
+      "checking": "Die Datei wird geprüft. Große Dateien dauern etwas.",
+      "confirmHint": "Die Wiederherstellung lädt alles aus dieser Datei in diesen Server. Alle melden sich mit ihrem alten Konto neu an.",
+      "start": "Wiederherstellen",
+      "retry": "Erneut versuchen",
+      "restoringHint": "Lass diese Seite offen. Schlägt etwas fehl, wird die Datenbank wieder geleert, damit du es erneut versuchen kannst.",
+      "done": "Wiederhergestellt. Melde dich mit einem Konto des alten Servers an.",
+      "signIn": "Zur Anmeldung",
+      "steps": {
+        "prepare": "Datenbank wird vorbereitet…",
+        "copy": "Tabellen werden geladen… {done} von {total}",
+        "secrets": "Geheimnisse werden mit dem Schlüssel dieses Servers verschlüsselt…",
+        "migrate": "Daten werden auf diese Version aktualisiert…",
+        "check": "Datenbank wird geprüft…",
+        "finish": "Einrichtung wird abgeschlossen…"
+      },
+      "summary": {
+        "source": "Von",
+        "created": "Erstellt am",
+        "size": "Größe",
+        "history": "Mit Verlauf",
+        "version": "Statusly-Version",
+        "yes": "Ja",
+        "no": "Nein",
+        "unknown": "Unbekannt"
+      },
+      "errors": {
+        "passphrase_wrong": "Diese Passphrase öffnet die Datei nicht.",
+        "file_damaged": "Die Datei ist beschädigt oder kein Statusly-Export. Es wurde nichts geändert.",
+        "export_too_new": "Dieser Export stammt von einem neueren Statusly ({version}). Aktualisiere diesen Server zuerst auf {version}.",
+        "not_empty": "Dieser Server hat schon Daten, etwa ein Admin-Konto. Eine Wiederherstellung läuft nur auf einer neuen Installation.",
+        "restore_running": "Es läuft schon eine Wiederherstellung. Warte, bis sie fertig ist.",
+        "restore_failed": "Die Wiederherstellung ist fehlgeschlagen. Die Datenbank ist wieder leer, du kannst es also erneut versuchen.",
+        "too_big": "Die Datei ist zu groß für diese Verbindung. Nutze stattdessen statusly import auf dem Server.",
+        "failed": "Das hat nicht geklappt. Versuch es erneut."
+      }
     }
   },
   "SettingsForm": {

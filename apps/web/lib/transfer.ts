@@ -11,6 +11,9 @@ import { csrfToken } from "./session";
 
 export const EXPORT_URL = "/api/admin/transfer/export";
 
+// An export file's extension (transfer.Extension).
+export const EXTENSION = ".statusly";
+
 // The shortest passphrase the backend takes (transfer.MinPassphrase).
 export const MIN_PASSPHRASE_LENGTH = 12;
 

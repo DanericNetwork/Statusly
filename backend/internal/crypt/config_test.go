@@ -177,3 +177,45 @@ func TestConfigSecretsNoPaths(t *testing.T) {
 		t.Errorf("Mask = %s %v", masked, err)
 	}
 }
+
+func TestConfigSecretsReseal(t *testing.T) {
+	old := testSecrets(t, "test:")
+	sealed, _, err := old.Seal(json.RawMessage(`{"url":"x","token":"tk","auth":{"password":"pw"}}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := old.Plain(sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	box, err := New(testKey(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := ConfigSecrets{Box: box, Context: "test:", Paths: old.Paths}
+	resealed, err := other.Reseal(sealed, plain)
+	if err != nil {
+		t.Fatalf("Reseal: %v", err)
+	}
+	opened, err := other.Open(resealed)
+	if err != nil {
+		t.Fatalf("Open under the new key: %v", err)
+	}
+	doc := decode(t, opened)
+	if doc["url"] != "x" || doc["token"] != "tk" || doc["auth"].(map[string]any)["password"] != "pw" {
+		t.Errorf("opened = %s", opened)
+	}
+
+	if _, err := other.Reseal(sealed, map[string]string{"token": "tk"}); err == nil {
+		t.Error("Reseal passed with a secret missing")
+	}
+	extra := maps.Clone(plain)
+	extra["other"] = "x"
+	if _, err := other.Reseal(sealed, extra); err == nil {
+		t.Error("Reseal passed with a value for a secret the config doesn't hold")
+	}
+	if out, err := other.Reseal(json.RawMessage(`{"url":"x"}`), nil); err != nil || string(out) != `{"url":"x"}` {
+		t.Errorf("Reseal without secrets = %s, %v", out, err)
+	}
+}

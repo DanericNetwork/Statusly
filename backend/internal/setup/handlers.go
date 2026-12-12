@@ -45,6 +45,13 @@ func (s *Setup) serveStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Wizard lets a request through to h only while setup runs and with the
+// right setup token, as for the wizard's own routes. Other packages mount
+// wizard routes with it, such as the restore from an export.
+func (s *Setup) Wizard(h http.Handler) http.Handler {
+	return s.wizard(func(w http.ResponseWriter, r *http.Request, _ store.SetupState) { h.ServeHTTP(w, r) })
+}
+
 // wizard lets a request through to h only while setup runs and with the
 // right setup token.
 func (s *Setup) wizard(h func(http.ResponseWriter, *http.Request, store.SetupState)) http.Handler {

@@ -107,6 +107,48 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error
 	return nil
 }
 
+// MigrateTo brings the database to one migration version, up or down. A
+// restore uses it: an export loads into the schema it was taken from, and
+// Migrate then brings the data up to date. Down runs each migration's Down
+// section, so only use it on a database without data.
+func MigrateTo(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, version int64) error {
+	known, err := migrationVersions()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(known, version) {
+		return fmt.Errorf("this binary has no migration %d", version)
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+
+	provider, err := newProvider(db)
+	if err != nil {
+		return err
+	}
+	current, err := provider.GetDBVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	var results []*goose.MigrationResult
+	switch {
+	case current < version:
+		results, err = provider.UpTo(ctx, version)
+	case current > version:
+		results, err = provider.DownTo(ctx, version)
+	}
+	for _, r := range results {
+		logger.InfoContext(ctx, "migration applied",
+			"version", r.Source.Version,
+			"direction", r.Direction,
+			"duration_ms", r.Duration.Milliseconds())
+	}
+	if err != nil {
+		return fmt.Errorf("migrate to %d: %w", version, err)
+	}
+	return nil
+}
+
 // UpToDate reports whether every migration has been applied. It doesn't
 // take the migration lock, so it never waits for a running Migrate.
 func UpToDate(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
@@ -224,3 +266,7 @@ func migrationVersions() ([]int64, error) {
 	slices.Sort(versions)
 	return versions, nil
 }
+
+// Versions returns the versions of the migrations in this binary, in
+// ascending order.
+func Versions() ([]int64, error) { return migrationVersions() }

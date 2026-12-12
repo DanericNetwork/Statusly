@@ -67,8 +67,17 @@ export function TokenForm({ tokenFromEnv, onSubmit, error: startError }: TokenFo
   );
 }
 
-// What the token step checked: the version, the database and its migrations.
-export function TokenChecks({ checks, onContinue }: { checks: Checks; onContinue: () => void }) {
+type TokenChecksProps = {
+  checks: Checks;
+  onContinue: () => void;
+  // Starts a restore from an export instead of the normal setup.
+  onRestore: () => void;
+};
+
+// What the token step checked: the version, the database and its
+// migrations. From here the admin sets up from scratch or restores an
+// export of another server.
+export function TokenChecks({ checks, onContinue, onRestore }: TokenChecksProps) {
   const t = useTranslations("Setup.token");
   const ok = checks.database && checks.migrations;
 
@@ -83,9 +92,15 @@ export function TokenChecks({ checks, onContinue }: { checks: Checks; onContinue
         <CheckRow label={t("migrations")} ok={checks.migrations} />
       </ul>
       {!ok && <p className="text-sm text-destructive">{t("checksFailed")}</p>}
-      <Button className="self-start" disabled={!ok} onClick={onContinue}>
-        {t("continue")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!ok} onClick={onContinue}>
+          {t("continue")}
+        </Button>
+        <Button variant="outline" disabled={!ok} onClick={onRestore}>
+          {t("restore")}
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">{t("restoreHint")}</p>
     </div>
   );
 }

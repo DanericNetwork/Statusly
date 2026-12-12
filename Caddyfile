@@ -24,7 +24,22 @@
 	@compress not path */events /api/agent/* /api/admin/transfer/*
 	encode @compress zstd gzip
 
+	# Request bodies stay small, except an export uploaded to the setup
+	# wizard's restore, which can be many gigabytes. The backend streams it
+	# to the transfer volume, never to memory.
+	handle /api/setup/import/upload {
+		request_body {
+			max_size 100GB
+		}
+		reverse_proxy backend:8080 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
 	handle /api/* {
+		request_body {
+			max_size 32MB
+		}
 		reverse_proxy backend:8080 {
 			# Exactly one entry, the visitor's address. The backend reads the last one.
 			header_up X-Forwarded-For {client_ip}

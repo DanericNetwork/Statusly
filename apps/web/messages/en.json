@@ -928,7 +928,9 @@
       "ok": "Yes",
       "notOk": "No",
       "checksFailed": "The backend can't use its database yet. Check the backend logs, then reload this page.",
-      "continue": "Continue"
+      "continue": "Continue",
+      "restore": "Restore from an export",
+      "restoreHint": "Moving from another Statusly? Restore its export file instead of setting up from scratch."
     },
     "admin": {
       "email": "Email",
@@ -947,6 +949,56 @@
       "ready": "Everything is set up.",
       "finish": "Finish setup",
       "incomplete": "Some steps still need attention."
+    },
+    "restore": {
+      "title": "Restore from an export",
+      "description": "Load an export file of another Statusly. This server then runs exactly like the old one. Settings in this server's .env still win.",
+      "file": "Export file",
+      "fileHint": "The .statusly file you downloaded on the old server under Transfer.",
+      "fileRequired": "Choose the export file.",
+      "upload": "Upload",
+      "back": "Back to setup",
+      "uploading": "Uploading… {percent}%",
+      "passphrase": "Passphrase",
+      "passphraseHint": "The passphrase the export was made with.",
+      "passphraseRequired": "Enter the passphrase.",
+      "check": "Check file",
+      "another": "Choose another file",
+      "checking": "Checking the file. Big files take a while.",
+      "confirmHint": "Restoring loads everything in this file into this server. Everyone signs in again with their old account.",
+      "start": "Restore",
+      "retry": "Try again",
+      "restoringHint": "Keep this page open. If anything fails, the database is emptied again so you can retry.",
+      "done": "Restored. Sign in with an account of the old server.",
+      "signIn": "Go to sign in",
+      "steps": {
+        "prepare": "Preparing the database…",
+        "copy": "Loading tables… {done} of {total}",
+        "secrets": "Encrypting secrets under this server's key…",
+        "migrate": "Updating the data to this version…",
+        "check": "Checking the database…",
+        "finish": "Finishing setup…"
+      },
+      "summary": {
+        "source": "From",
+        "created": "Made on",
+        "size": "Size",
+        "history": "History included",
+        "version": "Statusly version",
+        "yes": "Yes",
+        "no": "No",
+        "unknown": "Unknown"
+      },
+      "errors": {
+        "passphrase_wrong": "This passphrase doesn't open the file.",
+        "file_damaged": "The file is damaged or is not a Statusly export. Nothing was changed.",
+        "export_too_new": "This export comes from a newer Statusly ({version}). Update this server to {version} first.",
+        "not_empty": "This server already has data, such as an admin account. A restore only runs on a fresh install.",
+        "restore_running": "A restore is already running. Wait for it to finish.",
+        "restore_failed": "The restore failed. The database is empty again, so you can try again.",
+        "too_big": "The file is too big for this connection. Use statusly import on the server instead.",
+        "failed": "That didn't work. Try again."
+      }
     }
   },
   "SettingsForm": {

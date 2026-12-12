@@ -1,7 +1,6 @@
 "use client";
 
 import { ExternalLinkIcon } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useFormContext } from "react-hook-form";
@@ -9,18 +8,14 @@ import { Controller, useFormContext } from "react-hook-form";
 import { useErrorText } from "@/components/form-field";
 import { SwitchField } from "@/components/monitors/fields";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { StatusPageValues } from "@/lib/status-pages";
+
+import { CodeEditor } from "./lazy-code-editor";
 
 // Where the classes, attributes and variables custom CSS can use are
 // documented.
 export const CSS_HOOKS_DOCS_URL = "https://github.com/DanericNetwork/Statusly/blob/main/docs/status-page-css.md";
 
-// CodeMirror is only loaded once the tab is opened.
-const CssCodeEditor = dynamic(() => import("./css-code-editor"), {
-  ssr: false,
-  loading: () => <Skeleton className="h-64 w-full" />,
-});
 
 // The Custom CSS tab: the page's own stylesheet, which the preview applies
 // as it is typed, and whether it may load images and fonts from elsewhere.
@@ -48,7 +43,8 @@ export function CustomCssTab() {
                   <ExternalLinkIcon className="size-3" aria-hidden />
                 </a>
               </FieldDescription>
-              <CssCodeEditor
+              <CodeEditor
+                language="css"
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}

@@ -62,7 +62,15 @@ export function StatusPageFrame({
 }: {
   page: Pick<
     PublicStatusPage,
-    "title" | "description" | "footer_text" | "theme" | "accent_color" | "logo_url" | "style" | "custom_css_url"
+    | "title"
+    | "description"
+    | "header_html"
+    | "footer_html"
+    | "theme"
+    | "accent_color"
+    | "logo_url"
+    | "style"
+    | "custom_css_url"
   >;
   className?: string;
   toolbar?: React.ReactNode;
@@ -95,6 +103,10 @@ export function StatusPageFrame({
       <div className="sl-accent-bar h-1 bg-primary" />
       <div className="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6">
         {toolbar && <div className="sl-toolbar -mt-4 flex items-center justify-end gap-3">{toolbar}</div>}
+        {/* The page's own header and footer HTML. The backend sanitizes it
+            with an allow-list, on save and again when it serves the page;
+            the web app puts it in as it is and never sanitizes it itself. */}
+        {page.header_html && <div className="sl-custom-header custom-html" dangerouslySetInnerHTML={{ __html: page.header_html }} />}
         <header className="sl-header flex flex-col items-center gap-3 text-center">
           {page.logo_url && (
             // The logo is any size and type the backend accepts (SVG too), so
@@ -108,8 +120,10 @@ export function StatusPageFrame({
 
         {children}
 
-        {page.footer_text && (
-          <footer className="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground">{page.footer_text}</footer>
+        {page.footer_html && (
+          <footer className="sl-footer border-t pt-6 text-center text-sm text-muted-foreground">
+            <div className="sl-custom-footer custom-html" dangerouslySetInnerHTML={{ __html: page.footer_html }} />
+          </footer>
         )}
       </div>
     </div>

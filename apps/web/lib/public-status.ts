@@ -70,7 +70,8 @@ export type PublicMaintenance = {
 export type PublicStatusPage = {
   title: string;
   description: string;
-  footer_text: string;
+  header_html: string;
+  footer_html: string;
   style: string;
   theme: StatusPageTheme;
   accent_color: string | null;

@@ -1546,9 +1546,15 @@ exports[`StatusPageView > the bars style > renders in dark mode 1`] = `
       </section>
     </div>
     <footer
-      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm text-muted-foreground"
     >
-      Questions? Mail us.
+      <div
+        class="sl-custom-footer custom-html"
+      >
+        <p>
+          Questions? Mail us.
+        </p>
+      </div>
     </footer>
   </div>
 </div>
@@ -3100,9 +3106,15 @@ exports[`StatusPageView > the bars style > renders in light mode 1`] = `
       </section>
     </div>
     <footer
-      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm text-muted-foreground"
     >
-      Questions? Mail us.
+      <div
+        class="sl-custom-footer custom-html"
+      >
+        <p>
+          Questions? Mail us.
+        </p>
+      </div>
     </footer>
   </div>
 </div>
@@ -3537,9 +3549,15 @@ exports[`StatusPageView > the cards style > renders in dark mode 1`] = `
       </section>
     </div>
     <footer
-      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm text-muted-foreground"
     >
-      Questions? Mail us.
+      <div
+        class="sl-custom-footer custom-html"
+      >
+        <p>
+          Questions? Mail us.
+        </p>
+      </div>
     </footer>
   </div>
 </div>
@@ -3974,9 +3992,15 @@ exports[`StatusPageView > the cards style > renders in light mode 1`] = `
       </section>
     </div>
     <footer
-      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm text-muted-foreground"
     >
-      Questions? Mail us.
+      <div
+        class="sl-custom-footer custom-html"
+      >
+        <p>
+          Questions? Mail us.
+        </p>
+      </div>
     </footer>
   </div>
 </div>
@@ -4360,9 +4384,15 @@ exports[`StatusPageView > the list style > renders in dark mode 1`] = `
       </section>
     </div>
     <footer
-      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm text-muted-foreground"
     >
-      Questions? Mail us.
+      <div
+        class="sl-custom-footer custom-html"
+      >
+        <p>
+          Questions? Mail us.
+        </p>
+      </div>
     </footer>
   </div>
 </div>
@@ -4746,9 +4776,15 @@ exports[`StatusPageView > the list style > renders in light mode 1`] = `
       </section>
     </div>
     <footer
-      class="sl-footer border-t pt-6 text-center text-sm whitespace-pre-line text-muted-foreground"
+      class="sl-footer border-t pt-6 text-center text-sm text-muted-foreground"
     >
-      Questions? Mail us.
+      <div
+        class="sl-custom-footer custom-html"
+      >
+        <p>
+          Questions? Mail us.
+        </p>
+      </div>
     </footer>
   </div>
 </div>

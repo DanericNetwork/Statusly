@@ -93,7 +93,21 @@
         "show_uptime": { "type": "boolean", "default": true },
         "show_response_times": { "type": "boolean", "default": false },
         "history_days": { "enum": [30, 60, 90], "default": 90 },
-        "footer_text": { "type": "string", "default": "" },
+        "header_html": {
+          "type": "string",
+          "default": "",
+          "description": "HTML above the page, at most 16 KB. Sanitized on import: see README.md, Status pages."
+        },
+        "footer_html": {
+          "type": "string",
+          "default": "",
+          "description": "HTML below the page, at most 16 KB. Sanitized on import: see README.md, Status pages."
+        },
+        "footer_text": {
+          "type": "string",
+          "deprecated": true,
+          "description": "Plain footer text, from files written before footer_html. Read as footer_html when that is left out; never written."
+        },
         "published": { "type": "boolean", "default": false },
         "noindex": { "type": "boolean", "default": false },
         "custom_css": {

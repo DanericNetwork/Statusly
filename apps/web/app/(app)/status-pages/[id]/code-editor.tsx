@@ -1,31 +1,39 @@
 "use client";
 
 import { css } from "@codemirror/lang-css";
+import { html } from "@codemirror/lang-html";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";
 
-// The code editor of the Custom CSS tab: CSS with syntax highlighting, in
-// the app's light or dark theme. It is loaded only when the tab is used.
-export default function CssCodeEditor({
+const LANGUAGES = { css, html };
+
+// The code editor of the Custom CSS and HTML tabs: CSS or HTML with syntax
+// highlighting, in the app's light or dark theme. It is loaded only when a
+// tab is used.
+export default function CodeEditor({
+  language,
   value,
   onChange,
   onBlur,
   labelledBy,
   describedBy,
   invalid,
+  minHeight = "16rem",
 }: {
+  language: keyof typeof LANGUAGES;
   value: string;
   onChange: (value: string) => void;
   onBlur: () => void;
   labelledBy: string;
   describedBy: string | undefined;
   invalid: boolean;
+  minHeight?: string;
 }) {
   const { resolvedTheme } = useTheme();
   const extensions = useMemo(
     () => [
-      css(),
+      LANGUAGES[language](),
       EditorView.lineWrapping,
       // The editable element is what assistive technology reads.
       EditorView.contentAttributes.of({
@@ -34,7 +42,7 @@ export default function CssCodeEditor({
         ...(invalid ? { "aria-invalid": "true" } : {}),
       }),
     ],
-    [labelledBy, describedBy, invalid],
+    [language, labelledBy, describedBy, invalid],
   );
 
   return (
@@ -44,7 +52,7 @@ export default function CssCodeEditor({
       onBlur={onBlur}
       extensions={extensions}
       theme={resolvedTheme === "dark" ? "dark" : "light"}
-      minHeight="16rem"
+      minHeight={minHeight}
       maxHeight="32rem"
       basicSetup={{ foldGutter: false, highlightActiveLine: false }}
       className="overflow-hidden rounded-md border font-mono text-sm aria-invalid:border-destructive"

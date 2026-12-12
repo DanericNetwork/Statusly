@@ -29,7 +29,8 @@ function days(): PublicDay[] {
 const PAGE: PublishedStatusPage = {
   title: "Acme Cloud",
   description: "Our services.",
-  footer_text: "Questions? Mail us.",
+  header_html: '<a href="https://example.com" rel="nofollow noopener" target="_blank">Main site</a>',
+  footer_html: "<p>Questions? Mail us.</p>",
   style: "bars",
   theme: "auto",
   accent_color: "#2563eb",

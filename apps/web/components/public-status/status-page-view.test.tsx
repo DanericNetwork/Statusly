@@ -31,7 +31,8 @@ const INCIDENT: PublicIncident = {
 const PAGE: PublicStatusPage = {
   title: "Acme Cloud",
   description: "Our services.",
-  footer_text: "Questions? Mail us.",
+  header_html: "",
+  footer_html: "<p>Questions? Mail us.</p>",
   style: "bars",
   theme: "light",
   accent_color: "#2563eb",
@@ -102,10 +103,27 @@ describe("StatusPageView", () => {
       expect(screen.queryByText(/avg\./)).not.toBeInTheDocument();
     });
 
+    it("puts the header and footer HTML in their wrappers as it is", () => {
+      const { container } = renderWithProviders(
+        <StatusPageView page={{ ...PAGE, style, header_html: '<a href="https://example.com" class="home">Main site</a>' }} />,
+      );
+      const header = container.querySelector(".sl-custom-header")!;
+      expect(header.nextElementSibling).toHaveClass("sl-header");
+      expect(screen.getByRole("link", { name: "Main site" })).toHaveAttribute("href", "https://example.com");
+      expect(header.querySelector("a.home")).not.toBeNull();
+      expect(container.querySelector(".sl-footer > .sl-custom-footer")!.innerHTML).toBe("<p>Questions? Mail us.</p>");
+    });
+
+    it("leaves the header and footer out when the page has no HTML for them", () => {
+      const { container } = renderWithProviders(<StatusPageView page={{ ...PAGE, style, footer_html: "" }} />);
+      expect(container.querySelector(".sl-custom-header, .sl-footer, .sl-custom-footer")).toBeNull();
+      expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
+    });
+
     it("has every documented CSS hook", () => {
       const full = renderWithProviders(
         <StatusPageView
-          page={{ ...PAGE, style, logo_url: "/logo.svg" }}
+          page={{ ...PAGE, style, logo_url: "/logo.svg", header_html: "<p>Main site</p>" }}
           toolbar={<span>Updated</span>}
           historyHref="/status/acme/history"
         />,

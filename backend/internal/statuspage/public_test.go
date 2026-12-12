@@ -109,7 +109,7 @@ func TestPublicPage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p := e.create(map[string]any{"slug": "acme", "title": "Acme", "history_days": 30, "footer_text": "Hi"})
+	p := e.create(map[string]any{"slug": "acme", "title": "Acme", "history_days": 30, "header_html": "<p>Hey</p>", "footer_html": "<p>Hi</p>"})
 	want(t, e.do(http.MethodPut, pagePath(p.ID, "/layout"), layoutBody(
 		group("Empty"),
 		group("Core", mon(api, "API"), mon(db)),
@@ -145,7 +145,7 @@ func TestPublicPage(t *testing.T) {
 	page := got.body["status_page"]
 	wantKeys(t, "the answer", got.body, "status_page")
 	wantKeys(t, "the page", page,
-		"title", "description", "footer_text", "style", "theme", "accent_color", "show_uptime", "show_response_times",
+		"title", "description", "header_html", "footer_html", "style", "theme", "accent_color", "show_uptime", "show_response_times",
 		"history_days", "noindex", "logo_url", "favicon_url", "custom_css_url", "status", "incidents", "maintenance", "groups")
 	groups, _ := page.(map[string]any)["groups"].([]any)
 	if len(groups) == 0 {
@@ -169,7 +169,7 @@ func TestPublicPage(t *testing.T) {
 
 	var pub PublicPage
 	decode(t, page, &pub)
-	if pub.Title != "Acme" || pub.FooterText != "Hi" || pub.HistoryDays != 30 || pub.FaviconURL != nil {
+	if pub.Title != "Acme" || pub.HeaderHTML != "<p>Hey</p>" || pub.FooterHTML != "<p>Hi</p>" || pub.HistoryDays != 30 || pub.FaviconURL != nil {
 		t.Errorf("page = %+v", pub)
 	}
 	if pub.LogoURL == nil || !strings.HasPrefix(*pub.LogoURL, "/api/public/status/acme/logo?v=") {

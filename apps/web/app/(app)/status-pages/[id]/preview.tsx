@@ -7,7 +7,7 @@ import { StatusPageView } from "@/components/public-status/status-page-view";
 import { Badge } from "@/components/ui/badge";
 import { barUptime, dayBar, monitorStats, type MonitorSummary, type StatsPoint } from "@/lib/monitors";
 import { overallStatus, type PublicMonitor, type PublicStatusPage } from "@/lib/public-status";
-import { publicPath, type StatusPageValues } from "@/lib/status-pages";
+import { htmlPreview, publicPath, type CustomHtml, type StatusPageValues } from "@/lib/status-pages";
 
 import type { Layout } from "./layout-state";
 import { PREVIEW_SCOPE_ATTRIBUTE, scopedPreviewCss } from "./preview-css";
@@ -28,8 +28,9 @@ function averageLatency(series: StatsPoint[], from: number): number | null {
 // The public data of a page as it would be with the editor's values and
 // layout: what the public page will show once saved, from the monitors'
 // current status and their daily history (as far as it has loaded). The
-// preview shows no incidents or maintenance: they come and go on their
-// own, apart from the page's settings.
+// header and footer HTML are the backend's sanitized copy of the values'
+// (useSanitizedHtml). The preview shows no incidents or maintenance: they
+// come and go on their own, apart from the page's settings.
 export function previewPage(
   values: StatusPageValues,
   layout: Layout,
@@ -37,6 +38,7 @@ export function previewPage(
   history: ReadonlyMap<number, StatsPoint[]>,
   logoUrl: string | null,
   now: Date,
+  html: CustomHtml,
 ): PublicStatusPage {
   const groups = layout.map((g) => ({
     name: g.name.trim(),
@@ -59,7 +61,8 @@ export function previewPage(
   return {
     title: values.title.trim(),
     description: values.description.trim(),
-    footer_text: values.footer_text.trim(),
+    header_html: html.header_html,
+    footer_html: html.footer_html,
     style: values.style,
     theme: values.theme,
     accent_color: /^#[0-9a-fA-F]{6}$/.test(values.accent_color) ? values.accent_color.toLowerCase() : null,
@@ -98,6 +101,43 @@ function useHistory(ids: readonly number[]): ReadonlyMap<number, StatsPoint[]> {
   return history;
 }
 
+// How long the HTML has to stay unchanged before it is sanitized again.
+const SANITIZE_DELAY_MS = 300;
+
+// The header and footer HTML as the backend sanitizes them, following the
+// editor's values. The web app never sanitizes HTML itself, so the preview
+// shows the backend's answer: what saving keeps. Until the first answer,
+// and while the HTML is too long, it shows the last one it has.
+export function useSanitizedHtml(headerHtml: string, footerHtml: string): CustomHtml {
+  const [sanitized, setSanitized] = useState<CustomHtml>({ header_html: "", footer_html: "" });
+  const latest = useRef(0);
+  const first = useRef(true);
+
+  useEffect(() => {
+    const request = ++latest.current;
+    const html = { header_html: headerHtml.trim(), footer_html: footerHtml.trim() };
+    const delay = first.current ? 0 : SANITIZE_DELAY_MS;
+    first.current = false;
+    const timer = setTimeout(() => {
+      if (html.header_html === "" && html.footer_html === "") {
+        setSanitized(html);
+        return;
+      }
+      htmlPreview(html).then(
+        (answer) => {
+          if (request === latest.current) setSanitized(answer);
+        },
+        // The form shows a size problem; anything else, the next change
+        // tries again.
+        () => {},
+      );
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [headerHtml, footerHtml]);
+
+  return sanitized;
+}
+
 // The public page as it will look, rendered by the same component with the
 // editor's unsaved values, next to the form.
 export function Preview({
@@ -114,7 +154,8 @@ export function Preview({
   const t = useTranslations("StatusPageEditor");
   const now = useNow({ updateInterval: 60_000 });
   const history = useHistory(layout.flatMap((g) => g.monitors.map((m) => m.monitor_id)));
-  const page = previewPage(values, layout, monitors, history, logoUrl, now);
+  const html = useSanitizedHtml(values.header_html, values.footer_html);
+  const page = previewPage(values, layout, monitors, history, logoUrl, now, html);
   const customCss = useMemo(() => scopedPreviewCss(values.custom_css), [values.custom_css]);
 
   return (

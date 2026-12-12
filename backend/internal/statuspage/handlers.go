@@ -29,12 +29,13 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		})
 	}
 	routes := map[string]http.Handler{
-		"GET /api/status-pages":             member(s.serveList),
-		"POST /api/status-pages":            member(s.serveCreate),
-		"GET /api/status-pages/{id}":        member(s.serveGet),
-		"PATCH /api/status-pages/{id}":      member(s.serveUpdate),
-		"DELETE /api/status-pages/{id}":     member(s.serveDelete),
-		"PUT /api/status-pages/{id}/layout": member(s.serveLayout),
+		"GET /api/status-pages":               member(s.serveList),
+		"POST /api/status-pages":              member(s.serveCreate),
+		"GET /api/status-pages/{id}":          member(s.serveGet),
+		"PATCH /api/status-pages/{id}":        member(s.serveUpdate),
+		"DELETE /api/status-pages/{id}":       member(s.serveDelete),
+		"PUT /api/status-pages/{id}/layout":   member(s.serveLayout),
+		"POST /api/status-pages/html-preview": member(s.serveHTMLPreview),
 	}
 	for _, kind := range []imageKind{kindLogo, kindFavicon} {
 		path := "/api/status-pages/{id}/" + string(kind)

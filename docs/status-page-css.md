@@ -16,7 +16,7 @@ Open the page in the status page editor and go to the **Custom CSS** tab. The pr
 
 * **How it is served.** The CSS is a stylesheet of its own, at `/api/public/status/<slug>/custom.css?v=<version>`, loaded after the built-in styles, so a rule as specific as a built-in one wins. It is never inlined into the page's HTML. The version changes with the CSS, so browsers and CDNs pick up a change right away.
 * **Limits.** At most 64 KB. Saving refuses CSS that contains `</style`, and an `@import` of anything but an `https://` address.
-* **Other sites.** The public page's Content-Security-Policy lets the CSS load stylesheets, images and fonts from this Statusly only, so it can't pull in trackers or fonts from elsewhere. An `@import` of Google Fonts, for example, is blocked. To allow it, turn on **Allow external images and fonts in custom CSS** on the same tab: the policy then also allows any `https:` address. Mind the GDPR: a font from Google Fonts sends every visitor's IP address to Google, which may need their consent. Self-hosting the font avoids that.
+* **Other sites.** The public page's Content-Security-Policy lets the CSS load stylesheets, images and fonts from this Statusly only, so it can't pull in trackers or fonts from elsewhere. An `@import` of Google Fonts, for example, is blocked. To allow it, turn on **Allow external images and fonts** on the same tab: the policy then also allows any `https:` address. Mind the GDPR: a font from Google Fonts sends every visitor's IP address to Google, which may need their consent. Self-hosting the font avoids that.
 * **The preview.** The preview sits inside the app, so it scopes the CSS to the preview: rules for `html`, `body` or `:root` don't show there, while they do on the public page. Rules for `.sl-page` and the other hooks below show in both. The preview doesn't apply the Content-Security-Policy, so an external font shows there either way.
 
 ## Theme variables
@@ -62,11 +62,13 @@ The **On** column says where each class appears: in the `bars`, `list` and `card
 | `sl-accent-bar` | bars, list, cards, history | always | the thin bar in the accent colour at the top |
 | `sl-container` | bars, list, cards, history | always | the centred column that holds everything below |
 | `sl-toolbar` | bars, list, cards, history | always | the row with the update time and the language switcher |
+| `sl-custom-header` | bars, list, cards, history | when the page has header HTML | the page's own header HTML, above `sl-header` |
 | `sl-header` | bars, list, cards, history | always | the logo, title and description |
 | `sl-logo` | bars, list, cards, history | when the page has a logo | the logo image |
 | `sl-title` | bars, list, cards, history | always | the page's title |
 | `sl-description` | bars, list, cards, history | when the page has a description | the page's description |
-| `sl-footer` | bars, list, cards, history | when the page has a footer text | the footer |
+| `sl-footer` | bars, list, cards, history | when the page has footer HTML | the footer |
+| `sl-custom-footer` | bars, list, cards, history | when the page has footer HTML | the page's own footer HTML, in `sl-footer` |
 | `sl-banner` | bars, list, cards | always | the overall status; carries `data-status` |
 | `sl-banner-icon` | bars, list, cards | always | the banner's icon |
 | `sl-banner-text` | bars, list, cards | always | the banner's text |
@@ -160,7 +162,7 @@ The **On** column says where each class appears: in the `bars`, `list` and `card
 
 ### A custom font
 
-This one loads from Google Fonts, so it needs **Allow external images and fonts in custom CSS** on.
+This one loads from Google Fonts, so it needs **Allow external images and fonts** on.
 
 ```css
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap");

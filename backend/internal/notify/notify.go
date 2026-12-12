@@ -258,7 +258,8 @@ func link(publicURL string, ev Event) string {
 	var err error
 	switch {
 	case ev.Monitor != nil:
-		u, err = url.JoinPath(publicURL, "monitors", strconv.FormatInt(ev.Monitor.ID, 10))
+		// The joined element is a number, so it can't walk out of the path.
+		u, err = url.JoinPath(publicURL, "monitors", strconv.FormatInt(ev.Monitor.ID, 10)) //nolint:gosec // G125: see above
 	case ev.Maintenance != nil:
 		u, err = url.JoinPath(publicURL, "maintenance")
 	case ev.Agent != nil:

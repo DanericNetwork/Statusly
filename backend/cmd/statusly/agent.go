@@ -100,18 +100,23 @@ func alertTypes() *notify.Registry {
 
 // agentCommand runs "statusly agent <command>".
 func agentCommand(args []string, logger *slog.Logger, getenv func(string) string, stdout io.Writer) error {
-	if len(args) == 0 {
+	var cmd string
+	var rest []string
+	if len(args) > 0 {
+		cmd, rest = args[0], args[1:]
+	}
+	if cmd == "" {
 		return &usageError{msg: "agent: name a command"}
 	}
 	dir := getenv("STATUSLY_AGENT_STATE_DIR")
 	if dir == "" {
 		dir = agent.DefaultStateDir
 	}
-	switch args[0] {
+	switch cmd {
 	case "enroll":
-		return agentEnroll(args[1:], dir, logger, stdout)
+		return agentEnroll(rest, dir, logger, stdout)
 	case "run":
-		if len(args) > 1 {
+		if len(rest) > 0 {
 			return &usageError{msg: "agent run takes no arguments"}
 		}
 		limits, err := bufferLimits(getenv)
@@ -140,7 +145,7 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 		_, _ = fmt.Fprint(stdout, agentUsage)
 		return nil
 	default:
-		return &usageError{msg: fmt.Sprintf("agent: unknown command %q", args[0])}
+		return &usageError{msg: fmt.Sprintf("agent: unknown command %q", cmd)}
 	}
 }
 

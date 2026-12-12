@@ -114,6 +114,8 @@ type Page struct {
 	FooterText        string    `json:"footer_text"`
 	Published         bool      `json:"published"`
 	Noindex           bool      `json:"noindex"`
+	CustomCSS         string    `json:"custom_css"`
+	AllowExternal     bool      `json:"allow_external_resources"`
 	Logo              *Image    `json:"logo"`
 	Favicon           *Image    `json:"favicon"`
 	CreatedAt         time.Time `json:"created_at"`
@@ -135,6 +137,8 @@ func pageFrom(row store.StatusPage, images []store.ListStatusPageImageInfoRow) P
 		FooterText:        row.FooterText,
 		Published:         row.Published,
 		Noindex:           row.Noindex,
+		CustomCSS:         row.CustomCss,
+		AllowExternal:     row.AllowExternalResources,
 		CreatedAt:         row.CreatedAt,
 		UpdatedAt:         row.UpdatedAt,
 	}
@@ -169,6 +173,8 @@ type input struct {
 	FooterText        *string `json:"footer_text"`
 	Published         *bool   `json:"published"`
 	Noindex           *bool   `json:"noindex"`
+	CustomCSS         *string `json:"custom_css"`
+	AllowExternal     *bool   `json:"allow_external_resources"`
 }
 
 // empty reports whether in changes nothing.
@@ -190,6 +196,8 @@ type values struct {
 	footerText        string
 	published         bool
 	noindex           bool
+	customCSS         string
+	allowExternal     bool
 }
 
 // defaults are a new page's settings: not published, so it isn't public
@@ -204,6 +212,7 @@ func valuesFrom(row store.StatusPage) values {
 		slug: row.Slug, title: row.Title, description: row.Description, style: Style(row.Style),
 		theme: row.Theme, showUptime: row.ShowUptime, showResponseTimes: row.ShowResponseTimes,
 		historyDays: int(row.HistoryDays), footerText: row.FooterText, published: row.Published, noindex: row.Noindex,
+		customCSS: row.CustomCss, allowExternal: row.AllowExternalResources,
 	}
 	if row.AccentColor != nil {
 		v.accentColor = *row.AccentColor
@@ -242,6 +251,8 @@ func (v *values) apply(in input) {
 	setString(&v.footerText, in.FooterText)
 	setBool(&v.published, in.Published)
 	setBool(&v.noindex, in.Noindex)
+	setString(&v.customCSS, in.CustomCSS)
+	setBool(&v.allowExternal, in.AllowExternal)
 }
 
 // validate returns what is wrong with v per field, or nil. A slug another
@@ -272,6 +283,9 @@ func validate(v values) map[string]string {
 	}
 	if !slices.Contains(HistoryDays, v.historyDays) {
 		fields["history_days"] = "Choose one of: " + join(HistoryDays) + " days."
+	}
+	if msg := checkCSS(v.customCSS); msg != "" {
+		fields["custom_css"] = msg
 	}
 	if len(fields) == 0 {
 		return nil
@@ -353,7 +367,7 @@ func (s *Service) createIn(ctx context.Context, q *store.Queries, v values) (sto
 		Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 		Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
 		HistoryDays: int32(v.historyDays), FooterText: v.footerText, Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
-		Now: s.now(),
+		CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, Now: s.now(),
 	})
 	return row, slugTaken(err)
 }
@@ -387,7 +401,7 @@ func (s *Service) updateIn(ctx context.Context, q *store.Queries, id int64, in i
 			ID: id, Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 			Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
 			HistoryDays: int32(v.historyDays), FooterText: v.footerText, Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
-			Now: s.now(),
+			CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, Now: s.now(),
 		})
 		return err
 	}()

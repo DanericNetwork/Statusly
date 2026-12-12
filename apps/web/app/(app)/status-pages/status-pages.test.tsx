@@ -26,6 +26,8 @@ const ACME: StatusPage = {
   footer_text: "",
   published: true,
   noindex: false,
+  custom_css: "",
+  allow_external_resources: false,
   logo: null,
   favicon: null,
   created_at: "2026-12-01T10:00:00Z",

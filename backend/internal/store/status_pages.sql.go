@@ -42,29 +42,33 @@ func (q *Queries) AddStatusPageMonitors(ctx context.Context, arg AddStatusPageMo
 const createStatusPage = `-- name: CreateStatusPage :one
 INSERT INTO status_pages (
     slug, title, description, style, accent_color, theme, show_uptime, show_response_times,
-    history_days, footer_text, published, noindex, created_at, updated_at
+    history_days, footer_text, published, noindex, custom_css, allow_external_resources,
+    created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
-    $10, $11, $12, $13, $13
+    $10, $11, $12, $13,
+    $14, $15, $15
 )
-RETURNING id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at
+RETURNING id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources
 `
 
 type CreateStatusPageParams struct {
-	Slug              string
-	Title             string
-	Description       string
-	Style             string
-	AccentColor       *string
-	Theme             string
-	ShowUptime        bool
-	ShowResponseTimes bool
-	HistoryDays       int32
-	FooterText        string
-	Published         bool
-	Noindex           bool
-	Now               time.Time
+	Slug                   string
+	Title                  string
+	Description            string
+	Style                  string
+	AccentColor            *string
+	Theme                  string
+	ShowUptime             bool
+	ShowResponseTimes      bool
+	HistoryDays            int32
+	FooterText             string
+	Published              bool
+	Noindex                bool
+	CustomCss              string
+	AllowExternalResources bool
+	Now                    time.Time
 }
 
 func (q *Queries) CreateStatusPage(ctx context.Context, arg CreateStatusPageParams) (StatusPage, error) {
@@ -81,6 +85,8 @@ func (q *Queries) CreateStatusPage(ctx context.Context, arg CreateStatusPagePara
 		arg.FooterText,
 		arg.Published,
 		arg.Noindex,
+		arg.CustomCss,
+		arg.AllowExternalResources,
 		arg.Now,
 	)
 	var i StatusPage
@@ -100,6 +106,8 @@ func (q *Queries) CreateStatusPage(ctx context.Context, arg CreateStatusPagePara
 		&i.Noindex,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomCss,
+		&i.AllowExternalResources,
 	)
 	return i, err
 }
@@ -164,7 +172,7 @@ func (q *Queries) DeleteStatusPageImage(ctx context.Context, arg DeleteStatusPag
 }
 
 const getPublishedStatusPage = `-- name: GetPublishedStatusPage :one
-SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at FROM status_pages WHERE slug = $1 AND published
+SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources FROM status_pages WHERE slug = $1 AND published
 `
 
 // A page as the public may see it: only once it is published.
@@ -187,6 +195,8 @@ func (q *Queries) GetPublishedStatusPage(ctx context.Context, slug string) (Stat
 		&i.Noindex,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomCss,
+		&i.AllowExternalResources,
 	)
 	return i, err
 }
@@ -218,7 +228,7 @@ func (q *Queries) GetPublishedStatusPageImage(ctx context.Context, arg GetPublis
 }
 
 const getStatusPage = `-- name: GetStatusPage :one
-SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at FROM status_pages WHERE id = $1
+SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources FROM status_pages WHERE id = $1
 `
 
 func (q *Queries) GetStatusPage(ctx context.Context, id int64) (StatusPage, error) {
@@ -240,12 +250,14 @@ func (q *Queries) GetStatusPage(ctx context.Context, id int64) (StatusPage, erro
 		&i.Noindex,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomCss,
+		&i.AllowExternalResources,
 	)
 	return i, err
 }
 
 const getStatusPageForUpdate = `-- name: GetStatusPageForUpdate :one
-SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at FROM status_pages WHERE id = $1 FOR UPDATE
+SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources FROM status_pages WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one page,
@@ -269,6 +281,8 @@ func (q *Queries) GetStatusPageForUpdate(ctx context.Context, id int64) (StatusP
 		&i.Noindex,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomCss,
+		&i.AllowExternalResources,
 	)
 	return i, err
 }
@@ -607,7 +621,7 @@ func (q *Queries) ListStatusPageLayout(ctx context.Context, statusPageID int64) 
 }
 
 const listStatusPages = `-- name: ListStatusPages :many
-SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at FROM status_pages ORDER BY lower(title), id
+SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources FROM status_pages ORDER BY lower(title), id
 `
 
 func (q *Queries) ListStatusPages(ctx context.Context) ([]StatusPage, error) {
@@ -635,6 +649,8 @@ func (q *Queries) ListStatusPages(ctx context.Context) ([]StatusPage, error) {
 			&i.Noindex,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CustomCss,
+			&i.AllowExternalResources,
 		); err != nil {
 			return nil, err
 		}
@@ -704,7 +720,7 @@ func (q *Queries) SetStatusPageImage(ctx context.Context, arg SetStatusPageImage
 }
 
 const touchStatusPage = `-- name: TouchStatusPage :one
-UPDATE status_pages SET updated_at = $1 WHERE id = $2 RETURNING id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at
+UPDATE status_pages SET updated_at = $1 WHERE id = $2 RETURNING id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources
 `
 
 type TouchStatusPageParams struct {
@@ -732,6 +748,8 @@ func (q *Queries) TouchStatusPage(ctx context.Context, arg TouchStatusPageParams
 		&i.Noindex,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomCss,
+		&i.AllowExternalResources,
 	)
 	return i, err
 }
@@ -750,26 +768,30 @@ UPDATE status_pages SET
     footer_text = $10,
     published = $11,
     noindex = $12,
-    updated_at = $13
-WHERE id = $14
-RETURNING id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at
+    custom_css = $13,
+    allow_external_resources = $14,
+    updated_at = $15
+WHERE id = $16
+RETURNING id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, footer_text, published, noindex, created_at, updated_at, custom_css, allow_external_resources
 `
 
 type UpdateStatusPageParams struct {
-	Slug              string
-	Title             string
-	Description       string
-	Style             string
-	AccentColor       *string
-	Theme             string
-	ShowUptime        bool
-	ShowResponseTimes bool
-	HistoryDays       int32
-	FooterText        string
-	Published         bool
-	Noindex           bool
-	Now               time.Time
-	ID                int64
+	Slug                   string
+	Title                  string
+	Description            string
+	Style                  string
+	AccentColor            *string
+	Theme                  string
+	ShowUptime             bool
+	ShowResponseTimes      bool
+	HistoryDays            int32
+	FooterText             string
+	Published              bool
+	Noindex                bool
+	CustomCss              string
+	AllowExternalResources bool
+	Now                    time.Time
+	ID                     int64
 }
 
 func (q *Queries) UpdateStatusPage(ctx context.Context, arg UpdateStatusPageParams) (StatusPage, error) {
@@ -786,6 +808,8 @@ func (q *Queries) UpdateStatusPage(ctx context.Context, arg UpdateStatusPagePara
 		arg.FooterText,
 		arg.Published,
 		arg.Noindex,
+		arg.CustomCss,
+		arg.AllowExternalResources,
 		arg.Now,
 		arg.ID,
 	)
@@ -806,6 +830,8 @@ func (q *Queries) UpdateStatusPage(ctx context.Context, arg UpdateStatusPagePara
 		&i.Noindex,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomCss,
+		&i.AllowExternalResources,
 	)
 	return i, err
 }

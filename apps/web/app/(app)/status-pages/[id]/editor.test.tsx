@@ -28,6 +28,8 @@ const PAGE: StatusPage = {
   footer_text: "",
   published: false,
   noindex: false,
+  custom_css: "",
+  allow_external_resources: false,
   logo: null,
   favicon: null,
   created_at: "2026-12-01T10:00:00Z",
@@ -51,7 +53,7 @@ type Call = { method: string; url: string; body: unknown };
 // The backend with one page and the monitors above. PATCH answers the page
 // changed, or 422 for the slug "admin"; PUT …/layout answers the layout
 // with the monitors' names.
-function mockBackend(groups: PageGroup[] = []) {
+function mockBackend(groups: PageGroup[] = [], page: StatusPage = PAGE) {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -63,12 +65,15 @@ function mockBackend(groups: PageGroup[] = []) {
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
       if (url === "/api/monitors/summary") return json(200, { monitors: MONITORS });
       if (url.includes("/stats")) return json(200, { series: [] });
-      if (url === "/api/status-pages/1" && method === "GET") return json(200, { status_page: PAGE, groups });
+      if (url === "/api/status-pages/1" && method === "GET") return json(200, { status_page: page, groups });
       if (url === "/api/status-pages/1" && method === "PATCH") {
         if (body.slug === "admin") {
           return json(422, { error: "Check the highlighted fields.", fields: { slug: "This address is reserved. Choose another one." } });
         }
-        return json(200, { status_page: { ...PAGE, ...body } });
+        if (typeof body.custom_css === "string" && body.custom_css.includes("http://")) {
+          return json(422, { error: "Check the highlighted fields.", fields: { custom_css: "@import only https:// addresses." } });
+        }
+        return json(200, { status_page: { ...page, ...body } });
       }
       if (url === "/api/status-pages/1/layout") {
         const named = (body.groups as { name: string; monitors: { monitor_id: number; display_name: string | null }[] }[]).map((g) => ({
@@ -216,6 +221,46 @@ describe("StatusPageEditor", () => {
     // The header follows the stored page.
     expect(screen.getByText("Published", { selector: "[data-slot=badge]" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open public page" })).toHaveAttribute("href", "/status/acme-cloud");
+  });
+
+  it("applies the custom CSS in the preview only, and saves the external resources option", async () => {
+    const css = ".sl-page { --sl-accent: #e11d48; }";
+    const calls = mockBackend([], { ...PAGE, custom_css: css });
+    const { user } = renderWithProviders(<StatusPageEditor id="1" />);
+
+    const preview = await screen.findByRole("region", { name: "Preview" });
+    const style = await waitFor(() => {
+      const el = preview.querySelector("style");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    // Scoped to the preview, so it can't restyle the editor around it.
+    expect(style.textContent).toMatch(/^@scope \(\[data-sl-preview\]\) \{/);
+    expect(style.textContent).toContain("--sl-accent: #e11d48");
+    expect(preview.querySelector("link[rel=stylesheet]")).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: "Custom CSS" }));
+    expect(screen.getByRole("link", { name: /Classes and variables you can use/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("docs/status-page-css.md"),
+    );
+    await user.click(screen.getByRole("switch", { name: /Allow external images and fonts/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Acme Cloud is saved."));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", body: { custom_css: css, allow_external_resources: true } });
+  });
+
+  it("opens the Custom CSS tab when the backend refuses the CSS", async () => {
+    mockBackend([], { ...PAGE, custom_css: '@import "http://fonts.example/a.css";' });
+    const { user } = renderWithProviders(<StatusPageEditor id="1" />);
+
+    await screen.findByRole("link", { name: "Back to status pages" });
+    // The form checks the CSS too: a save that changes something else is
+    // refused before it reaches the backend.
+    await user.click(screen.getByRole("switch", { name: /Published/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("@import only https:// addresses.")).toBeVisible();
+    expect(screen.getByRole("tab", { name: /Custom CSS/ })).toHaveAttribute("data-state", "active");
   });
 
   it("shows a missing page as not found", async () => {

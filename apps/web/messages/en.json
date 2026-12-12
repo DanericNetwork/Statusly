@@ -152,6 +152,9 @@
     "descriptionTooLong": "Use at most 1000 characters.",
     "footerTooLong": "Use at most 500 characters.",
     "accentInvalid": "Use a colour such as #16a34a.",
+    "customCssTooLong": "Use at most 64 KB of CSS.",
+    "customCssStyleTag": "Remove the closing style tag: the CSS can't contain one.",
+    "customCssImport": "@import only https:// addresses.",
     "maintenanceTitleRequired": "Enter a title.",
     "maintenanceTitleTooLong": "Keep the title to 100 characters.",
     "maintenanceDescriptionTooLong": "Keep the description to 1,000 characters.",
@@ -1506,6 +1509,7 @@
     "tabs": {
       "general": "General",
       "appearance": "Appearance",
+      "css": "Custom CSS",
       "layout": "Layout"
     },
     "tabHasErrors": "This tab has a problem",
@@ -1532,6 +1536,11 @@
     "publishedDescription": "Anyone with the address can see the page. A draft isn't public.",
     "noindex": "Hide from search engines",
     "noindexDescription": "Asks search engines not to list the page. Visitors with the address still see it.",
+    "customCss": "Custom CSS",
+    "customCssDescription": "Your own CSS for this page, loaded after the built-in styles. It applies in every style and on the history page, and the preview shows it as you type.",
+    "customCssDocs": "Classes and variables you can use",
+    "allowExternalResources": "Allow external images and fonts in custom CSS",
+    "allowExternalResourcesDescription": "Off: the CSS can load images and fonts from this site only. On: also from other sites over https. Loading a font from Google Fonts, for example, sends every visitor's IP address to Google, which under the GDPR may need their consent.",
     "style": "Style",
     "styles": {
       "bars": {

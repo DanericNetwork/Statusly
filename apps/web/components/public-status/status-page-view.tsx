@@ -60,7 +60,10 @@ export function StatusPageFrame({
   toolbar,
   children,
 }: {
-  page: Pick<PublicStatusPage, "title" | "description" | "footer_text" | "theme" | "accent_color" | "logo_url" | "style">;
+  page: Pick<
+    PublicStatusPage,
+    "title" | "description" | "footer_text" | "theme" | "accent_color" | "logo_url" | "style" | "custom_css_url"
+  >;
   className?: string;
   toolbar?: React.ReactNode;
   children: React.ReactNode;
@@ -85,6 +88,10 @@ export function StatusPageFrame({
       data-style={page.style}
       data-theme={page.theme}
     >
+      {/* The page's own CSS, as a stylesheet of its own and never inline.
+          In the body, after the built-in styles in the head, so it wins
+          where it is as specific. */}
+      {page.custom_css_url && <link rel="stylesheet" href={page.custom_css_url} />}
       <div className="sl-accent-bar h-1 bg-primary" />
       <div className="sl-container mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-10 sm:px-6">
         {toolbar && <div className="sl-toolbar -mt-4 flex items-center justify-end gap-3">{toolbar}</div>}

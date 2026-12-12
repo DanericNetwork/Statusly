@@ -45,6 +45,7 @@ import {
   type StatusPageValues,
 } from "@/lib/status-pages";
 
+import { CustomCssTab } from "./custom-css-tab";
 import { ImageField } from "./image-field";
 import { LayoutEditor } from "./layout-editor";
 import { sameLayout, toLayout, toLayoutInput, type Layout } from "./layout-state";
@@ -53,7 +54,7 @@ import { Preview } from "./preview";
 type Loaded = { page: StatusPage; groups: PageGroup[]; monitors: MonitorSummary[] };
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "failed" } | ({ kind: "ready" } & Loaded);
 
-type Tab = "general" | "appearance" | "layout";
+type Tab = "general" | "appearance" | "css" | "layout";
 
 // The tab each form field is on, to open the one with a problem.
 const FIELD_TABS: Record<keyof StatusPageValues, Tab> = {
@@ -69,6 +70,8 @@ const FIELD_TABS: Record<keyof StatusPageValues, Tab> = {
   show_uptime: "appearance",
   show_response_times: "appearance",
   history_days: "appearance",
+  custom_css: "css",
+  allow_external_resources: "css",
 };
 const FIELDS = Object.keys(FIELD_TABS) as (keyof StatusPageValues)[];
 
@@ -249,7 +252,7 @@ function EditorForm({ initialPage, initialGroups, monitors }: { initialPage: Sta
           <form id={formId} onSubmit={form.handleSubmit(submit, showFirstError)} noValidate className="min-w-0">
             <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-6">
               <TabsList>
-                {(["general", "appearance", "layout"] as const).map((name) => (
+                {(["general", "appearance", "css", "layout"] as const).map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {t(`tabs.${name}`)}
                     {errorTabs.has(name) && (
@@ -263,6 +266,9 @@ function EditorForm({ initialPage, initialGroups, monitors }: { initialPage: Sta
               </TabsContent>
               <TabsContent value="appearance" forceMount className="data-[state=inactive]:hidden">
                 <AppearanceTab />
+              </TabsContent>
+              <TabsContent value="css" forceMount className="data-[state=inactive]:hidden">
+                <CustomCssTab />
               </TabsContent>
               <TabsContent value="layout" forceMount className="data-[state=inactive]:hidden">
                 <LayoutEditor layout={layout} setLayout={setLayout} monitors={monitors} errors={layoutErrors} />

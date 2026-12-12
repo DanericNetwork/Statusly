@@ -39,6 +39,7 @@ const PAGE: PublicStatusPage = {
   show_response_times: true,
   history_days: 90,
   logo_url: null,
+  custom_css_url: null,
   status: "partial_outage",
   incidents: [INCIDENT],
   maintenance: [

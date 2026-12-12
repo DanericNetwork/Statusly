@@ -26,6 +26,8 @@ type Settings struct {
 	FooterText        string
 	Published         bool
 	Noindex           bool
+	CustomCSS         string
+	AllowExternal     bool
 }
 
 // LayoutGroup is a section of a page, with its monitors in order.
@@ -55,6 +57,7 @@ func (st Settings) input() input {
 		Slug: &st.Slug, Title: &st.Title, Description: &st.Description, Style: &st.Style, AccentColor: &st.AccentColor,
 		Theme: &st.Theme, ShowUptime: &st.ShowUptime, ShowResponseTimes: &st.ShowResponseTimes,
 		HistoryDays: &st.HistoryDays, FooterText: &st.FooterText, Published: &st.Published, Noindex: &st.Noindex,
+		CustomCSS: &st.CustomCSS, AllowExternal: &st.AllowExternal,
 	}
 }
 

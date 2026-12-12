@@ -11,6 +11,9 @@ import { publicStatusUrl } from "@/lib/public-status";
 // the backend has no published page there. The page streams, and a stream
 // has sent its 200 before the page knows, so the check happens here,
 // before rendering.
+//
+// A public status page also gets its Content-Security-Policy here, as it
+// depends on the page: see statusPageCsp.
 
 const STATUS_TIMEOUT_MS = 2000;
 
@@ -42,9 +45,28 @@ function isSetupPath(pathname: string) {
   return pathname === "/setup" || pathname.startsWith("/setup/");
 }
 
+// The Content-Security-Policy of a public status page. Its custom CSS may
+// load stylesheets, images and fonts from this site only, so it can't pull
+// in trackers or fonts from elsewhere; with the page's "allow external
+// images and fonts" on, also from any https: address. Inline styles stay
+// allowed for the page's own style attributes: they can't load anything
+// the other directives don't allow. Scripts are not this policy's concern.
+export function statusPageCsp(allowExternal: boolean): string {
+  const extra = allowExternal ? " https:" : "";
+  return [
+    `style-src 'self' 'unsafe-inline'${extra}`,
+    `img-src 'self' data: blob:${extra}`,
+    `font-src 'self' data:${extra}`,
+  ].join("; ");
+}
+
+type PublishedAnswer = { published: boolean | undefined; allowExternal: boolean };
+
 // Whether the backend has a published page at slug (still URL-encoded), or
-// undefined when it can't say. HEAD reads only the page, not its monitors.
-async function statusPagePublished(slug: string, request: NextRequest): Promise<boolean | undefined> {
+// undefined when it can't say, and whether its custom CSS may load external
+// resources. HEAD reads only the page, not its monitors.
+async function statusPagePublished(slug: string, request: NextRequest): Promise<PublishedAnswer> {
+  const unknown = { published: undefined, allowExternal: false };
   try {
     const res = await fetch(`${BACKEND_URL}${publicStatusUrl(decodeURIComponent(slug))}`, {
       method: "HEAD",
@@ -52,10 +74,11 @@ async function statusPagePublished(slug: string, request: NextRequest): Promise<
       cache: "no-store",
       signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
     });
-    if (res.status === 404) return false;
-    return res.ok ? true : undefined;
+    if (res.status === 404) return { published: false, allowExternal: false };
+    if (!res.ok) return unknown;
+    return { published: true, allowExternal: res.headers.get("X-Statusly-External-Resources") === "allow" };
   } catch {
-    return undefined;
+    return unknown;
   }
 }
 
@@ -71,13 +94,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/setup", request.url));
   }
   const slug = /^\/status\/([^/]+)(?:\/history)?\/?$/.exec(pathname)?.[1];
-  if (slug !== undefined && (await statusPagePublished(slug, request)) === false) {
+  if (slug === undefined) return NextResponse.next();
+  const { published, allowExternal } = await statusPagePublished(slug, request);
+  if (published === false) {
     // As with /setup: no page lives at the rewritten path.
     return NextResponse.rewrite(new URL("/_status-page-not-found", request.url));
   }
-  // undefined: the backend is down or starting. Let the page load; its API
-  // calls get the backend's own answer.
-  return NextResponse.next();
+  // undefined: the backend is down or starting. Let the page load, with the
+  // strict policy; its API calls get the backend's own answer.
+  const res = NextResponse.next();
+  res.headers.set("Content-Security-Policy", statusPageCsp(allowExternal));
+  return res;
 }
 
 export const config = {

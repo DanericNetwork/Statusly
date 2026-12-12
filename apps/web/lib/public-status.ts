@@ -78,6 +78,9 @@ export type PublicStatusPage = {
   show_response_times: boolean;
   history_days: number;
   logo_url: string | null;
+  // The page's own stylesheet, versioned, or null when it has none. Its CSS
+  // is never part of this data, so it never ends up inline in the HTML.
+  custom_css_url: string | null;
   status: OverallStatus;
   // The open incidents, the latest to start first.
   incidents: PublicIncident[];

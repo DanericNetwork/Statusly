@@ -96,6 +96,16 @@
         "footer_text": { "type": "string", "default": "" },
         "published": { "type": "boolean", "default": false },
         "noindex": { "type": "boolean", "default": false },
+        "custom_css": {
+          "type": "string",
+          "default": "",
+          "description": "The page's own CSS, at most 64 KB. See docs/status-page-css.md."
+        },
+        "allow_external_resources": {
+          "type": "boolean",
+          "default": false,
+          "description": "Let the custom CSS load images and fonts from other sites."
+        },
         "groups": {
           "type": "array",
           "description": "The sections of the page, in order. Left out: a matched page keeps its layout.",

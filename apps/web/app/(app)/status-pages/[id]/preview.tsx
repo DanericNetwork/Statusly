@@ -1,7 +1,7 @@
 "use client";
 
 import { useNow, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { StatusPageView } from "@/components/public-status/status-page-view";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { overallStatus, type PublicMonitor, type PublicStatusPage } from "@/lib/
 import { publicPath, type StatusPageValues } from "@/lib/status-pages";
 
 import type { Layout } from "./layout-state";
+import { PREVIEW_SCOPE_ATTRIBUTE, scopedPreviewCss } from "./preview-css";
 
 // The average response time of the points from `from` on, weighted by
 // their checks; null when none measured one.
@@ -66,6 +67,8 @@ export function previewPage(
     show_response_times: values.show_response_times,
     history_days: values.history_days,
     logo_url: logoUrl,
+    // The preview applies the unsaved CSS itself (scopedPreviewCss).
+    custom_css_url: null,
     status: overallStatus(groups.flatMap((g) => g.monitors.map((m) => m.status))),
     incidents: [],
     maintenance: [],
@@ -112,6 +115,7 @@ export function Preview({
   const now = useNow({ updateInterval: 60_000 });
   const history = useHistory(layout.flatMap((g) => g.monitors.map((m) => m.monitor_id)));
   const page = previewPage(values, layout, monitors, history, logoUrl, now);
+  const customCss = useMemo(() => scopedPreviewCss(values.custom_css), [values.custom_css]);
 
   return (
     <section aria-label={t("preview")} className="flex min-h-0 w-full min-w-0 flex-col border bg-card shadow-node">
@@ -120,7 +124,8 @@ export function Preview({
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{publicPath(values.slug.trim() || "…")}</span>
         {!values.published && <Badge variant="outline">{t("draft")}</Badge>}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" {...{ [PREVIEW_SCOPE_ATTRIBUTE]: "" }}>
+        {customCss && <style>{customCss}</style>}
         <StatusPageView page={page} className="min-h-full" />
       </div>
     </section>

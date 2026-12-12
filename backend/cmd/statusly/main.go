@@ -128,7 +128,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		if name == "agent" && len(args) > 1 {
 			name += " " + args[1]
 		}
-		logger.Error(name+" failed", "error", err)
+		logger.Error("command failed", "command", name, "error", err)
 		return 1
 	}
 	return 0

@@ -811,7 +811,10 @@
     "bannerTitle": "Dieser Server zieht um.",
     "bannerSince": "Seit {since}.",
     "bannerBody": "Alles ist schreibgeschützt, bis der Umzug fertig oder abgebrochen ist.",
-    "bannerLink": "Zu Umzug"
+    "bannerLink": "Zu Umzug",
+    "bannerMoved": "Dieser Server ist nach <link>{url}</link> umgezogen.",
+    "bannerMovedBody": "Nutze ab jetzt den neuen Server. Hier ist alles schreibgeschützt.",
+    "movedTo": "Umgezogen nach <link>{url}</link>."
   },
   "HostCheck": {
     "title": "Öffentlich erreichbar: {name}",
@@ -956,7 +959,8 @@
       "checksFailed": "Das Backend kann seine Datenbank noch nicht nutzen. Prüfe die Logs des Backends und lade diese Seite dann neu.",
       "continue": "Weiter",
       "restore": "Aus einem Export wiederherstellen",
-      "restoreHint": "Ziehst du von einem anderen Statusly um? Stelle seine Exportdatei wieder her, statt alles neu einzurichten."
+      "restoreHint": "Ziehst du von einem anderen Statusly um? Übertrage direkt vom alten Server mit einem Übertragungscode oder stelle seinen Export wieder her, statt alles neu einzurichten.",
+      "transfer": "Von einem anderen Statusly-Server übertragen"
     },
     "admin": {
       "email": "E-Mail-Adresse",
@@ -1025,6 +1029,51 @@
         "restore_failed": "Die Wiederherstellung ist fehlgeschlagen. Die Datenbank ist wieder leer, du kannst es also erneut versuchen.",
         "too_big": "Die Datei ist zu groß für diese Verbindung. Nutze stattdessen statusly import auf dem Server.",
         "failed": "Das hat nicht geklappt. Versuch es erneut."
+      }
+    },
+    "transfer": {
+      "title": "Von einem anderen Statusly-Server übertragen",
+      "description": "Dieser Server holt alles direkt vom alten: keine Datei zum Herunter- oder Hochladen. Nur der alte Server muss erreichbar sein. Einstellungen in der .env dieses Servers haben weiterhin Vorrang.",
+      "code": "Übertragungscode",
+      "codeHint": "Erstelle ihn auf dem alten Server unter Übertragen. Er funktioniert einmal, eine Stunde lang.",
+      "codeRequired": "Füge den Übertragungscode ein.",
+      "connect": "Verbinden",
+      "connecting": "Verbinden…",
+      "back": "Zurück zur Einrichtung",
+      "confirmHint": "Wenn du die Übertragung startest, geht der alte Server in den Umzugsmodus: Er nimmt keine Änderungen mehr an, führt keine eigenen Prüfungen aus und versendet nichts. Dann wird alles auf diesen Server übertragen. Alle melden sich hier mit ihrem alten Konto neu an.",
+      "start": "Übertragung starten",
+      "another": "Anderen Code verwenden",
+      "receiving": "Empfange vom alten Server… {size}",
+      "runningHint": "Lass diese Seite offen. Wenn etwas fehlschlägt, wird diese Datenbank wieder geleert und der alte Server verlässt den Umzugsmodus, sodass du es erneut versuchen kannst.",
+      "checking": "Prüfe, was angekommen ist…",
+      "done": "Übertragen. Melde dich mit einem Konto des alten Servers an.",
+      "doneHint": "Der alte Server zeigt jetzt, dass er hierher umgezogen ist, und bleibt im Umzugsmodus. Schalte ihn ab, sobald dieser Server läuft.",
+      "reportFailed": "Der alte Server hat nicht erfahren, dass die Übertragung geklappt hat. Er verlässt den Umzugsmodus nach einer Stunde von selbst: Halte ihn im Umzugsmodus, bis du ihn abschaltest, sonst laufen zwei Server.",
+      "signIn": "Zur Anmeldung",
+      "failedHint": "Diese Datenbank ist wieder leer. Erstelle auf dem alten Server einen neuen Übertragungscode, um es erneut zu versuchen.",
+      "retry": "Mit neuem Code erneut versuchen",
+      "summary": {
+        "name": "Name",
+        "url": "Adresse",
+        "version": "Statusly-Version",
+        "size": "Datenbankgröße",
+        "unknown": "Unbekannt"
+      },
+      "errors": {
+        "code_invalid": "Das ist kein Statusly-Übertragungscode. Kopiere den ganzen Code vom alten Server.",
+        "code_wrong": "Der alte Server kennt diesen Code nicht. Erstelle dort einen neuen.",
+        "code_expired": "Dieser Code ist abgelaufen. Erstelle auf dem alten Server einen neuen.",
+        "code_used": "Dieser Code wurde bereits verwendet. Erstelle auf dem alten Server einen neuen.",
+        "transfer_locked": "Zu viele falsche Codes. Der alte Server lehnt Übertragungen eine Weile ab; versuche es in 15 Minuten erneut.",
+        "transfer_over": "Der alte Server hat diese Übertragung beendet. Erstelle dort einen neuen Code.",
+        "insecure_url": "Eine Übertragung braucht HTTPS, außer beide Server laufen auf localhost.",
+        "unreachable": "Dieser Server erreicht den alten nicht. Prüfe, ob er sich mit der Adresse des alten Servers verbinden kann.",
+        "transfer_broken": "Die Verbindung ist während der Übertragung abgebrochen. Diese Datenbank ist wieder leer.",
+        "export_too_new": "Der alte Server läuft mit einem neueren Statusly ({version}). Aktualisiere diesen Server zuerst auf {version}.",
+        "not_empty": "Dieser Server hat bereits Daten, etwa ein Administratorkonto. Eine Übertragung läuft nur auf einer neuen Installation.",
+        "restore_running": "Eine Wiederherstellung oder Übertragung läuft bereits. Warte, bis sie fertig ist.",
+        "file_damaged": "Was angekommen ist, ist beschädigt. Diese Datenbank ist wieder leer.",
+        "failed": "Die Übertragung ist fehlgeschlagen. Diese Datenbank ist wieder leer, du kannst es also erneut versuchen."
       }
     }
   },
@@ -1658,5 +1707,38 @@
     "saved": "{title} ist gespeichert.",
     "created": "{title} ist hinzugefügt.",
     "saveFailed": "Das Fenster konnte nicht gespeichert werden. Versuche es erneut."
+  },
+  "TransferCode": {
+    "title": "Auf einen neuen Server übertragen",
+    "description": "Ziehe dieses Statusly ohne Datei um: Der neue Server holt alles hier mit einem einmaligen Übertragungscode ab.",
+    "badgeRunning": "Läuft",
+    "step1": "Erstelle hier einen Übertragungscode. Das friert noch nichts ein.",
+    "step2": "Wähle auf dem neuen Server in der Einrichtung „Von einem anderen Statusly-Server übertragen“ und füge den Code ein.",
+    "step3": "Wenn du dort die Übertragung startest, geht dieser Server in den Umzugsmodus und sendet alles hinüber.",
+    "create": "Übertragungscode erstellen",
+    "createNew": "Neuen Code erstellen",
+    "createFailed": "Der Code konnte nicht erstellt werden. Versuche es erneut.",
+    "noPublicURL": "Lege zuerst die öffentliche URL dieses Servers in den Einstellungen fest: Der neue Server verbindet sich damit.",
+    "running": "Eine Übertragung läuft. Brich sie zuerst ab.",
+    "codeLabel": "Übertragungscode",
+    "codeHint": "Funktioniert einmal, bis {expires}. Er öffnet alles auf diesem Server, also füge ihn nur in deinen neuen Server ein.",
+    "codeHidden": "Ein Code ist bis {expires} bereit. Er wird nur einmal angezeigt: verloren? Erstelle einen neuen.",
+    "readyBody": "Noch ist nichts eingefroren. Der Umzugsmodus beginnt, wenn der neue Server die Übertragung startet.",
+    "copy": "Code kopieren",
+    "copied": "Code kopiert.",
+    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Code und kopiere ihn selbst.",
+    "discard": "Code verwerfen",
+    "discardFailed": "Der Code konnte nicht verworfen werden. Versuche es erneut.",
+    "sending": "Sende an den neuen Server…",
+    "sendingBytes": "Sende an den neuen Server… {size}",
+    "waiting": "Gesendet. Der neue Server stellt es jetzt wieder her.",
+    "runningBody": "Dieser Server ist im Umzugsmodus.",
+    "deadline": "Meldet sich der neue Server nicht zurück, endet der Umzugsmodus um {deadline} von selbst.",
+    "cancel": "Übertragung abbrechen",
+    "cancelFailed": "Die Übertragung konnte nicht abgebrochen werden. Versuche es erneut.",
+    "done": "Umgezogen nach <link>{url}</link>.",
+    "doneBody": "Dieser Server bleibt im Umzugsmodus und nimmt also keine Änderungen an. Schalte ihn ab, sobald der neue Server läuft, und übergib die Agents an ihn.",
+    "failed": "Die Übertragung ist fehlgeschlagen. Dieser Server arbeitet wieder wie vorher, sobald der Umzugsmodus geendet hat.",
+    "expired": "Der letzte Code ist abgelaufen, bevor er verwendet wurde."
   }
 }

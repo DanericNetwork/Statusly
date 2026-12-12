@@ -20,6 +20,26 @@ export function MoveBanner({ move, isAdmin }: { move: MoveState; isAdmin: boolea
   return (
     <div role="status" className="flex items-start gap-3 border-b border-warning/40 bg-warning/10 px-4 py-3 text-sm md:px-8">
       <TruckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+      {move.moved_to ? (
+        <p>
+          <span className="font-medium">
+            {t.rich("bannerMoved", {
+              url: move.moved_to,
+              link: (chunks) => (
+                <a href={move.moved_to} className="underline underline-offset-4">
+                  {chunks}
+                </a>
+              ),
+            })}
+          </span>{" "}
+          {t("bannerMovedBody")}{" "}
+          {isAdmin ? (
+            <Link href="/admin/transfer" className="font-medium underline underline-offset-4">
+              {t("bannerLink")}
+            </Link>
+          ) : null}
+        </p>
+      ) : (
       <p>
         <span className="font-medium">{t("bannerTitle")}</span>{" "}
         {move.since ? t("bannerSince", { since: format.dateTime(new Date(move.since), { dateStyle: "medium", timeStyle: "short" }) }) : null}{" "}
@@ -30,6 +50,7 @@ export function MoveBanner({ move, isAdmin }: { move: MoveState; isAdmin: boolea
           </Link>
         ) : null}
       </p>
+      )}
     </div>
   );
 }

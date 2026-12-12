@@ -45,6 +45,8 @@ func TestRefused(t *testing.T) {
 		{http.MethodPost, "/api/admin/transfer/export", false},
 		{http.MethodDelete, "/api/admin/transfer/move", false},
 		{http.MethodPost, "/api/setup/finish", false},
+		// The new server's report of a direct transfer.
+		{http.MethodPost, "/api/transfer/report", false},
 		// Not the API: the web app's pages.
 		{http.MethodPost, "/monitors", false},
 	}
@@ -95,6 +97,58 @@ func TestStartCancel(t *testing.T) {
 	}
 	if m.Moving() {
 		t.Error("still moving after Cancel")
+	}
+}
+
+func TestCancelSinceAndMarkMoved(t *testing.T) {
+	pool := dbtest.EmptyDB(t)
+	ctx := t.Context()
+	m, err := Load(ctx, pool, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MarkMoved(ctx, "https://new.example.com"); !errors.Is(err, ErrNotMoving) {
+		t.Errorf("MarkMoved without a move = %v, want ErrNotMoving", err)
+	}
+	first, err := m.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MarkMoved(ctx, "https://new.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if m.MovedTo() != "https://new.example.com" || m.state().MovedTo != "https://new.example.com" {
+		t.Errorf("MovedTo = %q", m.MovedTo())
+	}
+	// Another backend reads it too.
+	other, err := Load(ctx, pool, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.MovedTo() != "https://new.example.com" {
+		t.Errorf("other backend's MovedTo = %q", other.MovedTo())
+	}
+
+	// Cancelling clears it, and a later move is not the first one.
+	if err := m.Cancel(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m.MovedTo() != "" {
+		t.Errorf("MovedTo after Cancel = %q", m.MovedTo())
+	}
+	time.Sleep(2 * time.Millisecond)
+	second, err := m.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.CancelSince(ctx, first); !errors.Is(err, ErrNotMoving) {
+		t.Errorf("CancelSince(first) = %v, want ErrNotMoving", err)
+	}
+	if !m.Moving() {
+		t.Fatal("CancelSince ended a later move")
+	}
+	if err := m.CancelSince(ctx, second); err != nil || m.Moving() {
+		t.Errorf("CancelSince(second) = %v, moving %v", err, m.Moving())
 	}
 }
 

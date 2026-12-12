@@ -30,7 +30,9 @@ var allowed = map[string]bool{
 
 // allowedPrefixes are path prefixes whose writes still work during a move.
 // Setup routes only answer before setup is done, when nothing can move.
-var allowedPrefixes = []string{"/api/admin/transfer/", "/api/setup/"}
+// /api/transfer/ is the new server's side of a direct transfer, which runs
+// in move mode.
+var allowedPrefixes = []string{"/api/admin/transfer/", "/api/setup/", "/api/transfer/"}
 
 // Gate refuses writes while the instance moves, with 503 and code
 // "moving". Reads pass, so the web app and public status pages keep
@@ -77,6 +79,8 @@ func refused(r *http.Request) bool {
 type State struct {
 	Moving bool       `json:"moving"`
 	Since  *time.Time `json:"since,omitempty"`
+	// MovedTo is the new server's URL once a direct transfer finished.
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 func (m *Mode) state() State {
@@ -84,7 +88,7 @@ func (m *Mode) state() State {
 	if !ok {
 		return State{}
 	}
-	return State{Moving: true, Since: &since}
+	return State{Moving: true, Since: &since, MovedTo: m.MovedTo()}
 }
 
 // Routes returns the move routes: GET /api/move for every signed-in user

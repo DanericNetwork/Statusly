@@ -67,4 +67,5 @@ var Excluded = map[string]string{ //nolint:gosec // table names and reasons, not
 	"auth_tokens":       "sign-in and reset links stop working after a move",
 	"outbox":            "mail waiting to be sent, which may hold sign-in and reset links",
 	"housekeeping_runs": "when background jobs last ran on this server",
+	"transfer_code":     "a one-time code for a transfer away from this server",
 }

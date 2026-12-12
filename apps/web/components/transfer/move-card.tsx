@@ -61,6 +61,18 @@ export function MoveCard() {
       <CardContent className="flex flex-col gap-4 text-sm">
         {move.moving ? (
           <>
+            {move.moved_to ? (
+              <p className="font-medium">
+                {t.rich("movedTo", {
+                  url: move.moved_to,
+                  link: (chunks) => (
+                    <a href={move.moved_to} className="underline underline-offset-4">
+                      {chunks}
+                    </a>
+                  ),
+                })}
+              </p>
+            ) : null}
             <p>
               {move.since
                 ? t("activeSince", { since: format.dateTime(new Date(move.since), { dateStyle: "medium", timeStyle: "short" }) })

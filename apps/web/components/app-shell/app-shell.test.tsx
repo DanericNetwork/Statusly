@@ -15,7 +15,7 @@ type Answer = { status: number; body: unknown };
 
 // A backend whose /api/auth/me answers with the current `me`.
 function mockBackend(initial: typeof ADMIN | null) {
-  const backend = { me: initial, siteName: "Statusly", moving: false };
+  const backend = { me: initial, siteName: "Statusly", moving: false, movedTo: "" };
   const fetchMock = vi.fn(async (url: string): Promise<Response> => {
     const answers: Record<string, Answer> = {
       "/api/auth/me": backend.me
@@ -23,7 +23,12 @@ function mockBackend(initial: typeof ADMIN | null) {
         : { status: 401, body: { error: "You are not signed in.", code: "unauthenticated" } },
       "/api/auth/options": { status: 200, body: { email_links: false, signup_open: false, site_name: backend.siteName } },
       "/api/auth/csrf": { status: 200, body: { csrf_token: "t" } },
-      "/api/move": { status: 200, body: backend.moving ? { moving: true, since: "2026-12-12T10:00:00Z" } : { moving: false } },
+      "/api/move": {
+        status: 200,
+        body: backend.moving
+          ? { moving: true, since: "2026-12-12T10:00:00Z", ...(backend.movedTo ? { moved_to: backend.movedTo } : {}) }
+          : { moving: false },
+      },
       "/api/auth/logout": { status: 200, body: { csrf_token: "t2" } },
     };
     const answer = answers[url] ?? { status: 404, body: {} };
@@ -133,6 +138,17 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Go to Transfer" })).toHaveAttribute("href", "/admin/transfer");
     await waitFor(() => expect(screen.getByLabelText("edit", { selector: "form" })).toHaveAttribute("inert"));
     expect(screen.getByLabelText("export", { selector: "form" })).not.toHaveAttribute("inert");
+  });
+
+  it("says where the server moved once a transfer finished", async () => {
+    const { backend } = mockBackend(MEMBER);
+    backend.moving = true;
+    backend.movedTo = "https://new.example.com";
+    renderWithProviders(<AppShell>page</AppShell>);
+
+    expect(await screen.findByRole("link", { name: "https://new.example.com" })).toHaveAttribute("href", "https://new.example.com");
+    expect(screen.getByText(/Use the new server from now on/)).toBeInTheDocument();
+    expect(screen.queryByText("This server is moving.")).not.toBeInTheDocument();
   });
 
   it("notices a move when a write is refused with code moving", async () => {

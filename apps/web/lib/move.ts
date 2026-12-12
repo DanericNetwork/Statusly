@@ -13,7 +13,8 @@ export const MOVE_URL = "/api/admin/transfer/move";
 // The error code of a write refused during a move.
 export const MOVING_CODE = "moving";
 
-export type MoveState = { moving: boolean; since?: string };
+// moved_to is the new server's URL once a direct transfer to it finished.
+export type MoveState = { moving: boolean; since?: string; moved_to?: string };
 
 export const NOT_MOVING: MoveState = { moving: false };
 

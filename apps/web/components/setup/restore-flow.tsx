@@ -202,7 +202,7 @@ function failureText(t: ReturnType<typeof useTranslations<"Setup.restore">>, fai
   return t("errors.restore_failed");
 }
 
-function Busy({ label, share }: { label: string; share?: number }) {
+export function Busy({ label, share }: { label: string; share?: number }) {
   return (
     <div className="flex flex-col gap-3" aria-live="polite">
       <p className="flex items-center gap-2 text-sm">
@@ -344,7 +344,7 @@ function Summary({ summary }: { summary: RestoreSummary }) {
   );
 }
 
-function Restoring({ status }: { status: RestoreStatus }) {
+export function Restoring({ status }: { status: RestoreStatus }) {
   const t = useTranslations("Setup.restore");
   const p = status.progress;
   const step = p?.step ?? "prepare";

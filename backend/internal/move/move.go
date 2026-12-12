@@ -51,6 +51,8 @@ type Mode struct {
 	log  *slog.Logger
 	// since is the start of the move, nil when the instance doesn't move.
 	since atomic.Pointer[time.Time]
+	// movedTo is the new server's URL once a direct transfer finished.
+	movedTo atomic.Pointer[string]
 
 	mu sync.Mutex
 	// wake lists the NOTIFY channels of the workers to wake on a cancel,
@@ -80,6 +82,15 @@ func (m *Mode) Since() (since time.Time, ok bool) {
 		return *p, true
 	}
 	return time.Time{}, false
+}
+
+// MovedTo returns the new server's URL once a direct transfer to it
+// finished, else "".
+func (m *Mode) MovedTo() string {
+	if p := m.movedTo.Load(); p != nil {
+		return *p
+	}
+	return ""
 }
 
 // Moving reports whether the instance moves. Workers pass it as their
@@ -117,7 +128,7 @@ func (m *Mode) Start(ctx context.Context) (time.Time, error) {
 // Cancel ends the move: writes, checks and sending resume on this server.
 func (m *Mode) Cancel(ctx context.Context) error {
 	err := m.change(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE instance SET moving_since = NULL WHERE moving_since IS NOT NULL`)
+		tag, err := tx.Exec(ctx, `UPDATE instance SET moving_since = NULL, moved_to = NULL WHERE moving_since IS NOT NULL`)
 		if err != nil {
 			return err
 		}
@@ -129,7 +140,55 @@ func (m *Mode) Cancel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	m.resumed(ctx)
+	return nil
+}
+
+// CancelSince ends the move only if it is the one that started at since,
+// so a transfer that timed out never ends a move an admin started later.
+// It returns ErrNotMoving when that move is no longer under way.
+func (m *Mode) CancelSince(ctx context.Context, since time.Time) error {
+	err := m.change(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx,
+			`UPDATE instance SET moving_since = NULL, moved_to = NULL WHERE moving_since = $1`, since)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotMoving
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	m.resumed(ctx)
+	return nil
+}
+
+// MarkMoved records that the instance moved to url. Move mode stays on.
+func (m *Mode) MarkMoved(ctx context.Context, url string) error {
+	err := m.change(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE instance SET moved_to = $1 WHERE moving_since IS NOT NULL`, url)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotMoving
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	m.movedTo.Store(&url)
+	return nil
+}
+
+// resumed clears the local state after a cancel and wakes the workers.
+func (m *Mode) resumed(ctx context.Context) {
 	m.since.Store(nil)
+	m.movedTo.Store(nil)
 	// Only now: a worker woken before the state cleared would go back to
 	// sleep. Other backends follow move_changed, else their next idle tick.
 	m.mu.Lock()
@@ -140,7 +199,6 @@ func (m *Mode) Cancel(ctx context.Context) error {
 			m.log.WarnContext(ctx, "can't wake a worker; it resumes at its next tick", "channel", ch, "error", err)
 		}
 	}
-	return nil
 }
 
 // change runs f and announces the change in one transaction.
@@ -188,7 +246,8 @@ func (m *Mode) Run(ctx context.Context) {
 // reload reads the state from the database.
 func (m *Mode) reload(ctx context.Context) error {
 	var since *time.Time
-	if err := m.pool.QueryRow(ctx, `SELECT moving_since FROM instance`).Scan(&since); err != nil {
+	var movedTo *string
+	if err := m.pool.QueryRow(ctx, `SELECT moving_since, moved_to FROM instance`).Scan(&since, &movedTo); err != nil {
 		return fmt.Errorf("read the move state: %w", err)
 	}
 	if since != nil {
@@ -196,5 +255,6 @@ func (m *Mode) reload(ctx context.Context) error {
 		since = &utc
 	}
 	m.since.Store(since)
+	m.movedTo.Store(movedTo)
 	return nil
 }

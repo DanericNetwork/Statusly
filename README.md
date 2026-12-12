@@ -662,6 +662,7 @@ The wizard's routes need no CSRF token: the `X-Setup-Token` header is a secret a
 * **Integrations** show Skip, and their test buttons. A step name or test without a translation under `Setup.steps` or `SettingFields.tests` shows its id.
 * **Finishing** sends the admin, already signed in by the admin step, to the dashboard.
 * **Restore from an export.** The token step offers **Restore from an export** next to **Continue**. It replaces the other steps with an upload, the passphrase, a summary and the restore itself (see [Restore](#restore)), and ends on the sign-in page.
+* **Transfer from another Statusly server.** The token step offers this too: paste a transfer code of the old server, check what it is, and pull everything from it (see [Direct transfer](#direct-transfer)).
 
 ## Admin settings
 
@@ -1618,7 +1619,7 @@ The file only appears once it is complete; until then it is `<file>.partial`.
 
 * **What's in it.** Settings (also those set through the environment, except `PUBLIC_URL`, `POSTGRES_PASSWORD` and `APP_SECRET_KEY`, which each server sets for itself), users, monitors and their locations, status pages and their logos, notification channels, agents (with their credential hashes, so they keep working), incidents, maintenance windows, push subscriptions and the setup state.
 * **History** (check results, rollups, server metrics, monitor and agent events, the notification log) is included by default. Leave it out with `--no-history` or the checkbox for a much smaller file.
-* **Never in it.** Sessions, login attempts, sign-in and reset links, the setup token, the mail outbox and the housekeeping state. Everyone signs in again on the new server.
+* **Never in it.** Sessions, login attempts, sign-in and reset links, the setup token, the transfer code, the mail outbox and the housekeeping state. Everyone signs in again on the new server.
 * **Secrets.** Stored secrets (encrypted settings, channel and monitor secrets, push tokens) are decrypted into the file, so the new server can encrypt them under its own `APP_SECRET_KEY`. The whole file is encrypted, so without the passphrase it shows nothing, not even user emails. Keep the passphrase safe: nobody can open the file without it.
 * **One snapshot.** Every table is read in one `REPEATABLE READ READ ONLY` transaction with `COPY … TO STDOUT`, so the export is consistent while the app keeps running, and it needs no `pg_dump`. It streams: the backend holds one 8 MiB part and scrypt's 64 MiB at a time, however big the instance is. One export runs at a time; a second gets `409` with `"code": "export_running"`.
 * **The schema must be current.** An export from a database whose migrations don't match the binary is refused, and so is one whose secrets `APP_SECRET_KEY` can't open (`statusly check-db` lists them).
@@ -1633,7 +1634,7 @@ An export is a snapshot: whatever the old server records after it is not in the 
 
 While the server moves:
 
-* **No writes.** Every write to `/api/*` answers `503` with `"code": "moving"` and `Retry-After: 60`. Reads keep working, so the web app and the public status pages stay up, read-only. Still allowed: signing in and out, the setup routes (which only answer before setup is done) and `/api/admin/transfer/*`, so the final export and **Cancel move** work. The web app shows a banner on every page and makes its forms read-only.
+* **No writes.** Every write to `/api/*` answers `503` with `"code": "moving"` and `Retry-After: 60`. Reads keep working, so the web app and the public status pages stay up, read-only. Still allowed: signing in and out, the setup routes (which only answer before setup is done), `/api/admin/transfer/*`, so the final export and **Cancel move** work, and `/api/transfer/*`, so a [direct transfer](#direct-transfer) can run. The web app shows a banner on every page and makes its forms read-only.
 * **Agents hold their results.** The agent API answers `503` with `"code": "moving"` to every call, the config poll included. Agents keep checking and keep their results in their local buffer, and log that the master is moving. After `master_grace` they send their alerts themselves, as with any unreachable master. Once the new master is up, or the move is cancelled, they upload their buffers.
 * **Nothing runs in the background.** The check engine, housekeeping, maintenance windows, the mail outbox and the notification outbox claim no work. Work already running finishes.
 * **A gap for master monitors.** Monitors the master checks itself are not checked during the move, and push monitors can't take pushes. Agent monitors have no gap. Run important monitors from an agent too.
@@ -1643,7 +1644,7 @@ While the server moves:
 
 | Route | Who | What it does |
 | -- | -- | -- |
-| `GET /api/move` | signed in | `{"moving", "since"}`. |
+| `GET /api/move` | signed in | `{"moving", "since", "moved_to"}`. `moved_to` is the new server's URL once a [direct transfer](#direct-transfer) finished; the banner then says where the server went. |
 | `POST /api/admin/transfer/move` | admin, CSRF | Starts the move. `409` with `"code": "already_moving"` when it already started. |
 | `DELETE /api/admin/transfer/move` | admin, CSRF | Cancels the move. `409` with `"code": "not_moving"` when there is none. |
 
@@ -1686,6 +1687,34 @@ What a restore does, in order:
 | `DELETE /api/setup/import` | setup token | Deletes the upload. |
 
 Like the rest of the wizard, these answer `404` once setup is finished. An upload left behind by a restart is deleted when `serve` starts.
+
+### Direct transfer
+
+Move without handling a file: the new server pulls everything straight from the old one with a one-time transfer code. The new server connects out to the old one, as agents do, so only the old one needs to be reachable. The code lives in `backend/internal/transfer` (`send.go` on the old server, `pull.go` on the new one).
+
+1. **On the old server**, at `/admin/transfer`, press **Create transfer code**. The code holds the old server's `PUBLIC_URL` and a random secret, works once and for one hour, and is shown only this once. Creating it freezes nothing yet. A new code replaces the old one.
+2. **On the new server**, install Statusly as usual, open `/setup`, enter the setup token and press **Transfer from another Statusly server**. Paste the code and press **Connect**: the new server checks that it can reach the old one and shows its name, address, version and database size. Nothing changes on the old server yet.
+3. **Press Start transfer.** The old server enters [move mode](#move-mode) and streams a final export with history over HTTPS; the new server receives it into the `transfer` volume, checks it and [restores](#restore) it. Both pages show the progress: the old one the bytes sent, the new one the bytes received and then each restore step.
+4. **On success** the new server tells the old one, which shows **Moved to &lt;new URL&gt;** on its transfer page and in its banner and stays in move mode, so the agent hand-over can start. Switch the old server off once the new one works.
+
+* **Encrypted twice.** The stream is the export file format, encrypted with the code's secret as its passphrase, on top of HTTPS. The secret is also the bearer token of the old server's `/api/transfer` routes; only its SHA-256 is stored.
+* **HTTPS only.** A code with a plain `http://` address is refused, unless both servers run on localhost (two dev stacks). The new server never follows a redirect, so the secret only goes to the address in the code.
+* **Wrong codes lock the routes.** A wrong, used or expired code is refused, and five in a row lock the old server's transfer routes for 15 minutes, even for the right code (`429` with `Retry-After`). The count is in the database, so it holds across backends.
+* **A failure leaves the old server working.** When the restore fails, the new server's database is empty again and it tells the old server, which leaves move mode at once. When the stream just stops (the connection broke, the new server is gone), the old server leaves move mode by itself 15 minutes after the last byte; after a complete stream, it waits an hour for the new server's report. **Cancel transfer** (or **Cancel move**) on the old server ends it sooner and stops a stream that still runs. Then create a new code, and the new server tries again. A timeout only ends the move the transfer started: a move an admin started by hand stays.
+* **When the old server didn't hear of the success** (it could not be reached for the report), the new server says so: the old server would leave move mode after an hour, so switch it off or keep it in move mode.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/admin/transfer/code` | admin | `{"state", "created_at", "expires_at", "started_at", "sent_at", "deadline", "sent_bytes", "new_url", "error"}`. `state` is `none`, `ready`, `expired`, `sending`, `waiting` (sent, the new server restores), `done` or `failed`. `deadline` is when move mode ends by itself unless the new server reports success. |
+| `POST /api/admin/transfer/code` | admin, CSRF | Makes a new code; the answer holds it in `code`, this once. `409` with `"code": "transfer_running"` while a transfer runs, `"no_public_url"` without a public URL. |
+| `DELETE /api/admin/transfer/code` | admin, CSRF | Discards the code, or cancels the transfer under way: it fails, and the move it started ends at once. |
+| `GET /api/transfer` | transfer code (bearer) | What the old server is: `{"name", "url", "version", "schema_version", "instance_id", "database_bytes"}`. Doesn't spend the code. |
+| `GET /api/transfer/stream` | transfer code (bearer) | Spends the code, enters move mode and streams the export. |
+| `POST /api/transfer/report` | transfer code (bearer) | `{"ok", "new_url", "error"}` from the new server after the restore. |
+| `POST /api/setup/transfer/connect` | setup token | `{"code", "new_url"}`: reads the code and asks the old server what it is. Answers with the restore status, `state` `connected` and the old server in `source`. A refusal has `code` `code_invalid`, `code_wrong`, `code_expired`, `code_used`, `transfer_locked`, `insecure_url`, `unreachable`, `export_too_new` or `not_empty`. |
+| `POST /api/setup/transfer/start` | setup token | Starts the transfer. `202`; poll `GET /api/setup/import/status`, whose `state` goes `receiving` (with `received` bytes), `checking`, `restoring`, then `done` (with `report_failed` when the old server didn't hear of it) or `failed` (`transfer_broken` when the connection broke). `DELETE /api/setup/import` clears a failed transfer. |
+
+The old server's transfer routes pass the Caddy proxy uncompressed. In the dev stack, a transfer code names `localhost`, which inside the backend's container is the container itself: `STATUSLY_TRANSFER_LOCALHOST=host.docker.internal` makes the backend dial the host instead. To try a transfer between two dev stacks, run the second one with its own `HTTP_PORT` and `PUBLIC_URL=http://localhost:<HTTP_PORT>`.
 
 ### The file format
 

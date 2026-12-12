@@ -35,13 +35,15 @@ import { RestoreFlow } from "./restore-flow";
 import { ReviewStep } from "./review-step";
 import { StatusDot, useStatusText, useStepLabel } from "./step-status";
 import { TokenChecks, TokenForm } from "./token-step";
+import { TransferFlow } from "./transfer-flow";
 
 type State =
   | { kind: "loading" }
   | { kind: "token"; error?: string }
   | { kind: "locked"; minutes: number }
   | { kind: "ready"; token: string; overview: Overview; active: string }
-  | { kind: "restore"; token: string };
+  // Restore from an export file, or transfer straight from another server.
+  | { kind: "restore"; token: string; via: "file" | "transfer" };
 
 function status(err: unknown): number | undefined {
   return err instanceof ApiError ? err.status : undefined;
@@ -123,15 +125,17 @@ export function SetupWizard() {
   if (state.kind === "loading") return null;
 
   if (state.kind === "restore") {
-    const { token } = state;
+    const { token, via } = state;
+    const Flow = via === "transfer" ? TransferFlow : RestoreFlow;
+    const texts = via === "transfer" ? "transfer" : "restore";
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">{t("restore.title")}</CardTitle>
-          <CardDescription>{t("restore.description")}</CardDescription>
+          <CardTitle className="text-lg">{t(`${texts}.title`)}</CardTitle>
+          <CardDescription>{t(`${texts}.description`)}</CardDescription>
         </CardHeader>
         <CardContent>
-          <RestoreFlow
+          <Flow
             token={token}
             lost={lost}
             onBack={async () => {
@@ -280,7 +284,7 @@ function Steps({ state, setState, lost, leave }: StepsProps) {
             onSkip={() => skip(step.name)}
             onEdit={(name) => go(name)}
             onFinish={finish}
-            onRestore={() => setState({ kind: "restore", token })}
+            onRestore={(via) => setState({ kind: "restore", token, via })}
           />
         </CardContent>
       </Card>
@@ -306,7 +310,7 @@ type StepBodyProps = {
   onSkip: () => void;
   onEdit: (step: string) => void;
   onFinish: () => Promise<void>;
-  onRestore: () => void;
+  onRestore: (via: "file" | "transfer") => void;
 };
 
 function StepBody({ step, steps, token, lost, onNext, onSaved, onSkip, onEdit, onFinish, onRestore }: StepBodyProps) {
@@ -314,7 +318,14 @@ function StepBody({ step, steps, token, lost, onNext, onSaved, onSkip, onEdit, o
 
   switch (step.name) {
     case STEP_TOKEN:
-      return step.checks ? <TokenChecks checks={step.checks} onContinue={onNext} onRestore={onRestore} /> : null;
+      return step.checks ? (
+        <TokenChecks
+          checks={step.checks}
+          onContinue={onNext}
+          onRestore={() => onRestore("file")}
+          onTransfer={() => onRestore("transfer")}
+        />
+      ) : null;
 
     case STEP_ADMIN:
       if (step.status === "green") {

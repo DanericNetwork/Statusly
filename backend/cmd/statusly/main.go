@@ -257,6 +257,11 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	transferSrc := transfer.Source{Box: box, Checks: checks, Notifiers: notifiers, Getenv: getenv, Version: version}
 	transfers := transfer.New(pool, transferSrc, func() string { return settings.Get(cfg, settings.PublicURL) }, logger)
 	restores := transfer.NewRestorer(ctx, pool, transferSrc, getenv(transfer.DirEnv), logger)
+	sender := transfer.NewSender(pool, transferSrc, moving, transfer.SenderConfig{
+		PublicURL: func() string { return settings.Get(cfg, settings.PublicURL) },
+		SiteName:  func() string { return settings.Get(cfg, settings.SiteName) },
+		Logger:    logger,
+	})
 	hub := events.New(pool, logger)
 	pages := statuspage.New(pool, logger)
 	incidents := incident.New(pool, logger)
@@ -321,6 +326,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		housekeeping.Job{Name: "probe_agent_hosts", Every: housekeeping.Tick / 2, Run: registry.ProbeHosts},
 	)
 	background.Go(func() { moving.Run(ctx) })
+	// Not paused in move mode: it ends the move of a failed transfer.
+	background.Go(func() { sender.Run(ctx) })
 	background.Go(func() { hk.PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() { mailer.Worker().PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() { alerts.Worker().PauseWhile(moving.Moving).Run(ctx) })
@@ -341,7 +348,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Gate: func(h http.Handler) http.Handler { return su.Gate(moving.Gate(h)) },
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
-		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a)))
+		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a),
+		sender.AdminRoutes(a), sender.Routes()))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

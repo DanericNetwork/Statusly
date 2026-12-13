@@ -196,7 +196,8 @@
     "displayNameRequired": "Enter a name.",
     "displayNameTooLong": "Use at most 100 characters.",
     "dimTimeInvalid": "Use a time such as 22:00.",
-    "dimSameTime": "End at another time than the start."
+    "dimSameTime": "End at another time than the start.",
+    "slugReserved": "This address is taken by the screen links. Use another one."
   },
   "LinkRequest": {
     "email": "Email",
@@ -2120,5 +2121,49 @@
     "copy": "Copy",
     "copied": "Copied.",
     "copyFailed": "Couldn't copy. Select the text and copy it yourself."
+  },
+  "Screen": {
+    "goneTitle": "This display link no longer works",
+    "goneDescription": "The display was removed, or its link was revoked or changed. Ask an admin for a new link.",
+    "monitors": "Monitors",
+    "servers": "Servers",
+    "live": "Live",
+    "reconnecting": "Reconnecting",
+    "serverUsage": "CPU {cpu}% · Memory {memory}%"
+  },
+  "ScreenLinks": {
+    "publicLink": "Public link",
+    "publicLinkDescription": "Anyone with this link can open the display. It shows only what a public status page would.",
+    "tokens": "Screen links",
+    "tokensDescription": "Give each screen its own link. A screen link may show internal details, such as URLs, error messages and server metrics. Revoke a link to stop its screen at once.",
+    "tokensPublicDescription": "While the display is public, its screen links show only the public view too. Revoke a link to stop its screen at once.",
+    "label": "Label",
+    "labelPlaceholder": "Lobby TV",
+    "create": "Create link",
+    "labelRequired": "Enter a label, such as where the screen is.",
+    "labelInvalid": "Enter a label of at most {max} characters.",
+    "tooMany": "A display can have at most {max} links. Revoke one first.",
+    "createFailed": "Creating the link didn't work. Try again.",
+    "madeTitle": "Link for {label}",
+    "madeDescription": "Copy it now and open it on the screen. It won't be shown again.",
+    "madeLink": "New screen link",
+    "done": "Done",
+    "none": "No screen links yet.",
+    "created": "Created",
+    "lastUsed": "Last used",
+    "never": "Never",
+    "actions": "Actions",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke the link for {label}?",
+    "revokeDescription": "The screen that uses it stops showing the display at once. This can't be undone; create a new link to bring it back.",
+    "cancel": "Cancel",
+    "revoked": "The link for {label} is revoked.",
+    "revokeFailed": "Revoking the link didn't work. Try again.",
+    "loadFailed": "The links couldn't be loaded.",
+    "retry": "Try again",
+    "copy": "Copy {what}",
+    "open": "Open {what}",
+    "copied": "Copied.",
+    "copyFailed": "Copying didn't work. Select the link and copy it yourself."
   }
 }

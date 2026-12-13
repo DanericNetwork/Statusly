@@ -85,7 +85,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine,
                        uptime stats and the /api/servers routes of the server pages
   internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos, favicons and custom CSS
-  internal/display/    wall displays: data model and the /api/displays admin routes, with their contents
+  internal/display/    wall displays: data model, admin routes, display tokens, and the screens' routes and stream
   internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
@@ -1424,9 +1424,9 @@ Save sends what changed: the settings with `PATCH`, the layout with `PUT …/lay
 
 ## Displays
 
-A display is a page meant to run full screen on an office TV or monitor, for weeks on end. `backend/internal/display` holds them and serves their admin routes; the display page itself comes later. Displays show servers, which only admins manage, so every route is for admins (members get `403` with `"code": "admin_only"`).
+A display is a page meant to run full screen on an office TV or monitor, for weeks on end. `backend/internal/display` holds them, serves their admin routes and the routes a screen opens a display by (see [display access](#display-access)). Displays show servers, which only admins manage, so every admin route is for admins (members get `403` with `"code": "admin_only"`).
 
-* **Address.** `slug`: 1 to 64 lower-case letters, digits and hyphens, starting and ending with a letter or digit, unique (`422` with `fields.slug` when another display has it). `name`: 1 to 100 characters.
+* **Address.** `slug`: 1 to 64 lower-case letters, digits and hyphens, starting and ending with a letter or digit, unique (`422` with `fields.slug` when another display has it), and not `t`, which starts the token links. `name`: 1 to 100 characters.
 * **Template** (`template`): `overview` (the default: every monitor and server at a glance), `server_wall` (the servers with their resource use) or `incident_focus` (calm while all is well, what is down front and centre). Like a status page's style, a template is a Go value (`display.Templates`) and a component in the web app, so the database only checks that one is set and a new template needs no migration.
 * **Access** (`access`): `token` (the default: a screen needs a display token) or `public` (anyone with the link).
 * **Screen care.** `theme` is `dark` (the default) or `light`; `low_power` asks for less animation and fewer redraws on a weak device (off by default); `pixel_shift` moves the page a few pixels now and then against burn-in (on by default). `dim_schedule` is `null` (never dims) or `{"start", "end", "time_zone"}`: times of day as `HH:MM` and a time zone of the zone database, such as `Europe/Amsterdam`. An end before the start runs past midnight; start and end can't be the same.
@@ -1443,13 +1443,37 @@ A display is a page meant to run full screen on an office TV or monitor, for wee
 
 A display is `{"id", "slug", "name", "template", "access", "theme", "low_power", "pixel_shift", "dim_schedule", "created_at", "updated_at"}`. Invalid input answers `422` with `fields`, as the status pages do: `fields.dim_schedule.start` and so on for the schedule, and contents problems by their place, such as `groups.1.monitors.0.monitor_id` or `servers.2.agent_id` (a monitor or server that doesn't exist, or is there twice). Refused contents leave the old ones as they were. An unknown id is `404`.
 
-The tables are `displays` (a check keeps the dim schedule's three columns all set or all `NULL`), `display_groups`, `display_monitors` and `display_servers`. Deleting a display deletes its contents; deleting a monitor or an agent removes it from every display. Displays go with an [export](#export) and a [direct transfer](#direct-transfer), but not in the [config file](#config-file).
+The tables are `displays` (a check keeps the dim schedule's three columns all set or all `NULL`), `display_groups`, `display_monitors`, `display_servers` and `display_tokens`. Deleting a display deletes its contents and tokens; deleting a monitor or an agent removes it from every display. Displays go with an [export](#export) and a [direct transfer](#direct-transfer), but not in the [config file](#config-file).
 
 ### The displays pages
 
 `/admin/displays` in the web app (`app/(app)/admin/displays/`) lists every display by name with its address, template and access. Each row's menu edits the display or deletes it after asking. "Add display" asks for a name, an address (it follows the name until it is typed) and a template, each with a short description, and opens the editor. The sidebar links to it for admins.
 
 **The editor** (`/admin/displays/[id]`) has three tabs: **General** (name, address and access), **Appearance** (the template, the theme, low-power mode, pixel shift and the dim schedule, whose time zone defaults to the browser's), and **Contents**: the monitor groups, edited as on a status page, for templates that show monitors, and the servers, added from the agents and put in order with the arrows, for templates that show servers. Save sends what changed, the settings with `PATCH` and the contents with `PUT …/contents`, each on its own; the backend's `fields` land on the matching fields and the tab with the first problem opens.
+
+The General tab also has the **screen links**, which follow the saved access and save on their own: the public link while the display is public, and the display tokens, each with its label, when it was made and last used, and a button to revoke it after asking. "Create link" takes a label and shows the new link once, to copy.
+
+### Display access
+
+A screen opens a display without signing in: by its public link, `/display/{slug}`, or with a display token, `/display/t/{token}`. These pages live outside the app shell, so they never ask anyone to sign in; `proxy.ts` answers `404` before rendering when the backend can't open the display, and sends them with `Referrer-Policy: no-referrer` (a token never leaves the site in a `Referer`) and `X-Robots-Tag: noindex`.
+
+* **The data follows the display's access.** A `public` display shows only what a [public status page](#the-public-page) shows, whoever asks: each monitor's name and status and each server's name and status. A `token` display may also show internal details: what a monitor checks (`target`: an http monitor's URL without its user info, query or fragment, a host, `host:port`, a container), its last result and message, each location's state, and each server's host and newest metrics. So the public link of a token display is `404`, and a token of a display made public reads the public data. A test asserts the public shape.
+* **Keys, not ids.** Monitors and servers carry a `key`, their place on the display (0, 1, 2, ... in order); events name them the same way.
+* **Tokens** are `rand.Text` (26 characters), kept only as their SHA-256, read-only, and each opens one display. A display has at most 50, each with a label of 1 to 100 characters. `last_used_at` is recorded at most once a minute. Revoking a token deletes it; its open streams end at once.
+* **Live updates.** `GET …/events` (below) is a Server-Sent Events stream of the display's own monitors and servers, without a session. It takes the notifications of the [events hub](#live-updates) through a subscription of its own (`events.Hub.Subscribe`), so the signed-in stream stays as it was. The first event is `hello` `{"updated_at"}`; then `monitor` (`{"key", "status", "at"}`, plus `from` and `message` on a token display), `server` (`{"key", "status", "from", "at"}`) and, on a token display only, `check` (a check result at one location) and `server_sample` (`{"key", "checked_at"}`: new metrics to read). A change of the display's settings or contents, its deletion or the revocation of the stream's token (`NOTIFY display_changed`) sends `changed` and ends the stream: the screen reads the data again and opens a new one, or finds its link gone. Each keep-alive opens the display again too, in case a notification was missed.
+* **Rate limits** (`internal/ratelimit`, per backend): reads 60 at once and one a second per client IP, and for a token also 30 at once and one every 2 seconds per token; stream opens 20 at once and one every 5 seconds per client IP. Over a limit answers `429` with `Retry-After`. Wrong tokens count against the client IP.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/public/displays/{slug}` | anyone | A public display's data `{"display", "status", "groups", "servers"}`; `404` for a token display or an unknown slug. `HEAD` only says whether it opens |
+| `GET /api/public/displays/{slug}/events` | anyone | Its stream |
+| `GET /api/display-token/{token}` | anyone with the token | The display's data, as its access allows; `404` for an unknown or revoked token |
+| `GET /api/display-token/{token}/events` | anyone with the token | Its stream |
+| `GET /api/displays/{id}/tokens` | admin | `{"tokens"}`, each `{"id", "label", "created_at", "last_used_at"}`, oldest first; never the token itself |
+| `POST /api/displays/{id}/tokens` | admin, CSRF | `{"label"}` → `201` `{"token", "secret"}`: `secret` is the token, shown this once. `422` with `fields.label`, `409` at 50 tokens |
+| `DELETE /api/displays/{id}/tokens/{token_id}` | admin, CSRF | Revokes the token → `204`; `404` for a token of another display |
+
+`display` in the data is `{"slug", "name", "template", "access", "theme", "low_power", "pixel_shift", "dim_schedule", "updated_at"}` and `status` the overall state of the monitors, by the status pages' rule. Groups without monitors are left out. The plain view at these pages (`components/display/display-screen.tsx`, kept current by `hooks/use-screen.ts`) is what the templates build on.
 
 ## Incidents
 

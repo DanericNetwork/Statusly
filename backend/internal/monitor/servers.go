@@ -146,16 +146,40 @@ func (s *Service) server(ctx context.Context, agent store.ListServerAgentsRow, m
 }
 
 func (s *Service) serveServers(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	ctx := r.Context()
+	servers, err := s.servers(r.Context(), nil)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string][]Server{"servers": servers})
+}
+
+// ServersOf returns the servers of the agents ids as GET /api/servers shows
+// them, by agent id; an id without an agent is left out. Displays use it.
+func (s *Service) ServersOf(ctx context.Context, ids []int64) (map[int64]Server, error) {
+	out := map[int64]Server{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	servers, err := s.servers(ctx, func(id int64) bool { return slices.Contains(ids, id) })
+	if err != nil {
+		return nil, err
+	}
+	for _, srv := range servers {
+		out[srv.ID] = srv
+	}
+	return out, nil
+}
+
+// servers returns every server, or those whose agent id keep says to.
+func (s *Service) servers(ctx context.Context, keep func(int64) bool) ([]Server, error) {
 	agents, err := s.q.ListServerAgents(ctx)
 	if err != nil {
-		s.internalError(w, r, fmt.Errorf("list agents: %w", err))
-		return
+		return nil, fmt.Errorf("list agents: %w", err)
 	}
 	monitors, err := s.q.ListServerMonitorsOnAgents(ctx, servercheck.Type)
 	if err != nil {
-		s.internalError(w, r, fmt.Errorf("list server monitors: %w", err))
-		return
+		return nil, fmt.Errorf("list server monitors: %w", err)
 	}
 	byAgent := map[int64]*serverMonitorRow{}
 	for i := range monitors {
@@ -164,14 +188,18 @@ func (s *Service) serveServers(w http.ResponseWriter, r *http.Request, _ auth.Us
 			byAgent[id] = &monitors[i]
 		}
 	}
-	servers := make([]Server, len(agents))
-	for i, a := range agents {
-		if servers[i], err = s.server(ctx, a, byAgent[a.ID]); err != nil {
-			s.internalError(w, r, err)
-			return
+	servers := make([]Server, 0, len(agents))
+	for _, a := range agents {
+		if keep != nil && !keep(a.ID) {
+			continue
 		}
+		srv, err := s.server(ctx, a, byAgent[a.ID])
+		if err != nil {
+			return nil, err
+		}
+		servers = append(servers, srv)
 	}
-	writeJSON(w, http.StatusOK, map[string][]Server{"servers": servers})
+	return servers, nil
 }
 
 // lookUpServer reads the {id} agent and its server monitor (nil without

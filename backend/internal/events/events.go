@@ -11,6 +11,12 @@
 // stream opens and applies the events after that. When the hub loses its
 // listener it ends every stream, since they missed whatever was sent in the
 // meantime; the browsers reconnect and read the state again.
+//
+// Other packages can take the notifications themselves with Subscribe, to
+// serve streams of their own: a display's stream (internal/display) has no
+// session, so it filters and reshapes what it passes on. Such a subscriber
+// may have the hub listen on more channels (AlsoListen), which the session
+// streams don't carry.
 package events
 
 import (
@@ -18,6 +24,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +70,16 @@ type Hub struct {
 	// streams holds a channel per open stream. Each event is sent as the
 	// bytes to write, formatted once for all streams.
 	streams map[chan []byte]struct{}
+	// subs holds a channel per Subscribe subscription.
+	subs map[chan Notification]struct{}
+	// extra are the channels only subscriptions get (AlsoListen).
+	extra []string
+}
+
+// Notification is a NOTIFY as a subscription receives it.
+type Notification struct {
+	Channel string
+	Payload string
 }
 
 // New returns a hub that listens through pool. Start it with Run. A nil
@@ -77,7 +94,28 @@ func New(pool *pgxpool.Pool, logger *slog.Logger) *Hub {
 		keepAlive:  keepAlive,
 		retryDelay: retryDelay,
 		streams:    map[chan []byte]struct{}{},
+		subs:       map[chan Notification]struct{}{},
 	}
+}
+
+// AlsoListen has the hub listen on more channels, for subscriptions only:
+// the session streams never carry them. Call it before Run; a listener
+// that is running takes them up when it next starts.
+func (h *Hub) AlsoListen(names ...string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, n := range names {
+		if !slices.Contains(channels, n) && !slices.Contains(h.extra, n) {
+			h.extra = append(h.extra, n)
+		}
+	}
+}
+
+// listened returns every channel the listener listens on.
+func (h *Hub) listened() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append(slices.Clone(channels), h.extra...)
 }
 
 // Run listens until ctx ends. When the listener fails, it ends every open
@@ -116,7 +154,7 @@ func (h *Hub) listen(ctx context.Context) error {
 		}
 		conn.Release()
 	}()
-	for _, c := range channels {
+	for _, c := range h.listened() {
 		if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{c}.Sanitize()); err != nil {
 			return err
 		}
@@ -127,7 +165,7 @@ func (h *Hub) listen(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		h.publish(format(n.Channel, n.Payload))
+		h.publish(Notification{Channel: n.Channel, Payload: n.Payload})
 	}
 }
 
@@ -164,22 +202,79 @@ func (h *Hub) stop() {
 		delete(h.streams, s)
 		close(s)
 	}
+	for s := range h.subs {
+		delete(h.subs, s)
+		close(s)
+	}
 }
 
-// publish sends msg to every open stream. A stream that is too far behind
-// is ended, so one slow browser never holds up the others.
-func (h *Hub) publish(msg []byte) {
+// publish sends n to every subscription, and to every open stream when it
+// carries n's channel. A stream or subscription that is too far behind is
+// ended, so one slow browser never holds up the others.
+func (h *Hub) publish(n Notification) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for s := range h.streams {
-		select {
-		case s <- msg:
-		default:
-			delete(h.streams, s)
-			close(s)
-			h.log.Warn("ended an event stream that fell behind")
+	if slices.Contains(channels, n.Channel) && len(h.streams) > 0 {
+		msg := format(n.Channel, n.Payload)
+		for s := range h.streams {
+			select {
+			case s <- msg:
+			default:
+				delete(h.streams, s)
+				close(s)
+				h.log.Warn("ended an event stream that fell behind")
+			}
 		}
 	}
+	for s := range h.subs {
+		select {
+		case s <- n:
+		default:
+			delete(h.subs, s)
+			close(s)
+			h.log.Warn("ended an event subscription that fell behind")
+		}
+	}
+}
+
+// Subscription receives every notification the hub hears, until it is
+// closed or the hub ends it: C is then closed. The hub ends every
+// subscription when it loses its listener, and one that falls too far
+// behind; its holder should end its own stream, as the session streams
+// end.
+type Subscription struct {
+	C <-chan Notification
+	h *Hub
+	c chan Notification
+}
+
+// Subscribe opens a subscription, or returns false while the hub isn't
+// listening.
+func (h *Hub) Subscribe() (*Subscription, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.listening {
+		return nil, false
+	}
+	c := make(chan Notification, backlog)
+	h.subs[c] = struct{}{}
+	return &Subscription{C: c, h: h, c: c}, true
+}
+
+// Close ends the subscription, unless the hub already did.
+func (s *Subscription) Close() {
+	s.h.mu.Lock()
+	defer s.h.mu.Unlock()
+	if _, ok := s.h.subs[s.c]; ok {
+		delete(s.h.subs, s.c)
+		close(s.c)
+	}
+}
+
+// KeepAlive is how often a stream should send something while idle, so
+// proxies keep it open.
+func (h *Hub) KeepAlive() time.Duration {
+	return h.keepAlive
 }
 
 // subscribe opens a stream, or returns false while the hub isn't listening.
@@ -269,9 +364,9 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, a *auth.Auth) {
 	}
 }
 
-// open reports how many streams are open. For tests.
+// open reports how many streams and subscriptions are open. For tests.
 func (h *Hub) open() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.streams)
+	return len(h.streams) + len(h.subs)
 }

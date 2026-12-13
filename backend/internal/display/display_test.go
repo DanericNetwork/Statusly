@@ -2,6 +2,7 @@ package display
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
+	"github.com/DanericNetwork/statusly/backend/internal/events"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -25,6 +27,8 @@ type env struct {
 	t    *testing.T
 	pool *pgxpool.Pool
 	srv  *httptest.Server
+	s    *Service
+	hub  *events.Hub
 }
 
 type browser struct {
@@ -38,7 +42,13 @@ func newEnv(t *testing.T) (*env, *browser) {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	e := &env{t: t, pool: dbtest.EmptyDB(t)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
-	s := New(e.pool, discard)
+	e.hub = events.New(e.pool, discard)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.hub.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	s := New(e.pool, discard).UseLive(e.hub)
+	e.s = s
 	mux := http.NewServeMux()
 	for _, routes := range []map[string]http.Handler{a.Routes(), s.Routes(a)} {
 		for pattern, h := range routes {
@@ -249,6 +259,7 @@ func TestValidation(t *testing.T) {
 	wantFields(t, b.do(http.MethodPost, "/api/displays", map[string]any{
 		"name": "TV", "slug": "tv", "dim_schedule": map[string]string{"start": "22:00", "end": "22:00", "time_zone": "UTC"},
 	}), "dim_schedule.end")
+	wantFields(t, b.do(http.MethodPost, "/api/displays", map[string]any{"name": "TV", "slug": "T"}), "slug")
 
 	got := b.do(http.MethodPost, "/api/displays", map[string]any{"name": "TV", "slug": "tv"})
 	want(t, got, http.StatusCreated)

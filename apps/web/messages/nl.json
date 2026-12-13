@@ -196,7 +196,8 @@
     "displayNameRequired": "Vul een naam in.",
     "displayNameTooLong": "Gebruik maximaal 100 tekens.",
     "dimTimeInvalid": "Gebruik een tijd zoals 22:00.",
-    "dimSameTime": "Kies een eindtijd die anders is dan de begintijd."
+    "dimSameTime": "Kies een eindtijd die anders is dan de begintijd.",
+    "slugReserved": "Dit adres is gereserveerd voor de schermlinks. Gebruik een ander."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -2120,5 +2121,49 @@
     "copy": "Kopiëren",
     "copied": "Gekopieerd.",
     "copyFailed": "Kopiëren lukte niet. Selecteer de tekst en kopieer hem zelf."
+  },
+  "Screen": {
+    "goneTitle": "Deze displaylink werkt niet meer",
+    "goneDescription": "Het display is verwijderd, of de link is ingetrokken of gewijzigd. Vraag een beheerder om een nieuwe link.",
+    "monitors": "Monitoren",
+    "servers": "Serveroverzicht",
+    "live": "Actueel",
+    "reconnecting": "Opnieuw verbinden",
+    "serverUsage": "CPU {cpu}% · Geheugen {memory}%"
+  },
+  "ScreenLinks": {
+    "publicLink": "Openbare link",
+    "publicLinkDescription": "Iedereen met deze link kan het display openen. Het toont alleen wat een openbare statuspagina zou tonen.",
+    "tokens": "Schermlinks",
+    "tokensDescription": "Geef elk scherm een eigen link. Een schermlink kan interne details tonen, zoals URL's, foutmeldingen en servermetrics. Trek een link in om het scherm direct te stoppen.",
+    "tokensPublicDescription": "Zolang het display openbaar is, tonen ook de schermlinks alleen de openbare weergave. Trek een link in om het scherm direct te stoppen.",
+    "label": "Naam",
+    "labelPlaceholder": "Tv in de lobby",
+    "create": "Link maken",
+    "labelRequired": "Vul een label in, bijvoorbeeld waar het scherm staat.",
+    "labelInvalid": "Vul een label in van hoogstens {max} tekens.",
+    "tooMany": "Een display kan hoogstens {max} links hebben. Trek er eerst een in.",
+    "createFailed": "De link kon niet worden gemaakt. Probeer het opnieuw.",
+    "madeTitle": "Link voor {label}",
+    "madeDescription": "Kopieer hem nu en open hem op het scherm. Hij wordt niet nog eens getoond.",
+    "madeLink": "Nieuwe schermlink",
+    "done": "Klaar",
+    "none": "Nog geen schermlinks.",
+    "created": "Gemaakt",
+    "lastUsed": "Laatst gebruikt",
+    "never": "Nooit",
+    "actions": "Acties",
+    "revoke": "Intrekken",
+    "revokeTitle": "De link voor {label} intrekken?",
+    "revokeDescription": "Het scherm dat hem gebruikt, toont het display direct niet meer. Dit kan niet ongedaan worden; maak een nieuwe link om het terug te halen.",
+    "cancel": "Annuleren",
+    "revoked": "De link voor {label} is ingetrokken.",
+    "revokeFailed": "De link kon niet worden ingetrokken. Probeer het opnieuw.",
+    "loadFailed": "De links konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "copy": "{what} kopiëren",
+    "open": "{what} openen",
+    "copied": "Gekopieerd.",
+    "copyFailed": "Kopiëren lukte niet. Selecteer de link en kopieer hem zelf."
   }
 }

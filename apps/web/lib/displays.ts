@@ -86,7 +86,9 @@ const slug = z
   .toLowerCase()
   .min(1, "slugRequired")
   .max(MAX_SLUG_LENGTH, "slugTooLong")
-  .regex(SLUG_PATTERN, "slugInvalid");
+  .regex(SLUG_PATTERN, "slugInvalid")
+  // The start of the screen links' path, /display/t/<token>.
+  .refine((s) => s !== "t", "slugReserved");
 
 const name = z.string().trim().min(1, "displayNameRequired").max(MAX_NAME_LENGTH, "displayNameTooLong");
 
@@ -200,4 +202,37 @@ export async function deleteDisplay(id: number): Promise<void> {
 // "groups.1.monitors.0.monitor_id" or "servers.2.agent_id".
 export async function saveContents(id: number, contents: ContentsInput): Promise<DisplayContents> {
   return change<DisplayContents>("PUT", `/api/displays/${id}/contents`, contents);
+}
+
+// A display token as the admin API shows it: never the token itself, which
+// is only shown once, when it is made. last_used_at is null before its
+// first use, and is kept to the minute or so.
+export type DisplayToken = { id: number; label: string; created_at: string; last_used_at: string | null };
+
+// Matches the backend's token limits in internal/display.
+export const MAX_TOKENS = 50;
+export const MAX_TOKEN_LABEL_LENGTH = 100;
+
+export async function listDisplayTokens(id: number): Promise<DisplayToken[]> {
+  return (await request<{ tokens: DisplayToken[] }>("GET", `/api/displays/${id}/tokens`)).tokens;
+}
+
+// Makes a token. secret is the token itself, the only time it is shown. A
+// 422 has fields.label; a 409 means the display has MAX_TOKENS already.
+export async function createDisplayToken(id: number, label: string): Promise<{ token: DisplayToken; secret: string }> {
+  return change<{ token: DisplayToken; secret: string }>("POST", `/api/displays/${id}/tokens`, { label });
+}
+
+// Revokes a token: screens that use it stop at once.
+export async function revokeDisplayToken(id: number, tokenId: number): Promise<void> {
+  await change<null>("DELETE", `/api/displays/${id}/tokens/${tokenId}`);
+}
+
+// The page a screen opens: a public display's link, or a token's.
+export function publicDisplayPath(slug: string): string {
+  return `/display/${encodeURIComponent(slug)}`;
+}
+
+export function tokenDisplayPath(secret: string): string {
+  return `/display/t/${encodeURIComponent(secret)}`;
 }

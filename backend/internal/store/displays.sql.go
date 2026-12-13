@@ -191,6 +191,31 @@ func (q *Queries) GetDisplay(ctx context.Context, id int64) (Display, error) {
 	return i, err
 }
 
+const getDisplayBySlug = `-- name: GetDisplayBySlug :one
+SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at FROM displays WHERE slug = $1
+`
+
+func (q *Queries) GetDisplayBySlug(ctx context.Context, slug string) (Display, error) {
+	row := q.db.QueryRow(ctx, getDisplayBySlug, slug)
+	var i Display
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Template,
+		&i.Access,
+		&i.Theme,
+		&i.LowPower,
+		&i.PixelShift,
+		&i.DimStart,
+		&i.DimEnd,
+		&i.DimTimeZone,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getDisplayForUpdate = `-- name: GetDisplayForUpdate :one
 SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at FROM displays WHERE id = $1 FOR UPDATE
 `
@@ -253,6 +278,193 @@ func (q *Queries) ListDisplayGroups(ctx context.Context, displayID int64) ([]Lis
 			&i.DisplayName,
 			&i.MonitorName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDisplayMonitorLocations = `-- name: ListDisplayMonitorLocations :many
+SELECT
+    l.monitor_id,
+    l.location,
+    a.name AS agent_name,
+    l.status,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    r.checked_at AS last_checked_at,
+    r.status AS last_status,
+    r.latency_ms AS last_latency_ms,
+    r.message AS last_message
+FROM display_monitors dm
+JOIN monitor_locations l ON l.monitor_id = dm.monitor_id
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE dm.display_id = $1
+ORDER BY l.monitor_id, l.location <> 'master', length(l.location), l.location
+`
+
+type ListDisplayMonitorLocationsRow struct {
+	MonitorID     int64
+	Location      string
+	AgentName     *string
+	Status        string
+	Offline       bool
+	LastCheckedAt *time.Time
+	LastStatus    *string
+	LastLatencyMs *int32
+	LastMessage   *string
+}
+
+// Each location of each monitor of a display with its state, whether it
+// is offline, the agent's name (NULL for the master) and the newest
+// result there. Ordered by monitor, then like ListMonitorLocationStatus.
+func (q *Queries) ListDisplayMonitorLocations(ctx context.Context, displayID int64) ([]ListDisplayMonitorLocationsRow, error) {
+	rows, err := q.db.Query(ctx, listDisplayMonitorLocations, displayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDisplayMonitorLocationsRow
+	for rows.Next() {
+		var i ListDisplayMonitorLocationsRow
+		if err := rows.Scan(
+			&i.MonitorID,
+			&i.Location,
+			&i.AgentName,
+			&i.Status,
+			&i.Offline,
+			&i.LastCheckedAt,
+			&i.LastStatus,
+			&i.LastLatencyMs,
+			&i.LastMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDisplayMonitorStates = `-- name: ListDisplayMonitorStates :many
+SELECT
+    g.id AS group_id,
+    g.name AS group_name,
+    dm.monitor_id,
+    dm.display_name,
+    m.name AS monitor_name,
+    m.type AS monitor_type,
+    m.config AS monitor_config,
+    m.status AS monitor_status,
+    m.status_since AS monitor_status_since,
+    r.checked_at AS last_checked_at,
+    r.latency_ms AS last_latency_ms,
+    r.message AS last_message
+FROM display_groups g
+LEFT JOIN display_monitors dm ON dm.group_id = g.id
+LEFT JOIN monitors m ON m.id = dm.monitor_id
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = dm.monitor_id
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE g.display_id = $1
+ORDER BY g.position, dm.position
+`
+
+type ListDisplayMonitorStatesRow struct {
+	GroupID            int64
+	GroupName          string
+	MonitorID          *int64
+	DisplayName        *string
+	MonitorName        *string
+	MonitorType        *string
+	MonitorConfig      []byte
+	MonitorStatus      *string
+	MonitorStatusSince *time.Time
+	LastCheckedAt      *time.Time
+	LastLatencyMs      *int32
+	LastMessage        *string
+}
+
+// A display's groups in order, each with its monitors in order: their
+// names, status, settings, and newest result from any location. A group
+// without monitors is one row with a NULL monitor. The settings are for
+// displays that may show internal details; the others leave them unread.
+func (q *Queries) ListDisplayMonitorStates(ctx context.Context, displayID int64) ([]ListDisplayMonitorStatesRow, error) {
+	rows, err := q.db.Query(ctx, listDisplayMonitorStates, displayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDisplayMonitorStatesRow
+	for rows.Next() {
+		var i ListDisplayMonitorStatesRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.GroupName,
+			&i.MonitorID,
+			&i.DisplayName,
+			&i.MonitorName,
+			&i.MonitorType,
+			&i.MonitorConfig,
+			&i.MonitorStatus,
+			&i.MonitorStatusSince,
+			&i.LastCheckedAt,
+			&i.LastLatencyMs,
+			&i.LastMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDisplayServerStates = `-- name: ListDisplayServerStates :many
+SELECT ds.agent_id, a.name AS agent_name, a.status AS agent_status
+FROM display_servers ds
+JOIN agents a ON a.id = ds.agent_id
+WHERE ds.display_id = $1
+ORDER BY ds.position
+`
+
+type ListDisplayServerStatesRow struct {
+	AgentID     int64
+	AgentName   string
+	AgentStatus string
+}
+
+// A display's servers in order, with their names and status.
+func (q *Queries) ListDisplayServerStates(ctx context.Context, displayID int64) ([]ListDisplayServerStatesRow, error) {
+	rows, err := q.db.Query(ctx, listDisplayServerStates, displayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDisplayServerStatesRow
+	for rows.Next() {
+		var i ListDisplayServerStatesRow
+		if err := rows.Scan(&i.AgentID, &i.AgentName, &i.AgentStatus); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -362,6 +574,18 @@ func (q *Queries) LockAgents(ctx context.Context, ids []int64) ([]int64, error) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const notifyDisplayChanged = `-- name: NotifyDisplayChanged :exec
+SELECT pg_notify('display_changed', $1::text)
+`
+
+// Tells the open display streams that a display changed: its settings or
+// contents, or that it is gone. A token_id in the payload names one token
+// that was revoked, and only its streams end.
+func (q *Queries) NotifyDisplayChanged(ctx context.Context, payload string) error {
+	_, err := q.db.Exec(ctx, notifyDisplayChanged, payload)
+	return err
 }
 
 const touchDisplay = `-- name: TouchDisplay :one

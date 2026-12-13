@@ -196,7 +196,8 @@
     "displayNameRequired": "Gib einen Namen ein.",
     "displayNameTooLong": "Verwende höchstens 100 Zeichen.",
     "dimTimeInvalid": "Verwende eine Uhrzeit wie 22:00.",
-    "dimSameTime": "Wähle ein anderes Ende als den Beginn."
+    "dimSameTime": "Wähle ein anderes Ende als den Beginn.",
+    "slugReserved": "Diese Adresse ist für die Bildschirm-Links reserviert. Verwende eine andere."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -2120,5 +2121,49 @@
     "copy": "Kopieren",
     "copied": "Kopiert.",
     "copyFailed": "Kopieren fehlgeschlagen. Markiere den Text und kopiere ihn selbst."
+  },
+  "Screen": {
+    "goneTitle": "Dieser Display-Link funktioniert nicht mehr",
+    "goneDescription": "Das Display wurde entfernt oder sein Link widerrufen oder geändert. Bitte einen Admin um einen neuen Link.",
+    "monitors": "Monitore",
+    "servers": "Server",
+    "live": "Live",
+    "reconnecting": "Verbindet erneut",
+    "serverUsage": "CPU {cpu} % · Speicher {memory} %"
+  },
+  "ScreenLinks": {
+    "publicLink": "Öffentlicher Link",
+    "publicLinkDescription": "Jeder mit diesem Link kann das Display öffnen. Es zeigt nur, was eine öffentliche Statusseite zeigen würde.",
+    "tokens": "Bildschirm-Links",
+    "tokensDescription": "Gib jedem Bildschirm einen eigenen Link. Ein Bildschirm-Link kann interne Details zeigen, etwa URLs, Fehlermeldungen und Servermetriken. Widerrufe einen Link, um seinen Bildschirm sofort zu stoppen.",
+    "tokensPublicDescription": "Solange das Display öffentlich ist, zeigen auch seine Bildschirm-Links nur die öffentliche Ansicht. Widerrufe einen Link, um seinen Bildschirm sofort zu stoppen.",
+    "label": "Bezeichnung",
+    "labelPlaceholder": "TV im Foyer",
+    "create": "Link erstellen",
+    "labelRequired": "Gib eine Bezeichnung ein, etwa wo der Bildschirm steht.",
+    "labelInvalid": "Gib eine Bezeichnung mit höchstens {max} Zeichen ein.",
+    "tooMany": "Ein Display kann höchstens {max} Links haben. Widerrufe zuerst einen.",
+    "createFailed": "Der Link konnte nicht erstellt werden. Versuche es noch einmal.",
+    "madeTitle": "Link für {label}",
+    "madeDescription": "Kopiere ihn jetzt und öffne ihn auf dem Bildschirm. Er wird nicht noch einmal angezeigt.",
+    "madeLink": "Neuer Bildschirm-Link",
+    "done": "Fertig",
+    "none": "Noch keine Bildschirm-Links.",
+    "created": "Erstellt",
+    "lastUsed": "Zuletzt verwendet",
+    "never": "Nie",
+    "actions": "Aktionen",
+    "revoke": "Widerrufen",
+    "revokeTitle": "Link für {label} widerrufen?",
+    "revokeDescription": "Der Bildschirm, der ihn verwendet, zeigt das Display sofort nicht mehr. Das lässt sich nicht rückgängig machen; erstelle einen neuen Link, um ihn zurückzuholen.",
+    "cancel": "Abbrechen",
+    "revoked": "Der Link für {label} ist widerrufen.",
+    "revokeFailed": "Der Link konnte nicht widerrufen werden. Versuche es noch einmal.",
+    "loadFailed": "Die Links konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "copy": "{what} kopieren",
+    "open": "{what} öffnen",
+    "copied": "Kopiert.",
+    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn selbst."
   }
 }

@@ -98,3 +98,80 @@ FROM display_servers ds
 JOIN agents a ON a.id = ds.agent_id
 WHERE ds.display_id = $1
 ORDER BY ds.position;
+
+-- name: GetDisplayBySlug :one
+SELECT * FROM displays WHERE slug = $1;
+
+-- name: NotifyDisplayChanged :exec
+-- Tells the open display streams that a display changed: its settings or
+-- contents, or that it is gone. A token_id in the payload names one token
+-- that was revoked, and only its streams end.
+SELECT pg_notify('display_changed', sqlc.arg(payload)::text);
+
+-- name: ListDisplayMonitorStates :many
+-- A display's groups in order, each with its monitors in order: their
+-- names, status, settings, and newest result from any location. A group
+-- without monitors is one row with a NULL monitor. The settings are for
+-- displays that may show internal details; the others leave them unread.
+SELECT
+    g.id AS group_id,
+    g.name AS group_name,
+    dm.monitor_id,
+    dm.display_name,
+    m.name AS monitor_name,
+    m.type AS monitor_type,
+    m.config AS monitor_config,
+    m.status AS monitor_status,
+    m.status_since AS monitor_status_since,
+    r.checked_at AS last_checked_at,
+    r.latency_ms AS last_latency_ms,
+    r.message AS last_message
+FROM display_groups g
+LEFT JOIN display_monitors dm ON dm.group_id = g.id
+LEFT JOIN monitors m ON m.id = dm.monitor_id
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = dm.monitor_id
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE g.display_id = $1
+ORDER BY g.position, dm.position;
+
+-- name: ListDisplayMonitorLocations :many
+-- Each location of each monitor of a display with its state, whether it
+-- is offline, the agent's name (NULL for the master) and the newest
+-- result there. Ordered by monitor, then like ListMonitorLocationStatus.
+SELECT
+    l.monitor_id,
+    l.location,
+    a.name AS agent_name,
+    l.status,
+    (l.location <> 'master' AND a.status IS DISTINCT FROM 'online')::boolean AS offline,
+    r.checked_at AS last_checked_at,
+    r.status AS last_status,
+    r.latency_ms AS last_latency_ms,
+    r.message AS last_message
+FROM display_monitors dm
+JOIN monitor_locations l ON l.monitor_id = dm.monitor_id
+LEFT JOIN agents a ON l.location <> 'master' AND a.id::text = l.location
+LEFT JOIN LATERAL (
+    SELECT c.id
+    FROM check_results c
+    WHERE c.monitor_id = l.monitor_id AND c.source = l.location
+    ORDER BY c.checked_at DESC
+    LIMIT 1
+) newest ON true
+LEFT JOIN check_results r ON r.id = newest.id
+WHERE dm.display_id = $1
+ORDER BY l.monitor_id, l.location <> 'master', length(l.location), l.location;
+
+-- name: ListDisplayServerStates :many
+-- A display's servers in order, with their names and status.
+SELECT ds.agent_id, a.name AS agent_name, a.status AS agent_status
+FROM display_servers ds
+JOIN agents a ON a.id = ds.agent_id
+WHERE ds.display_id = $1
+ORDER BY ds.position;

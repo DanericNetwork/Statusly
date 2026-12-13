@@ -35,8 +35,9 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/auth";
-import { getUpdates, needsAttention } from "@/lib/updates";
+import { getUpdates, needsAttention, type UpdateStatus } from "@/lib/updates";
 
+import { UpdateNotice } from "./update-notice";
 import { UserMenu } from "./user-menu";
 
 type Entry = {
@@ -94,28 +95,30 @@ function EntryList({ entries, flagged = [] }: { entries: Entry[]; flagged?: stri
   );
 }
 
-// useUpdateFlag reports whether Updates has something for an admin: a new
-// release, or agents behind. The master asks GitHub at most every few
-// hours, so asking it once per page load is cheap.
-function useUpdateFlag(isAdmin: boolean): boolean {
-  const [flag, setFlag] = useState(false);
+// useUpdateStatus reads the update status for an admin, to mark Updates
+// and show the update notice; null for members and until it arrives. The
+// master asks GitHub at most every few hours, so reading it once per page
+// load is cheap.
+function useUpdateStatus(isAdmin: boolean): UpdateStatus | null {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
   useEffect(() => {
     if (!isAdmin) return;
     let live = true;
     getUpdates().then(
-      (status) => live && setFlag(needsAttention(status)),
+      (s) => live && setStatus(s),
       () => {},
     );
     return () => {
       live = false;
     };
   }, [isAdmin]);
-  return flag;
+  return status;
 }
 
 export function AppSidebar({ role, siteName }: { role: Role; siteName: string }) {
   const t = useTranslations("Sidebar");
-  const updateFlag = useUpdateFlag(role === "admin");
+  const updates = useUpdateStatus(role === "admin");
+  const updateFlag = updates !== null && needsAttention(updates);
 
   return (
     <Sidebar collapsible="icon">
@@ -147,7 +150,8 @@ export function AppSidebar({ role, siteName }: { role: Role; siteName: string })
           </SidebarGroup>
         )}
       </SidebarContent>
-      <SidebarFooter className="p-3">
+      <SidebarFooter className="gap-2 p-3">
+        <UpdateNotice status={updates} />
         <UserMenu />
       </SidebarFooter>
       <SidebarRail />

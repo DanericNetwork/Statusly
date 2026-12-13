@@ -31,7 +31,8 @@
     "agents": "Agenten",
     "transfer": "Verhuizen",
     "updates": "Bijwerken",
-    "needsAttention": "Vraagt aandacht"
+    "needsAttention": "Vraagt aandacht",
+    "updateAvailable": "Update beschikbaar"
   },
   "UserMenu": {
     "label": "Je account",

@@ -15,7 +15,7 @@ type Answer = { status: number; body: unknown };
 
 // A backend whose /api/auth/me answers with the current `me`.
 function mockBackend(initial: typeof ADMIN | null) {
-  const backend = { me: initial, siteName: "Statusly", moving: false, movedTo: "", sameUrl: false };
+  const backend = { me: initial, siteName: "Statusly", moving: false, movedTo: "", sameUrl: false, updates: null as unknown };
   const fetchMock = vi.fn(async (url: string): Promise<Response> => {
     const answers: Record<string, Answer> = {
       "/api/auth/me": backend.me
@@ -35,12 +35,31 @@ function mockBackend(initial: typeof ADMIN | null) {
           : { moving: false },
       },
       "/api/auth/logout": { status: 200, body: { csrf_token: "t2" } },
+      ...(backend.updates ? { "/api/admin/updates": { status: 200, body: backend.updates } } : {}),
     };
     const answer = answers[url] ?? { status: 404, body: {} };
     return new Response(JSON.stringify(answer.body), { status: answer.status });
   });
   vi.stubGlobal("fetch", fetchMock);
   return { backend, fetchMock };
+}
+
+function updates(over: Record<string, unknown>) {
+  return {
+    current: "v0.1.0",
+    current_release: true,
+    check_enabled: true,
+    latest: { tag: "v0.2.0", name: "v0.2.0", notes: "", url: "", published_at: "", prerelease: false },
+    update_available: false,
+    checked_at: null,
+    check_error: "",
+    changelog: [],
+    target: "v0.2.0",
+    agents: [],
+    outdated_agents: 0,
+    repo_url: "",
+    ...over,
+  };
 }
 
 function setVisibility(state: DocumentVisibilityState) {
@@ -77,6 +96,36 @@ describe("AppShell", () => {
     expect(await screen.findByRole("link", { name: "Monitors" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+  });
+
+  it("shows admins an update notice while the master is behind", async () => {
+    const { backend } = mockBackend(ADMIN);
+    backend.updates = updates({ update_available: true });
+    renderWithProviders(<AppShell>page</AppShell>);
+
+    const notice = await screen.findByRole("link", { name: /Update available/ });
+    expect(notice).toHaveAttribute("href", "/admin/updates");
+    expect(notice).toHaveTextContent("v0.1.0 → v0.2.0");
+  });
+
+  it("shows no update notice for agents behind only", async () => {
+    const { backend, fetchMock } = mockBackend(ADMIN);
+    backend.updates = updates({ update_available: false, outdated_agents: 2 });
+    renderWithProviders(<AppShell>page</AppShell>);
+
+    expect(await screen.findByLabelText("Needs attention")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain("/api/admin/updates");
+    expect(screen.queryByRole("link", { name: /Update available/ })).not.toBeInTheDocument();
+  });
+
+  it("never asks members about updates", async () => {
+    const { backend, fetchMock } = mockBackend(MEMBER);
+    backend.updates = updates({ update_available: true });
+    renderWithProviders(<AppShell>page</AppShell>);
+
+    expect(await screen.findByText("page")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/api/admin/updates");
+    expect(screen.queryByRole("link", { name: /Update available/ })).not.toBeInTheDocument();
   });
 
   it("shows the site's name in the sidebar and follows changes", async () => {

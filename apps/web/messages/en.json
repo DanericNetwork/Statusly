@@ -31,7 +31,8 @@
     "agents": "Agents",
     "transfer": "Transfer",
     "updates": "Updates",
-    "needsAttention": "Needs attention"
+    "needsAttention": "Needs attention",
+    "updateAvailable": "Update available"
   },
   "UserMenu": {
     "label": "Your account",

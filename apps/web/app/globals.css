@@ -327,6 +327,13 @@
   opacity: 0.45;
   filter: grayscale(1);
 }
+/* The dim schedule (lib/burn-in.ts): a dark veil over the whole screen,
+   cheaper to blend than a filter on everything under it. It comes and goes
+   at once: a problem must not fade in. */
+.screen-dim {
+  background: black;
+  opacity: 0.65;
+}
 /* Low-power mode: nothing moves. */
 .screen[data-low-power] *,
 .screen[data-low-power] *::before,

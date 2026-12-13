@@ -1477,6 +1477,11 @@ A screen opens a display without signing in: by its public link, `/display/{slug
 
 A token display's servers carry `latest`, `breaches`, `thresholds` (the server monitor's, or `null`) and `monitors` (`{"name", "status"}`: those that run on the server and the one that checks its host). A screen reads its data again after a `server` or `server_sample` event, at most every 10 seconds.
 
+**Burn-in protection** (`lib/burn-in.ts`, applied by `components/display/screen-shell.tsx` for every template). Both follow the wall clock, so every screen of a display does the same.
+
+* **Pixel shift** moves the whole page one pixel on each axis every 3 minutes, over an area of 5 by 7 pixels, back where it began after 72 minutes. It is a CSS transform, so it costs no layout work; the few pixels that move out of the screen are clipped.
+* **The dim schedule** lays a dark veil over the screen during its hours, in the schedule's time zone, but only while everything is up: no open incident, no monitor down or degraded, no server offline and, on a token display, no server in the red. Stale data counts as not up. A new problem lifts the veil on the render that brings it, without a fade.
+
 ### The server wall
 
 `components/display/server-wall.tsx` shows one tile per server: its agent's status (with how long ago it was last seen when offline), CPU, memory and the fullest disk, a CPU trend (not in low-power mode) and its monitors. A metric is red past the server monitor's threshold and amber within 10 points below it; a threshold that is off colours nothing. Offline servers come first, then red ones: a metric past a threshold (load too) or a monitor that is down. The banner speaks of the servers, not of the display's monitors. The rules are in `lib/server-wall.ts`.

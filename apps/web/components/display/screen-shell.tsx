@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import { useDuration } from "@/hooks/use-duration";
+import { dimmed, pixelShift } from "@/lib/burn-in";
 import type { OverallStatus } from "@/lib/public-status";
 import { isStale } from "@/lib/screen-layout";
 import type { AnyScreen } from "@/lib/screens";
@@ -88,28 +89,44 @@ export function ScreenShell({
   const stale = now !== null && isStale(checkedAt, now);
   const lowPower = screen.display.low_power;
   const { tone, Icon } = BANNER[screen.status] ?? BANNER.unknown;
+  // Burn-in protection (lib/burn-in.ts) follows the same 5-second clock: a
+  // shift step or the start of the dim hours shows within seconds, and a
+  // new problem brightens the screen on the render that brings it.
+  const shift = now !== null && screen.display.pixel_shift ? pixelShift(now) : null;
+  const dim = now !== null && dimmed(screen, now, stale);
 
   return (
     <div
-      className="screen relative flex h-svh w-full flex-col overflow-hidden"
+      className="screen relative h-svh w-full overflow-hidden"
       data-stale={stale || undefined}
       data-low-power={lowPower || undefined}
+      data-dimmed={dim || undefined}
     >
-      {!bare && (
-        <header className={cn("flex items-center gap-[0.8em] border-b-[0.25em] px-[1.2em] py-[0.6em]", tone)} data-overall={screen.status}>
-          <Icon className="size-[2.4em] shrink-0" aria-hidden />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <p className="truncate text-[2.2em] leading-tight font-semibold">{overall(screen.status)}</p>
-            <h1 className="truncate text-[1.1em] text-foreground/80">{screen.display.name}</h1>
-          </div>
-          <Clock />
-        </header>
-      )}
+      {/* What pixel shift moves: a transform only, so no layout work. The
+          root clips the few pixels that move out of it. */}
+      <div
+        className="screen-frame relative flex h-full w-full flex-col"
+        data-testid="screen-frame"
+        style={shift ? { transform: `translate(${shift.x}px, ${shift.y}px)` } : undefined}
+      >
+        {!bare && (
+          <header className={cn("flex items-center gap-[0.8em] border-b-[0.25em] px-[1.2em] py-[0.6em]", tone)} data-overall={screen.status}>
+            <Icon className="size-[2.4em] shrink-0" aria-hidden />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <p className="truncate text-[2.2em] leading-tight font-semibold">{overall(screen.status)}</p>
+              <h1 className="truncate text-[1.1em] text-foreground/80">{screen.display.name}</h1>
+            </div>
+            <Clock />
+          </header>
+        )}
 
-      <main className="screen-body flex min-h-0 flex-1 flex-col">{children}</main>
+        <main className="screen-body flex min-h-0 flex-1 flex-col">{children}</main>
 
-      <Footer live={live} checkedAt={checkedAt} lowPower={lowPower} />
-      {stale && now !== null && <StaleMarker checkedAt={checkedAt} now={now} />}
+        <Footer live={live} checkedAt={checkedAt} lowPower={lowPower} />
+        {stale && now !== null && <StaleMarker checkedAt={checkedAt} now={now} />}
+      </div>
+      {/* Over everything, the edges pixel shift uncovers too. */}
+      {dim && <div className="screen-dim pointer-events-none absolute inset-0" data-testid="screen-dim" aria-hidden />}
     </div>
   );
 }

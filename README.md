@@ -261,8 +261,9 @@ Without `TEST_DATABASE_URL`, `make check` skips the database tests. Set it as in
 
 ## CI
 
-`.github/workflows/ci.yml` runs every check. It never runs on a push or a pull request: run it by hand, or let a release run it.
+`.github/workflows/ci.yml` runs every check. It runs on every pull request, so a failing check shows up before the merge; you can also run it by hand, and a release runs it too.
 
+* **On a pull request.** Each push to the pull request starts a new run and cancels the run before it. To block merges until CI passes, make the **CI** checks required in the branch protection for `main`.
 * **By hand.** In GitHub, open Actions, pick **CI**, then **Run workflow**. Or run `gh workflow run ci.yml --ref main`, then `gh run watch`.
 * **From a release.** `release.yml` calls it with `workflow_call` before it builds any image (see [Deploys](#deploys)).
 * **Jobs.** Each job runs one `make check-*` target, so CI and `make check` can't drift apart. The Backend job runs the tests against a Postgres 16 service container through `TEST_DATABASE_URL`. The Web job installs with `pnpm install --frozen-lockfile`, so a stale `pnpm-lock.yaml` fails it.

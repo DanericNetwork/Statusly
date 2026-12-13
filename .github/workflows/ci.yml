@@ -1,14 +1,22 @@
 # Every check, in three jobs. Each job runs a `make check-*` target, so CI and
-# `make check` stay the same. Runs by hand or when release.yml calls it, never
-# on push or pull request.
+# `make check` stay the same. Runs on every pull request, by hand, and when
+# release.yml calls it, so a failing check shows up before a merge, not at
+# release time.
 name: CI
 
 on:
+  pull_request:
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
+
+# A new push to a pull request cancels the run for the push before it. Runs by
+# hand or from a release each get their own group.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   scripts-and-config:

@@ -39,19 +39,24 @@ const configUsage = `Usage:
 // Both are safe while serve runs: an export reads one snapshot, and an
 // import writes in one transaction, like the editors do.
 func configCommand(args []string, logger *slog.Logger, getenv func(string) string, stdout io.Writer) error {
-	if len(args) == 0 {
+	var cmd string
+	var rest []string
+	if len(args) > 0 {
+		cmd, rest = args[0], args[1:]
+	}
+	if cmd == "" {
 		return &usageError{msg: "config: name export or import\n\n" + configUsage}
 	}
-	switch args[0] {
+	switch cmd {
 	case "export":
-		return configExport(args[1:], getenv, stdout)
+		return configExport(rest, getenv, stdout)
 	case "import":
-		return configImport(args[1:], logger, getenv, stdout)
+		return configImport(rest, logger, getenv, stdout)
 	case "help", "-h", "--help":
 		_, _ = fmt.Fprint(stdout, configUsage)
 		return nil
 	}
-	return &usageError{msg: fmt.Sprintf("config: unknown command %q\n\n%s", args[0], configUsage)}
+	return &usageError{msg: fmt.Sprintf("config: unknown command %q\n\n%s", cmd, configUsage)}
 }
 
 // configDeps opens the database and the services an import writes

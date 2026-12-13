@@ -22,8 +22,19 @@ import (
 //     maintenance, monitor_down}.
 //   - server_sample (token displays only): a server sent new metrics; the
 //     screen reads them with the data. {key, checked_at}.
+//   - notices: an incident or a maintenance window changed; the screen
+//     reads the data again for its incidents and maintenance. {}.
 //   - changed: the display changed or the token was revoked; the stream
 //     ends.
+//   - ping: the keep-alive, every 25 s. {}.
+
+// The channels of incident and maintenance window writes (internal/incident,
+// internal/maintenance). Their payloads are empty: the screens read their
+// notices again, as which displays a change concerns isn't known here.
+const (
+	incidentsChannel   = "incidents_changed"
+	maintenanceChannel = "maintenance_changed"
+)
 
 // filter turns the hub's notifications into a display's events: only those
 // of its monitors and servers, named by their keys, with what its access
@@ -163,6 +174,11 @@ func (f *filter) apply(n events.Notification) (name string, data []byte, end boo
 			return "", nil, false
 		}
 		return "changed", []byte("{}"), true
+	case incidentsChannel, maintenanceChannel:
+		if len(f.monitors) == 0 {
+			return "", nil, false
+		}
+		return "notices", []byte("{}"), false
 	case "monitor_state":
 		var m monitorNotice
 		if json.Unmarshal([]byte(n.Payload), &m) != nil {

@@ -2129,7 +2129,18 @@
     "servers": "Serveroverzicht",
     "live": "Actueel",
     "reconnecting": "Opnieuw verbinden",
-    "serverUsage": "CPU {cpu}% · Geheugen {memory}%"
+    "serverUsage": "CPU {cpu}% · Geheugen {memory}%",
+    "lastUpdated": "Bijgewerkt {time}",
+    "lowPower": "Energiebesparende modus",
+    "stale": "Niet live: al {age} geen update. Opnieuw verbinden…",
+    "empty": "Er staat nog niets op dit scherm.",
+    "notices": "Incidenten en onderhoud",
+    "incident": "Lopend incident",
+    "incidentSince": "Sinds {time}",
+    "since": "al {duration}",
+    "more": "{count, plural, one {nog #} other {nog #}}",
+    "maintenanceUntil": "Bezig tot {time}",
+    "maintenanceFrom": "Gepland {from} – {to}"
   },
   "ScreenLinks": {
     "publicLink": "Openbare link",

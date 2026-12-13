@@ -288,6 +288,91 @@ func (q *Queries) ListDisplayGroups(ctx context.Context, displayID int64) ([]Lis
 	return items, nil
 }
 
+const listDisplayIncidentMonitors = `-- name: ListDisplayIncidentMonitors :many
+SELECT im.incident_id, im.monitor_id
+FROM incident_monitors im
+WHERE im.incident_id = ANY($1::bigint[])
+    AND im.monitor_id IN (SELECT monitor_id FROM display_monitors WHERE display_id = $2)
+ORDER BY im.incident_id, im.monitor_id
+`
+
+type ListDisplayIncidentMonitorsParams struct {
+	IncidentIds []int64
+	DisplayID   int64
+}
+
+// Which of a display's monitors each incident in incident_ids affects.
+func (q *Queries) ListDisplayIncidentMonitors(ctx context.Context, arg ListDisplayIncidentMonitorsParams) ([]IncidentMonitor, error) {
+	rows, err := q.db.Query(ctx, listDisplayIncidentMonitors, arg.IncidentIds, arg.DisplayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IncidentMonitor
+	for rows.Next() {
+		var i IncidentMonitor
+		if err := rows.Scan(&i.IncidentID, &i.MonitorID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDisplayIncidents = `-- name: ListDisplayIncidents :many
+SELECT i.id, i.title, i.impact, i.status, i.started_at, i.resolved_at, i.created_at, i.updated_at
+FROM incidents i
+WHERE i.resolved_at IS NULL
+    AND EXISTS (
+        SELECT 1 FROM incident_monitors im
+        JOIN display_monitors dm ON dm.monitor_id = im.monitor_id
+        WHERE im.incident_id = i.id AND dm.display_id = $1
+    )
+    AND (NOT $2::boolean
+        OR EXISTS (SELECT 1 FROM incident_status_pages isp WHERE isp.incident_id = i.id))
+ORDER BY i.started_at DESC, i.id DESC
+`
+
+type ListDisplayIncidentsParams struct {
+	DisplayID     int64
+	PublishedOnly bool
+}
+
+// The open incidents that affect a monitor on a display, the latest to
+// start on top. A public display shows only those published on a status
+// page, as nothing else about them is public.
+func (q *Queries) ListDisplayIncidents(ctx context.Context, arg ListDisplayIncidentsParams) ([]Incident, error) {
+	rows, err := q.db.Query(ctx, listDisplayIncidents, arg.DisplayID, arg.PublishedOnly)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Incident
+	for rows.Next() {
+		var i Incident
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Impact,
+			&i.Status,
+			&i.StartedAt,
+			&i.ResolvedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDisplayMonitorLocations = `-- name: ListDisplayMonitorLocations :many
 SELECT
     l.monitor_id,
@@ -536,6 +621,46 @@ func (q *Queries) ListDisplays(ctx context.Context) ([]Display, error) {
 			&i.DimTimeZone,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLatestIncidentUpdates = `-- name: ListLatestIncidentUpdates :many
+SELECT DISTINCT ON (incident_id) incident_id, status, message, created_at
+FROM incident_updates
+WHERE incident_id = ANY($1::bigint[])
+ORDER BY incident_id, created_at DESC, id DESC
+`
+
+type ListLatestIncidentUpdatesRow struct {
+	IncidentID int64
+	Status     string
+	Message    string
+	CreatedAt  time.Time
+}
+
+// The newest update of each incident in incident_ids, without its author.
+func (q *Queries) ListLatestIncidentUpdates(ctx context.Context, incidentIds []int64) ([]ListLatestIncidentUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, listLatestIncidentUpdates, incidentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLatestIncidentUpdatesRow
+	for rows.Next() {
+		var i ListLatestIncidentUpdatesRow
+		if err := rows.Scan(
+			&i.IncidentID,
+			&i.Status,
+			&i.Message,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

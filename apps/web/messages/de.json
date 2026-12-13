@@ -2129,7 +2129,18 @@
     "servers": "Server",
     "live": "Live",
     "reconnecting": "Verbindet erneut",
-    "serverUsage": "CPU {cpu} % · Speicher {memory} %"
+    "serverUsage": "CPU {cpu} % · Speicher {memory} %",
+    "lastUpdated": "Aktualisiert {time}",
+    "lowPower": "Energiesparmodus",
+    "stale": "Nicht live: seit {age} kein Update. Verbindung wird wiederhergestellt…",
+    "empty": "Auf diesem Display ist noch nichts.",
+    "notices": "Vorfälle und Wartung",
+    "incident": "Offener Vorfall",
+    "incidentSince": "Seit {time}",
+    "since": "seit {duration}",
+    "more": "{count, plural, one {# weiterer} other {# weitere}}",
+    "maintenanceUntil": "Läuft bis {time}",
+    "maintenanceFrom": "Geplant {from} – {to}"
   },
   "ScreenLinks": {
     "publicLink": "Öffentlicher Link",

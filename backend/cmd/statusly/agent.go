@@ -50,6 +50,9 @@ Settings (environment):
   STATUSLY_MASTER_URL        the master's URL for enroll when --master is left
                              out; once enrolled, the URL in the state
                              directory wins (the agent follows a move there)
+  STATUSLY_AGENT_TOKEN       an enrollment token for run: it enrolls with
+                             STATUSLY_MASTER_URL first when it has no
+                             credential or the master refuses it
   STATUSLY_AGENT_STATE_DIR   credential, result buffer and heartbeat
                              (default /var/lib/statusly-agent)
   STATUSLY_AGENT_BUFFER_DAYS keep results at most this many days while the
@@ -181,6 +184,13 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 			}
 			opts.HostHostname = hostHostname(getenv)
 			return agent.RunBuiltin(ctx, opts, master)
+		}
+		if token := strings.TrimSpace(getenv(agent.TokenEnv)); token != "" {
+			master := getenv(agent.MasterURLEnv)
+			if master == "" {
+				return &usageError{msg: agent.TokenEnv + " needs " + agent.MasterURLEnv + ": the master's URL to enroll with"}
+			}
+			return agent.RunWithToken(ctx, opts, master, token)
 		}
 		return agent.Run(ctx, opts)
 	case "healthcheck":

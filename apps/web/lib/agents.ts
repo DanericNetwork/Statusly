@@ -214,6 +214,9 @@ export function newEnrollmentToken(id: Agent["id"]): Promise<WithEnrollment> {
 // workflow attaches them.
 const RELEASE = "https://github.com/DanericNetwork/Statusly/releases/latest/download";
 
+// Where the release workflow pushes the Helm charts.
+const AGENT_CHART = "oci://ghcr.io/danericnetwork/charts/statusly-agent";
+
 // A word for a POSIX shell: as it is when it is plain, else in single quotes.
 export function shellWord(value: string): string {
   if (/^[A-Za-z0-9:/._-]+$/.test(value)) return value;
@@ -238,5 +241,17 @@ export function dockerCommand(enrollment: Enrollment): string {
     `curl -fsSLo compose.yml ${RELEASE}/agent-compose.yml`,
     `docker compose run --rm statusly-agent agent enroll ${enrollFlags(enrollment)}`,
     "docker compose up -d",
+  ].join("\n");
+}
+
+// Installs the agent's Helm chart (deploy/helm/statusly-agent), or gives an
+// installed one its new token and keeps its other values. One release is one
+// agent. --set-string, so Helm never reads a token as a number.
+export function kubernetesCommand(enrollment: Enrollment): string {
+  return [
+    `helm upgrade --install statusly-agent ${AGENT_CHART} \\`,
+    "  --namespace statusly-agent --create-namespace --reset-then-reuse-values \\",
+    `  --set-string masterUrl=${shellWord(enrollment.master_url)} \\`,
+    `  --set-string token=${shellWord(enrollment.token)}`,
   ].join("\n");
 }

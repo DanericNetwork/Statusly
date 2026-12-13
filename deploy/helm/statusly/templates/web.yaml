@@ -1,0 +1,80 @@
+{{- $name := include "statusly.name" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-web
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "statusly.selector" (list . "web") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "statusly.selector" (list . "web") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The image's "node" user.
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "statusly.scheduling" . | nindent 6 }}
+      containers:
+        - name: web
+          image: {{ .Values.image.web }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: BACKEND_URL
+              value: http://{{ $name }}-backend:8080
+            # Next.js listens on HOSTNAME, which Kubernetes sets to the pod's
+            # name.
+            - name: HOSTNAME
+              value: 0.0.0.0
+          # The manifest is served without the setup gate or the backend.
+          startupProbe:
+            httpGet:
+              path: /manifest.webmanifest
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /manifest.webmanifest
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /manifest.webmanifest
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-web
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "statusly.selector" (list . "web") | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

@@ -76,6 +76,13 @@ export const AGENT_LINUX_COMMAND = `curl -fsSL ${RELEASES}/latest/download/insta
 // In the agent's directory, next to its compose.yml.
 export const AGENT_DOCKER_COMMAND = "docker compose pull && docker compose up -d";
 
+// The Helm releases, under the names docs/kubernetes.md gives them. Without
+// --version they go to the newest full release.
+export const KUBERNETES_COMMAND = [
+  "helm upgrade statusly oci://ghcr.io/danericnetwork/charts/statusly -n statusly --reset-then-reuse-values",
+  "helm upgrade statusly-agent oci://ghcr.io/danericnetwork/charts/statusly-agent -n statusly-agent --reset-then-reuse-values",
+].join("\n");
+
 // GitHub's generated release notes end lines with bare URLs ("by @me in
 // https://github.com/…/pull/63"), which GitHub links but plain Markdown
 // doesn't. linkifyNotes links them as GitHub shows them: a pull request or

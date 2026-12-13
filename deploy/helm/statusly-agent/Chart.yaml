@@ -1,0 +1,12 @@
+apiVersion: v2
+name: statusly-agent
+description: A Statusly agent, which runs monitors from where it is installed.
+type: application
+home: https://github.com/DanericNetwork/Statusly
+sources:
+  - https://github.com/DanericNetwork/Statusly
+# The release workflow sets both to the release's tag; a checkout follows the
+# newest release.
+version: 0.0.0
+appVersion: latest
+kubeVersion: ">=1.25.0-0"

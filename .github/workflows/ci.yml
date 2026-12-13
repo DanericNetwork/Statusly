@@ -25,11 +25,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # shellcheck and Docker with compose come with the runner.
+      # shellcheck, Docker with compose and Helm come with the runner.
       - name: shellcheck
         run: make check-scripts
       - name: Compose files and Caddyfile
         run: make check-config
+      - name: Helm charts
+        run: make check-charts
 
   backend:
     name: Backend

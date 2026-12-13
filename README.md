@@ -1,6 +1,6 @@
 # Statusly
 
-Statusly runs on one server with docker compose: a Go backend, a Next.js web app, Caddy in front and Postgres for all data.
+Statusly runs on one server with docker compose: a Go backend, a Next.js web app, Caddy in front and Postgres for all data. It also runs on Kubernetes, with a Helm chart for the master and one for agents: see [`docs/kubernetes.md`](docs/kubernetes.md).
 
 ## Layout
 
@@ -114,6 +114,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   Dockerfile           production image: serve, and agents with `agent run`
 scripts/               server bootstrap, backups, restore drill, install-agent.sh (an agent as a systemd service)
 deploy/agent/          compose.yml: an agent in Docker
+deploy/helm/           Helm charts: statusly (the master) and statusly-agent
 docs/                  deploy and server-move guides, the status page CSS hooks, and the JSON Schema of the config file
 .github/workflows/     CI checks and image releases
 docker-compose.yml     production stack
@@ -131,6 +132,7 @@ Makefile               backend tasks, dev stack, checks, images and the agent's 
 * [golangci-lint](https://golangci-lint.run) v2, for `make lint` and `make fmt`.
 * [ShellCheck](https://www.shellcheck.net), for `make check`.
 * Docker with the compose plugin, for the dev stack and `make check`.
+* [Helm](https://helm.sh) 3.14 or newer, for `make check`.
 
 ## Common tasks
 
@@ -159,7 +161,7 @@ Run `make help` to list every target.
 | Release | `gh release create v1.2.3 --target main --generate-notes` (see [Deploys](#deploys)) |
 | Deploy on the server | `git pull && docker compose pull && docker compose up -d` (see [Deploys](#deploys)) |
 | Run what CI runs | `make check` |
-| Run one CI job | `make check-scripts`, `make check-config`, `make check-backend`, `make check-web` |
+| Run one CI job | `make check-scripts`, `make check-config`, `make check-charts`, `make check-backend`, `make check-web` |
 | Lint, typecheck, test or build the web app | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 
 ## Web app
@@ -257,6 +259,7 @@ The `Caddyfile` serves both the dev stack and production, so it holds no dev-onl
 | -- | -- | -- |
 | `make check-scripts` | Scripts and config | shellcheck on every `*.sh` file |
 | `make check-config` | Scripts and config | `docker compose config --quiet` on every compose file, with dummy values for the required settings, and `caddy validate` on the `Caddyfile` with and without `SITE_ADDRESS` |
+| `make check-charts` | Scripts and config | `helm lint` and `helm template` on both charts in `deploy/helm` |
 | `make check-backend` | Backend | golangci-lint, `sqlc diff` (fails when the store code is out of date) and the Go tests |
 | `make check-web` | Web | `pnpm lint`, `pnpm typecheck` and `pnpm test` |
 
@@ -1601,6 +1604,7 @@ Settings (environment):
 
 | Variable | Default | What it does |
 | -- | -- | -- |
+| `STATUSLY_AGENT_TOKEN` | | An enrollment token for `agent run`: with `STATUSLY_MASTER_URL`, it enrolls first when it has no credential or the master refuses it. The [Helm chart](docs/kubernetes.md#agents) uses it |
 | `STATUSLY_AGENT_STATE_DIR` | `/var/lib/statusly-agent` | Where the credential, buffer and heartbeat live |
 | `STATUSLY_MASTER_URL` | | The master's URL for `agent enroll` when `--master` is left out. Once enrolled, the URL in `credential.json` wins, since the agent may have followed a move; `agent run` logs a warning when the two differ |
 | `STATUSLY_AGENT_BUFFER_DAYS` | `7` | The oldest results kept while the master is unreachable, in days |
@@ -1662,6 +1666,8 @@ docker compose up -d
 
 `IMAGE_TAG` in that `.env` pins a release (default `latest`) and `LOG_LEVEL` sets the log level; add other [settings](#running-an-agent) under `environment`. Update with `docker compose pull && docker compose up -d`. Uninstall with `docker compose down --volumes` (the volume holds the credential), then revoke the agent.
 
+**Kubernetes.** The chart `statusly-agent` installs an agent with one `helm` command; see [`docs/kubernetes.md`](docs/kubernetes.md#agents).
+
 **Release files.** `make agent-binaries VERSION=v1.2.3` builds what a release carries for agents into `dist/`: `statusly-linux-amd64` and `statusly-linux-arm64` (static, `CGO_ENABLED=0`), `install-agent.sh`, `agent-compose.yml` and `SHA256SUMS`. The release workflow attaches them, and the commands above download them from the newest release. GitHub serves them, and the image, only to signed-in users while the repository is private: then point `--download-url` at a copy of `dist/`, and `docker login ghcr.io` with a `read:packages` token.
 
 ### The built-in agent
@@ -1701,7 +1707,7 @@ An agent stopping says nothing about its server: the server may be down, or only
 
 ### The agents page
 
-`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired; an agent with local alerts on shows a **Local alerts** badge, so it is clear which agents hold channel secrets. **Add agent** asks for a name, then shows the token once with the commands to copy: the install script's for a Linux service (the default) and the compose commands for Docker (see [Installing an agent](#installing-an-agent)). Each row's menu makes a new enrollment token, renames the agent, sets its local alerts, sets whether it is publicly reachable, shows its history, or revokes it after asking (its monitors move to this server). **Publicly reachable** opens a dialog with a switch, the check (ping, TCP port or HTTP URL; the address starts as the one the agent last called from) and the places to check from (this server and other enrolled agents). An agent with the check shows a **Host reachable**, **Host unreachable** or **Checking host** badge next to its status, which follows the check's `monitor_state` events; the [server pages](#servers) show it too, next to an offline agent's status. **History** lists the agent's events with the check's message. **Local alerts** opens a dialog with a warning that the channels' secrets are copied to the agent's server, a switch, and the channels to pick from (a channel that is off is marked so); it can't be turned on without a channel. The status follows `agent_state` events live, and the list is read again on every reconnect of the event stream. The sidebar links to it for admins only.
+`/admin/agents` in the web app (`app/(app)/admin/agents/`) lists every agent with its status, when it was last seen, its version and host (hostname, OS and architecture). A pending agent shows until when its token is valid, or that it expired; an agent with local alerts on shows a **Local alerts** badge, so it is clear which agents hold channel secrets. **Add agent** asks for a name, then shows the token once with the commands to copy: the install script's for a Linux service (the default), the compose commands for Docker and the Helm command for Kubernetes (see [Installing an agent](#installing-an-agent)). Each row's menu makes a new enrollment token, renames the agent, sets its local alerts, sets whether it is publicly reachable, shows its history, or revokes it after asking (its monitors move to this server). **Publicly reachable** opens a dialog with a switch, the check (ping, TCP port or HTTP URL; the address starts as the one the agent last called from) and the places to check from (this server and other enrolled agents). An agent with the check shows a **Host reachable**, **Host unreachable** or **Checking host** badge next to its status, which follows the check's `monitor_state` events; the [server pages](#servers) show it too, next to an offline agent's status. **History** lists the agent's events with the check's message. **Local alerts** opens a dialog with a warning that the channels' secrets are copied to the agent's server, a switch, and the channels to pick from (a channel that is off is marked so); it can't be turned on without a channel. The status follows `agent_state` events live, and the list is read again on every reconnect of the event stream. The sidebar links to it for admins only.
 
 ## Export
 

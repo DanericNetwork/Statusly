@@ -19,7 +19,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { dockerCommand, installCommand, type WithEnrollment } from "@/lib/agents";
+import { dockerCommand, installCommand, kubernetesCommand, type WithEnrollment } from "@/lib/agents";
 
 type Props = {
   // Open while set.
@@ -49,8 +49,8 @@ export function EnrollmentDialog({ answer, onClose }: Props) {
 
   const enrollment = shown?.enrollment;
   const commands = enrollment
-    ? { linux: installCommand(enrollment), docker: dockerCommand(enrollment) }
-    : { linux: "", docker: "" };
+    ? { linux: installCommand(enrollment), docker: dockerCommand(enrollment), kubernetes: kubernetesCommand(enrollment) }
+    : { linux: "", docker: "", kubernetes: "" };
   const expires = enrollment
     ? format.dateTime(new Date(enrollment.expires_at), { dateStyle: "medium", timeStyle: "short" })
     : "";
@@ -83,13 +83,14 @@ export function EnrollmentDialog({ answer, onClose }: Props) {
           <TabsList aria-label={t("installMethod")}>
             <TabsTrigger value="linux">{t("linux")}</TabsTrigger>
             <TabsTrigger value="docker">{t("docker")}</TabsTrigger>
+            <TabsTrigger value="kubernetes">{t("kubernetes")}</TabsTrigger>
           </TabsList>
-          {(["linux", "docker"] as const).map((kind) => (
+          {(["linux", "docker", "kubernetes"] as const).map((kind) => (
             <TabsContent key={kind} value={kind} className="flex min-w-0 flex-col gap-2">
-              <p className="text-sm text-muted-foreground">{t(kind === "linux" ? "linuxHint" : "dockerHint")}</p>
+              <p className="text-sm text-muted-foreground">{t(`${kind}Hint`)}</p>
               <Textarea
                 readOnly
-                aria-label={t(kind === "linux" ? "linuxCommands" : "dockerCommands")}
+                aria-label={t(`${kind}Commands`)}
                 value={commands[kind]}
                 spellCheck={false}
                 wrap="off"

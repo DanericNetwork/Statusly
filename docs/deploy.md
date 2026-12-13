@@ -24,6 +24,7 @@ The workflow (`.github/workflows/release.yml`) does this:
 | CI | Runs `ci.yml`: every check. If one fails, the run stops here and nothing is pushed or attached. |
 | Images | Builds `statusly-backend` (`linux/amd64` and `linux/arm64`) and `statusly-web` (`linux/amd64`) and pushes them to `ghcr.io/danericnetwork/`. |
 | Agent binaries | Runs `make agent-binaries` and attaches `statusly-linux-amd64`, `statusly-linux-arm64`, `install-agent.sh`, `agent-compose.yml` and `SHA256SUMS` to the release. |
+| Helm charts | Runs `make helm-charts` and pushes `statusly` and `statusly-agent` to `ghcr.io/danericnetwork/charts/`, with the release as their version (tag `v1.2.3` gives chart `1.2.3`). |
 
 Image tags:
 
@@ -39,6 +40,8 @@ When a check fails, fix it on `main`, delete the release and its tag, and create
 ```sh
 gh release delete v1.2.3 --cleanup-tag --yes
 ```
+
+A new GHCR package is private. After the first release with charts, make `charts/statusly` and `charts/statusly-agent` public in the package settings, as the images are, or `helm install` asks for a login.
 
 ## 2. Deploy
 
@@ -94,5 +97,7 @@ Update the master first, then the agents. **Admin → Updates** lists every agen
   To install a given release, end the command with `| sh -s -- --version v1.2.3` instead.
 
 * **Docker:** in the agent's directory, `docker compose pull && docker compose up -d`. `IMAGE_TAG` in the `.env` next to `compose.yml` pins a release, as on the master. A `compose.yml` from before the socket proxy always ran keeps `docker-proxy` behind the profile `docker`: download `agent-compose.yml` again, or add `COMPOSE_PROFILES=docker` to that `.env`, so docker monitors keep working.
+
+* **Kubernetes:** `helm upgrade`, for the master too; see [Update](kubernetes.md#update).
 
 `releases/latest` skips pre-releases, so agents only get a pre-release when you ask for it with `--version` or `IMAGE_TAG`.

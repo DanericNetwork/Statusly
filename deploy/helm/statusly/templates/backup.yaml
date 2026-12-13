@@ -1,0 +1,90 @@
+{{- if and .Values.postgresql.enabled .Values.backup.enabled }}
+{{- $name := include "statusly.name" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-backup
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+data:
+  # The compose stack's backup script.
+  backup.sh: |
+    {{- .Files.Get "files/backup.sh" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-backup
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "statusly.selector" (list . "backup") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "statusly.selector" (list . "backup") | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/backup.sh" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "statusly.scheduling" . | nindent 6 }}
+      initContainers:
+        # The script dumps as it starts: without this, a first install waits
+        # for its retry.
+        - name: wait-for-postgres
+          image: {{ .Values.postgresql.image }}
+          command: ["sh", "-c", "until pg_isready -q -h {{ $name }}-postgres -U statusly; do sleep 2; done"]
+      containers:
+        - name: backup
+          image: {{ .Values.postgresql.image }}
+          command: ["sh", "/scripts/backup.sh"]
+          env:
+            - name: PGHOST
+              value: {{ $name }}-postgres
+            - name: PGUSER
+              value: statusly
+            - name: PGDATABASE
+              value: statusly
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "statusly.secretName" . }}
+                  key: POSTGRES_PASSWORD
+            - name: BACKUP_TIME
+              value: {{ .Values.backup.time | quote }}
+            - name: BACKUP_KEEP_DAYS
+              value: {{ .Values.backup.keepDays | quote }}
+            - name: TIME_ZONE
+              value: {{ .Values.env.TIME_ZONE | default "Europe/Amsterdam" | quote }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: backups
+              mountPath: /backups
+          # Not ready while the last good dump is more than 25 hours old.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'test -n "$(find /backups/.last-good -mmin -1500 2>/dev/null)"']
+            periodSeconds: 60
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            {{- toYaml .Values.backup.resources | nindent 12 }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ $name }}-backup
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ include "statusly.claim" (list . "backups" .Values.backup.persistence) }}
+{{- end }}

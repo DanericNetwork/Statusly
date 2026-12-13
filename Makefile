@@ -2,8 +2,8 @@
 # Targets that print TODO are filled in by the tickets that own them.
 
 .DEFAULT_GOAL := help
-.PHONY: help test lint fmt build agent-binaries tidy sqlc sqlc-diff migrate dev dev-down dev-logs dev-reset images \
-	check check-scripts check-config check-backend check-web
+.PHONY: help test lint fmt build agent-binaries tidy sqlc sqlc-diff migrate dev dev-down dev-logs dev-reset images helm-charts \
+	check check-scripts check-config check-charts check-backend check-web
 
 BACKEND := backend
 VERSION ?= dev
@@ -19,6 +19,8 @@ CADDY_IMAGE := caddy:2.11-alpine
 CADDY_VALIDATE := docker run --rm -v "$(CURDIR)/Caddyfile:/etc/caddy/Caddyfile:ro"
 # Dummy values for the required settings, so compose can render its files.
 DUMMY_ENV := POSTGRES_PASSWORD=dummy APP_SECRET_KEY=ZHVtbXktZHVtbXktZHVtbXktZHVtbXktZHVtbXktMDA= PUBLIC_URL=https://status.example.com
+CHARTS := deploy/helm/statusly deploy/helm/statusly-agent
+CHART_DUMMY_VALUES := --set publicUrl=https://status.example.com,appSecretKey=dummy,postgresql.password=dummy
 
 help: ## List every target with its description
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -74,9 +76,16 @@ images: ## Build the production images statusly-backend and statusly-web for thi
 	docker build -t statusly-backend:$(VERSION) --build-arg VERSION=$(VERSION) $(BACKEND)
 	docker build -t statusly-web:$(VERSION) -f apps/web/Dockerfile .
 
+helm-charts: ## Package both Helm charts into dist/charts/ (set VERSION to a release tag such as v1.2.3)
+	rm -rf $(DIST)/charts && mkdir -p $(DIST)/charts
+	for chart in $(CHARTS); do \
+		helm package $$chart --version $(patsubst v%,%,$(VERSION)) --app-version $(VERSION) --destination $(DIST)/charts || exit 1; \
+	done
+
 check: ## Run exactly what CI runs
 	$(MAKE) check-scripts
 	$(MAKE) check-config
+	$(MAKE) check-charts
 	$(MAKE) check-backend
 	$(MAKE) check-web
 
@@ -92,6 +101,13 @@ check-config: ## Validate the compose files and the Caddyfile (needs Docker)
 	done
 	$(CADDY_VALIDATE) $(CADDY_IMAGE) caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 	$(CADDY_VALIDATE) -e SITE_ADDRESS=status.example.com $(CADDY_IMAGE) caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+check-charts: ## Lint and render the Helm charts (needs Helm)
+	helm lint --strict deploy/helm/statusly $(CHART_DUMMY_VALUES)
+	helm template statusly deploy/helm/statusly $(CHART_DUMMY_VALUES),ingress.enabled=true,builtinAgent.enabled=true >/dev/null
+	helm template statusly deploy/helm/statusly $(CHART_DUMMY_VALUES),postgresql.enabled=false,externalDatabase.url=postgres://statusly@db:5432/statusly >/dev/null
+	helm lint --strict deploy/helm/statusly-agent --set masterUrl=https://status.example.com,token=dummy
+	helm template agent deploy/helm/statusly-agent --set masterUrl=https://status.example.com,token=dummy,hostMetrics=true >/dev/null
 
 check-backend: ## Lint the Go code, check the sqlc output and run the Go tests
 	$(MAKE) lint

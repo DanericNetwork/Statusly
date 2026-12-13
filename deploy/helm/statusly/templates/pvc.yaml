@@ -1,0 +1,27 @@
+{{- $claims := list (list "data" .Values.persistence true) -}}
+{{- $claims = append $claims (list "postgres" .Values.postgresql.persistence .Values.postgresql.enabled) -}}
+{{- $claims = append $claims (list "backups" .Values.backup.persistence (and .Values.postgresql.enabled .Values.backup.enabled)) -}}
+{{- range $claims }}
+{{- $suffix := index . 0 }}
+{{- $p := index . 1 }}
+{{- if and (index . 2) (not $p.existingClaim) }}
+---
+# Kept on uninstall: it holds data that can't be made again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "statusly.name" $ }}-{{ $suffix }}
+  labels:
+    {{- include "statusly.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $p.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size | quote }}
+{{- end }}
+{{- end }}

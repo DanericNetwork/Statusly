@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   AGENT_DOCKER_COMMAND,
+  KUBERNETES_COMMAND,
   AGENT_LINUX_COMMAND,
   MASTER_COMMAND,
   checkForUpdates,
@@ -311,6 +312,7 @@ function CommandsCard({ target }: { target: string }) {
     master: MASTER_COMMAND,
     linux: AGENT_LINUX_COMMAND,
     docker: AGENT_DOCKER_COMMAND,
+    kubernetes: KUBERNETES_COMMAND,
   } as const;
 
   return (

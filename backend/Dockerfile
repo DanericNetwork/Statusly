@@ -26,6 +26,10 @@ RUN mkdir /out/transfer
 # Where scheduled exports are written (STATUSLY_EXPORT_DIR); the production
 # stack mounts BACKUP_DIR/exports there.
 RUN mkdir /out/exports
+# Where serve reaches the built-in agent's state directory
+# (STATUSLY_BUILTIN_AGENT_DIR): the production stack mounts the agent's
+# volume there as well as at the agent's own state directory.
+RUN mkdir /out/builtin-agent
 
 # Distroless: CA certificates and tzdata, no shell. Runs as nonroot (65532);
 # the binary belongs to root, so the app can't change its own code.
@@ -34,6 +38,7 @@ COPY --from=build /out/statusly /usr/local/bin/statusly
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/agent-state /var/lib/statusly-agent
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/transfer /var/lib/statusly/transfer
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/exports /var/lib/statusly/exports
+COPY --from=build --chown=65532:65532 --chmod=0700 /out/builtin-agent /var/lib/statusly/builtin-agent
 EXPOSE 8080
 ENTRYPOINT ["statusly"]
 CMD ["serve"]

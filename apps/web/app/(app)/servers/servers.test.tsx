@@ -59,16 +59,23 @@ const PROBE: Server = {
 // The backend's server list. While `held`, answers wait until released.
 function mockBackend(servers: Server[]) {
   const calls: string[] = [];
+  const created: unknown[] = [];
   let gate: Promise<void> | null = null;
-  const fetchMock = vi.fn(async (url: string) => {
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push(url);
     if (gate) await gate;
     if (url === "/api/servers") return new Response(JSON.stringify({ servers }), { status: 200 });
+    if (url === "/api/auth/csrf") return new Response(JSON.stringify({ csrf_token: "csrf" }), { status: 200 });
+    if (init.method === "POST" && url === "/api/monitors") {
+      created.push(JSON.parse(init.body as string));
+      return new Response(JSON.stringify({ monitor: { id: 12 } }), { status: 201 });
+    }
     return new Response(JSON.stringify({ error: "Not found." }), { status: 404 });
   });
   vi.stubGlobal("fetch", fetchMock);
   return {
     calls,
+    created,
     // Holds the answers from now on; the function returned releases them.
     hold() {
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -116,8 +123,30 @@ describe("Servers", () => {
 
     const probe = screen.getByRole("link", { name: "Probe" }).closest("tr")!;
     expect(probe).toHaveTextContent("No metrics");
-    expect(probe).toHaveTextContent("Add a Server health monitor on this agent.");
+    expect(within(probe).getByRole("button", { name: "Monitor this server" })).toBeInTheDocument();
+    expect(within(web).queryByRole("button", { name: "Monitor this server" })).not.toBeInTheDocument();
     expect(probe).not.toHaveTextContent("breached");
+  });
+
+  it("adds a server monitor with the default thresholds in one click", async () => {
+    const backend = mockBackend([PROBE]);
+    const { user } = renderWithProviders(<Servers />);
+
+    await user.click(await screen.findByRole("button", { name: "Monitor this server" }));
+
+    await waitFor(() => expect(backend.created).toHaveLength(1));
+    expect(backend.created[0]).toEqual({
+      name: "Probe",
+      type: "server",
+      config: { cpu_percent: 90, memory_percent: 90, disk_percent: 90, load: 0, disks: [] },
+      interval_seconds: 60,
+      timeout_seconds: 10,
+      retries: 0,
+      tags: [],
+      locations: ["5"],
+    });
+    // The list is read again, for the new monitor.
+    await waitFor(() => expect(reads(backend.calls)).toBe(2));
   });
 
   it("shows an agent's own state while it is offline", async () => {

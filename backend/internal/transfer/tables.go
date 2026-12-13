@@ -27,6 +27,9 @@ var Tables = []Table{
 	// With their credential hashes, so agents keep working after a move.
 	// Which agents the old master told about the move is its own business.
 	{Name: "agents", Omit: []string{"moved_told_at"}},
+	// Whether an admin revoked the built-in agent, so a restored master
+	// doesn't make it again.
+	{Name: "builtin_agent_removed"},
 	{Name: "monitors"},
 	{Name: "monitor_locations"},
 	{Name: "notification_channels"},

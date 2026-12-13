@@ -97,13 +97,19 @@ services:
       # offsite copies them too. Only that folder: the backend can't touch
       # the dumps. The backup service makes it and gives it to the backend.
       STATUSLY_EXPORT_DIR: /var/lib/statusly/exports
+      # The built-in agent's state directory: serve makes the agent, leaves
+      # it an enrollment token there and reads its credential back.
+      STATUSLY_BUILTIN_AGENT_DIR: /var/lib/statusly/builtin-agent
     volumes:
       - transfer:/var/lib/statusly/transfer
       - ${BACKUP_DIR:-./backups}/exports:/var/lib/statusly/exports
-    # edge for the checks and for Caddy; internal for Postgres.
+      - builtin_agent:/var/lib/statusly/builtin-agent
+    # edge for the checks and for Caddy; internal for Postgres; agent for
+    # the built-in agent.
     networks:
       - edge
       - internal
+      - agent
     depends_on:
       postgres:
         condition: service_healthy
@@ -115,6 +121,72 @@ services:
       # serve applies the migrations before it listens.
       start_period: 2m
       start_interval: 2s
+
+  # The built-in agent: monitors this server (server monitors) and its
+  # containers (docker monitors) with no agent to install. The master
+  # enrolls it on its own and it shows on the agents page as "Master
+  # server". It calls the backend directly, over a network only the two
+  # share, so its traffic never leaves this server. Revoking it on the
+  # agents page turns it off; it then waits here, idle, until it is added
+  # back there.
+  agent:
+    image: ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}
+    build:
+      context: backend
+    command: ["agent", "run"]
+    restart: unless-stopped
+    mem_limit: 256m
+    stop_grace_period: 30s
+    environment:
+      STATUSLY_AGENT_BUILTIN: "true"
+      STATUSLY_MASTER_URL: http://backend:8080
+      # Server monitors read the host's /proc and file systems through the
+      # mount below, not the container's.
+      HOST_PROC: /host/proc
+      HOST_ROOT: /host
+      # Docker monitors ask the socket proxy, never the socket itself.
+      DOCKER_HOST: tcp://agent-docker-proxy:2375
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      # The credential, the result buffer and the heartbeat, shared with
+      # the backend, which enrolls the agent through it.
+      - builtin_agent:/var/lib/statusly-agent
+      # The host's root, read-only, for server monitors. rslave shows the
+      # mounts below it (/boot, /data), also ones made later.
+      - /:/host:ro,rslave
+    # Ping monitors open unprivileged ICMP sockets, which the kernel allows
+    # only to the groups in this range. The agent runs as nonroot.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    # The image's own health check is serve's; the agent never listens on a
+    # port, so this reads its heartbeat instead.
+    healthcheck:
+      test: ["CMD", "statusly", "agent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    networks: [agent, agent-docker-proxy]
+
+  # For the built-in agent's docker monitors. The Docker socket is root on
+  # this server, so the agent never gets it: the proxy answers only
+  # read-only GET requests on /containers, on a network only the agent
+  # reaches.
+  agent-docker-proxy:
+    image: tecnativa/docker-socket-proxy:3.4
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    networks: [agent-docker-proxy]
 
   postgres:
     image: postgres:16
@@ -209,9 +281,18 @@ networks:
     internal: true
   # offsite only; reaches the bucket and nothing else in the stack.
   offsite:
+  # Backend and the built-in agent; has internet access, for monitors of
+  # other types that run from the agent.
+  agent:
+  # Internal: only the built-in agent reaches its socket proxy, and the
+  # proxy reaches nothing.
+  agent-docker-proxy:
+    internal: true
 
 volumes:
   transfer:
+  # The built-in agent's state, shared by the agent and the backend.
+  builtin_agent:
   caddy_data:
   caddy_config:
   postgres_data:

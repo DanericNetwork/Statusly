@@ -193,8 +193,43 @@ ORDER BY host_of_agent;
 
 -- name: MarkAgentToldMoved :one
 -- The old master told the agent with this credential where the master
--- moved; first says it hadn't been told before.
-UPDATE agents a SET moved_told_at = COALESCE(a.moved_told_at, sqlc.arg(now))
+-- moved; first says it hadn't been told before. The built-in agent is
+-- never told: it stays with its server.
+UPDATE agents a SET moved_told_at = CASE WHEN a.builtin THEN a.moved_told_at ELSE COALESCE(a.moved_told_at, sqlc.arg(now)) END
 FROM (SELECT t.id, t.moved_told_at FROM agents t WHERE t.credential_hash = sqlc.arg(credential_hash) FOR UPDATE) b
 WHERE a.id = b.id
-RETURNING a.id, a.name, (b.moved_told_at IS NULL)::boolean AS first;
+RETURNING a.id, a.name, a.builtin, (b.moved_told_at IS NULL)::boolean AS first;
+
+-- name: LockBuiltinAgent :exec
+-- Holds the built-in agent's lock until the transaction ends, so only one
+-- transaction at a time makes it or hands it a token.
+SELECT pg_advisory_xact_lock(hashtext('statusly.builtin_agent'));
+
+-- name: GetBuiltinAgent :one
+SELECT * FROM agents WHERE builtin;
+
+-- name: GetBuiltinAgentForUpdate :one
+-- The built-in agent, locked until the transaction ends.
+SELECT * FROM agents WHERE builtin FOR UPDATE;
+
+-- name: CreateBuiltinAgent :one
+-- The built-in agent starts pending, with an open enrollment token that the
+-- master hands to it through their shared directory.
+INSERT INTO agents (name, builtin, enrollment_token_hash, enrollment_expires_at, created_at, updated_at)
+VALUES (sqlc.arg(name), true, sqlc.arg(token_hash), sqlc.arg(expires_at)::timestamptz, sqlc.arg(now), sqlc.arg(now))
+RETURNING *;
+
+-- name: SetupFinished :one
+-- The built-in agent is made only after setup: a restore runs only on a
+-- server without data, and the agent would be data.
+SELECT EXISTS (SELECT 1 FROM setup_state WHERE setup_completed_at IS NOT NULL) AS finished;
+
+-- name: BuiltinAgentRemoved :one
+SELECT EXISTS (SELECT 1 FROM builtin_agent_removed) AS removed;
+
+-- name: MarkBuiltinAgentRemoved :exec
+INSERT INTO builtin_agent_removed (removed_at) VALUES (sqlc.arg(now))
+ON CONFLICT (singleton) DO NOTHING;
+
+-- name: ClearBuiltinAgentRemoved :exec
+DELETE FROM builtin_agent_removed;

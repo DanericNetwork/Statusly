@@ -26,6 +26,7 @@ func (s *Service) AdminRoutes(a *auth.Auth) map[string]http.Handler {
 		"PATCH /api/admin/agents/{id}":                 admin(s.serveUpdate),
 		"DELETE /api/admin/agents/{id}":                admin(s.serveDelete),
 		"POST /api/admin/agents/{id}/enrollment-token": admin(s.serveEnrollmentToken),
+		"POST /api/admin/agents/builtin":               admin(s.serveRestoreBuiltin),
 	}
 }
 
@@ -51,12 +52,20 @@ func (s *Service) serveList(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	builtin, err := s.builtinState(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
 	agents := make([]Agent, len(rows))
 	for i, row := range rows {
 		agents[i] = agentFrom(row, hosts[row.ID])
 		agents[i].Reconnected = reconnected(row, restored)
 	}
-	writeJSON(w, http.StatusOK, map[string][]Agent{"agents": agents})
+	writeJSON(w, http.StatusOK, struct {
+		Agents  []Agent      `json:"agents"`
+		Builtin BuiltinState `json:"builtin"`
+	}{agents, builtin})
 }
 
 func (s *Service) serveCreate(w http.ResponseWriter, r *http.Request) {
@@ -128,12 +137,16 @@ func (s *Service) serveEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 
 // writeAgent answers with one agent and the check of its host.
 func (s *Service) writeAgent(w http.ResponseWriter, r *http.Request, row store.Agent) {
+	s.writeAgentStatus(w, r, row, http.StatusOK)
+}
+
+func (s *Service) writeAgentStatus(w http.ResponseWriter, r *http.Request, row store.Agent, status int) {
 	hosts, err := s.hostChecks(r.Context(), s.q)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]Agent{"agent": agentFrom(row, hosts[row.ID])})
+	writeJSON(w, status, map[string]Agent{"agent": agentFrom(row, hosts[row.ID])})
 }
 
 func writeNotFound(w http.ResponseWriter) {
@@ -145,7 +158,10 @@ func (s *Service) writeFailure(w http.ResponseWriter, r *http.Request, err error
 	if err == nil {
 		return false
 	}
+	builtin, isBuiltin := errors.AsType[*errBuiltin](err)
 	switch inv, invalid := errors.AsType[*invalidError](err); {
+	case isBuiltin:
+		writeError(w, http.StatusConflict, apiError{Error: builtin.msg, Code: "builtin"})
 	case invalid:
 		writeError(w, http.StatusUnprocessableEntity, apiError{Error: "Check the highlighted fields.", Fields: inv.fields})
 	case errors.Is(err, errNotFound):

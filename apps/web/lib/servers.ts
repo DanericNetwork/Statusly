@@ -5,7 +5,52 @@
 
 import type { AgentStatus, HostProbe } from "./agents";
 import { request } from "./api";
-import { timeline, usedPercent, type MonitorStatus, type ServerPoint, type ServerSnapshot } from "./monitors";
+import {
+  createMonitor,
+  DEFAULT_INTERVAL,
+  DEFAULT_TIMEOUT,
+  timeline,
+  usedPercent,
+  type Monitor,
+  type MonitorInput,
+  type MonitorStatus,
+  type ServerPoint,
+  type ServerSnapshot,
+} from "./monitors";
+
+// A new server monitor's thresholds, as servercheck's defaults: 90% for
+// CPU, memory and every disk, load off.
+export const DEFAULT_PERCENT = 90;
+
+export function newServerConfig() {
+  return {
+    cpu_percent: DEFAULT_PERCENT,
+    memory_percent: DEFAULT_PERCENT,
+    disk_percent: DEFAULT_PERCENT,
+    load: 0,
+    disks: [] as { mount: string; percent: number }[],
+  };
+}
+
+// A server monitor for a server that has none, with the defaults the
+// monitor editor starts from, running on the server's agent.
+export function serverMonitorInput(server: Pick<Server, "id" | "name">): MonitorInput {
+  return {
+    name: server.name,
+    type: "server",
+    config: newServerConfig(),
+    interval_seconds: DEFAULT_INTERVAL,
+    timeout_seconds: DEFAULT_TIMEOUT,
+    retries: 0,
+    tags: [],
+    locations: [String(server.id)],
+  };
+}
+
+// Adds the server monitor of a server that has none.
+export async function monitorServer(server: Pick<Server, "id" | "name">): Promise<Monitor> {
+  return createMonitor(serverMonitorInput(server));
+}
 
 // The thresholds of a server monitor. One that is off is null.
 export type ServerThresholds = {

@@ -11,10 +11,30 @@ import (
 	"time"
 )
 
+const builtinAgentRemoved = `-- name: BuiltinAgentRemoved :one
+SELECT EXISTS (SELECT 1 FROM builtin_agent_removed) AS removed
+`
+
+func (q *Queries) BuiltinAgentRemoved(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, builtinAgentRemoved)
+	var removed bool
+	err := row.Scan(&removed)
+	return removed, err
+}
+
+const clearBuiltinAgentRemoved = `-- name: ClearBuiltinAgentRemoved :exec
+DELETE FROM builtin_agent_removed
+`
+
+func (q *Queries) ClearBuiltinAgentRemoved(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearBuiltinAgentRemoved)
+	return err
+}
+
 const createAgent = `-- name: CreateAgent :one
 INSERT INTO agents (name, enrollment_token_hash, enrollment_expires_at, created_at, updated_at)
 VALUES ($1, $2, $3::timestamptz, $4, $4)
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin
 `
 
 type CreateAgentParams struct {
@@ -57,6 +77,59 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent
 		&i.OfflineSince,
 		&i.HostProbe,
 		&i.MovedToldAt,
+		&i.Builtin,
+	)
+	return i, err
+}
+
+const createBuiltinAgent = `-- name: CreateBuiltinAgent :one
+INSERT INTO agents (name, builtin, enrollment_token_hash, enrollment_expires_at, created_at, updated_at)
+VALUES ($1, true, $2, $3::timestamptz, $4, $4)
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin
+`
+
+type CreateBuiltinAgentParams struct {
+	Name      string
+	TokenHash []byte
+	ExpiresAt time.Time
+	Now       time.Time
+}
+
+// The built-in agent starts pending, with an open enrollment token that the
+// master hands to it through their shared directory.
+func (q *Queries) CreateBuiltinAgent(ctx context.Context, arg CreateBuiltinAgentParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, createBuiltinAgent,
+		arg.Name,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.Now,
+	)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.CredentialHash,
+		&i.EnrollmentTokenHash,
+		&i.EnrollmentExpiresAt,
+		&i.EnrolledAt,
+		&i.LastSeenAt,
+		&i.Version,
+		&i.Hostname,
+		&i.Os,
+		&i.Arch,
+		&i.LastIp,
+		&i.AllowLocalAlerts,
+		&i.LocalAlertChannelIds,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
+		&i.MovedToldAt,
+		&i.Builtin,
 	)
 	return i, err
 }
@@ -147,7 +220,7 @@ func (q *Queries) EnrollAgent(ctx context.Context, arg EnrollAgentParams) (Enrol
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at FROM agents WHERE id = $1
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin FROM agents WHERE id = $1
 `
 
 func (q *Queries) GetAgent(ctx context.Context, id int64) (Agent, error) {
@@ -177,6 +250,7 @@ func (q *Queries) GetAgent(ctx context.Context, id int64) (Agent, error) {
 		&i.OfflineSince,
 		&i.HostProbe,
 		&i.MovedToldAt,
+		&i.Builtin,
 	)
 	return i, err
 }
@@ -200,7 +274,7 @@ func (q *Queries) GetAgentContainers(ctx context.Context, id int64) (GetAgentCon
 }
 
 const getAgentForUpdate = `-- name: GetAgentForUpdate :one
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at FROM agents WHERE id = $1 FOR UPDATE
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin FROM agents WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one agent
@@ -232,6 +306,7 @@ func (q *Queries) GetAgentForUpdate(ctx context.Context, id int64) (Agent, error
 		&i.OfflineSince,
 		&i.HostProbe,
 		&i.MovedToldAt,
+		&i.Builtin,
 	)
 	return i, err
 }
@@ -294,6 +369,79 @@ func (q *Queries) GetAgentHostProbeForUpdate(ctx context.Context, id int64) (Get
 		&i.OfflineSince,
 		&i.LastSeenAt,
 		&i.MonitorID,
+	)
+	return i, err
+}
+
+const getBuiltinAgent = `-- name: GetBuiltinAgent :one
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin FROM agents WHERE builtin
+`
+
+func (q *Queries) GetBuiltinAgent(ctx context.Context) (Agent, error) {
+	row := q.db.QueryRow(ctx, getBuiltinAgent)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.CredentialHash,
+		&i.EnrollmentTokenHash,
+		&i.EnrollmentExpiresAt,
+		&i.EnrolledAt,
+		&i.LastSeenAt,
+		&i.Version,
+		&i.Hostname,
+		&i.Os,
+		&i.Arch,
+		&i.LastIp,
+		&i.AllowLocalAlerts,
+		&i.LocalAlertChannelIds,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
+		&i.MovedToldAt,
+		&i.Builtin,
+	)
+	return i, err
+}
+
+const getBuiltinAgentForUpdate = `-- name: GetBuiltinAgentForUpdate :one
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin FROM agents WHERE builtin FOR UPDATE
+`
+
+// The built-in agent, locked until the transaction ends.
+func (q *Queries) GetBuiltinAgentForUpdate(ctx context.Context) (Agent, error) {
+	row := q.db.QueryRow(ctx, getBuiltinAgentForUpdate)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.CredentialHash,
+		&i.EnrollmentTokenHash,
+		&i.EnrollmentExpiresAt,
+		&i.EnrolledAt,
+		&i.LastSeenAt,
+		&i.Version,
+		&i.Hostname,
+		&i.Os,
+		&i.Arch,
+		&i.LastIp,
+		&i.AllowLocalAlerts,
+		&i.LocalAlertChannelIds,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AckedSeq,
+		&i.Containers,
+		&i.ContainersError,
+		&i.OfflineSince,
+		&i.HostProbe,
+		&i.MovedToldAt,
+		&i.Builtin,
 	)
 	return i, err
 }
@@ -411,7 +559,7 @@ func (q *Queries) ListAgentSummaries(ctx context.Context) ([]ListAgentSummariesR
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at FROM agents ORDER BY lower(name), id
+SELECT id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin FROM agents ORDER BY lower(name), id
 `
 
 func (q *Queries) ListAgents(ctx context.Context) ([]Agent, error) {
@@ -447,6 +595,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]Agent, error) {
 			&i.OfflineSince,
 			&i.HostProbe,
 			&i.MovedToldAt,
+			&i.Builtin,
 		); err != nil {
 			return nil, err
 		}
@@ -578,6 +727,17 @@ func (q *Queries) LockAgentResults(ctx context.Context, id int64) (LockAgentResu
 	return i, err
 }
 
+const lockBuiltinAgent = `-- name: LockBuiltinAgent :exec
+SELECT pg_advisory_xact_lock(hashtext('statusly.builtin_agent'))
+`
+
+// Holds the built-in agent's lock until the transaction ends, so only one
+// transaction at a time makes it or hands it a token.
+func (q *Queries) LockBuiltinAgent(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockBuiltinAgent)
+	return err
+}
+
 const markAgentOffline = `-- name: MarkAgentOffline :one
 UPDATE agents SET
     status = 'offline',
@@ -614,10 +774,10 @@ func (q *Queries) MarkAgentOffline(ctx context.Context, arg MarkAgentOfflinePara
 }
 
 const markAgentToldMoved = `-- name: MarkAgentToldMoved :one
-UPDATE agents a SET moved_told_at = COALESCE(a.moved_told_at, $1)
+UPDATE agents a SET moved_told_at = CASE WHEN a.builtin THEN a.moved_told_at ELSE COALESCE(a.moved_told_at, $1) END
 FROM (SELECT t.id, t.moved_told_at FROM agents t WHERE t.credential_hash = $2 FOR UPDATE) b
 WHERE a.id = b.id
-RETURNING a.id, a.name, (b.moved_told_at IS NULL)::boolean AS first
+RETURNING a.id, a.name, a.builtin, (b.moved_told_at IS NULL)::boolean AS first
 `
 
 type MarkAgentToldMovedParams struct {
@@ -626,18 +786,35 @@ type MarkAgentToldMovedParams struct {
 }
 
 type MarkAgentToldMovedRow struct {
-	ID    int64
-	Name  string
-	First bool
+	ID      int64
+	Name    string
+	Builtin bool
+	First   bool
 }
 
 // The old master told the agent with this credential where the master
-// moved; first says it hadn't been told before.
+// moved; first says it hadn't been told before. The built-in agent is
+// never told: it stays with its server.
 func (q *Queries) MarkAgentToldMoved(ctx context.Context, arg MarkAgentToldMovedParams) (MarkAgentToldMovedRow, error) {
 	row := q.db.QueryRow(ctx, markAgentToldMoved, arg.Now, arg.CredentialHash)
 	var i MarkAgentToldMovedRow
-	err := row.Scan(&i.ID, &i.Name, &i.First)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Builtin,
+		&i.First,
+	)
 	return i, err
+}
+
+const markBuiltinAgentRemoved = `-- name: MarkBuiltinAgentRemoved :exec
+INSERT INTO builtin_agent_removed (removed_at) VALUES ($1)
+ON CONFLICT (singleton) DO NOTHING
+`
+
+func (q *Queries) MarkBuiltinAgentRemoved(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, markBuiltinAgentRemoved, now)
+	return err
 }
 
 const notifyAgentLocalAlertsChanged = `-- name: NotifyAgentLocalAlertsChanged :exec
@@ -701,7 +878,7 @@ UPDATE agents SET
     enrollment_expires_at = $2::timestamptz,
     updated_at = $3
 WHERE id = $4
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin
 `
 
 type SetAgentEnrollmentTokenParams struct {
@@ -744,6 +921,7 @@ func (q *Queries) SetAgentEnrollmentToken(ctx context.Context, arg SetAgentEnrol
 		&i.OfflineSince,
 		&i.HostProbe,
 		&i.MovedToldAt,
+		&i.Builtin,
 	)
 	return i, err
 }
@@ -760,6 +938,19 @@ type SetAgentHostProbeParams struct {
 func (q *Queries) SetAgentHostProbe(ctx context.Context, arg SetAgentHostProbeParams) error {
 	_, err := q.db.Exec(ctx, setAgentHostProbe, arg.HostProbe, arg.ID)
 	return err
+}
+
+const setupFinished = `-- name: SetupFinished :one
+SELECT EXISTS (SELECT 1 FROM setup_state WHERE setup_completed_at IS NOT NULL) AS finished
+`
+
+// The built-in agent is made only after setup: a restore runs only on a
+// server without data, and the agent would be data.
+func (q *Queries) SetupFinished(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, setupFinished)
+	var finished bool
+	err := row.Scan(&finished)
+	return finished, err
 }
 
 const touchAgentByCredential = `-- name: TouchAgentByCredential :one
@@ -824,7 +1015,7 @@ UPDATE agents SET
     local_alert_channel_ids = $3::bigint[],
     updated_at = $4
 WHERE id = $5
-RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at
+RETURNING id, name, status, credential_hash, enrollment_token_hash, enrollment_expires_at, enrolled_at, last_seen_at, version, hostname, os, arch, last_ip, allow_local_alerts, local_alert_channel_ids, created_at, updated_at, acked_seq, containers, containers_error, offline_since, host_probe, moved_told_at, builtin
 `
 
 type UpdateAgentParams struct {
@@ -868,6 +1059,7 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 		&i.OfflineSince,
 		&i.HostProbe,
 		&i.MovedToldAt,
+		&i.Builtin,
 	)
 	return i, err
 }

@@ -406,8 +406,10 @@
     "never": "Nooit",
     "load": "belasting {load}",
     "noMonitor": "Geen meetwaarden",
-    "noMonitorHint": "Voeg een Servergezondheid-monitor toe op deze agent.",
-    "breaches": "{count, plural, one {# drempel overschreden} other {# drempels overschreden}}"
+    "breaches": "{count, plural, one {# drempel overschreden} other {# drempels overschreden}}",
+    "monitorServer": "Deze server bewaken",
+    "monitorAdded": "{name} wordt nu bewaakt. Pas de drempels aan op de monitor.",
+    "monitorFailed": "Het toevoegen van de monitor is niet gelukt. Probeer het opnieuw."
   },
   "Server": {
     "title": "Servergegevens",
@@ -778,7 +780,15 @@
     "movedTold": "Weet van de verhuizing",
     "movedToldAt": "Nieuw adres doorgegeven op {time}",
     "reconnected": "Weer verbonden",
-    "notReconnected": "Nog niet verbonden"
+    "notReconnected": "Nog niet verbonden",
+    "builtin": "Ingebouwd",
+    "builtinHint": "Draait naast deze Statusly-server en bewaakt hem. De server schrijft hem zelf in.",
+    "builtinWaiting": "Wacht tot de ingebouwde agent naast deze server start.",
+    "revokeBuiltinDescription": "De ingebouwde agent wordt verwijderd en stopt met controleren. Zijn monitoren gaan naar deze server en beginnen daar opnieuw. Hij blijft uit tot je hem op deze pagina terugzet.",
+    "builtinRemoved": "De ingebouwde agent staat uit",
+    "builtinRemovedDescription": "Hij bewaakt deze server en zijn Docker-containers, zonder dat je iets hoeft te installeren.",
+    "builtinRestore": "Terugzetten",
+    "builtinRestored": "De ingebouwde agent is terug. Hij schrijft zich binnen enkele seconden in."
   },
   "Transfer": {
     "title": "Verhuizen",

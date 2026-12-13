@@ -359,7 +359,9 @@ Open `PUBLIC_URL` and finish the [setup wizard](#the-setup-wizard). Its token is
 | -- | -- | -- | -- | -- |
 | `caddy` | `caddy:2.11-alpine` | 256 MB | `edge` | The only service with published ports: `HTTP_PORT` (80), and `HTTPS_PORT` (443, TCP and UDP for HTTP/3) |
 | `web` | `ghcr.io/danericnetwork/statusly-web:${IMAGE_TAG:-latest}` | 512 MB | `edge` | `BACKEND_URL=http://backend:8080` |
-| `backend` | `ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}` | 512 MB | `edge`, `internal` | Reads `.env`; applies the migrations before it listens; `stop_grace_period: 30s`; the [ping sysctl](#ping-monitors) |
+| `backend` | `ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}` | 512 MB | `edge`, `internal`, `agent` | Reads `.env`; applies the migrations before it listens; `stop_grace_period: 30s`; the [ping sysctl](#ping-monitors) |
+| `agent` | `ghcr.io/danericnetwork/statusly-backend:${IMAGE_TAG:-latest}` | 256 MB | `agent`, `agent-docker-proxy` | The [built-in agent](#the-built-in-agent), for this server's own server and docker monitors |
+| `agent-docker-proxy` | `tecnativa/docker-socket-proxy:3.4` | 64 MB | `agent-docker-proxy` | The built-in agent's read-only view of the Docker socket |
 | `postgres` | `postgres:16` | 1 GB | `internal` | Data in the `postgres_data` volume |
 | `backup` | `postgres:16` | 256 MB | `internal` | `pg_dump` at start and daily into `BACKUP_DIR`; see [Backups](#backups) |
 | `offsite` | `rclone/rclone:1` | 256 MB | `offsite` | Copies new dumps to an S3-compatible bucket; see [Backups](#backups) |
@@ -1054,7 +1056,7 @@ A server is `{"id", "name", "status", "last_seen_at", "hostname", "os", "arch", 
 
 **The server pages** in the web app (`app/(app)/servers/`, **Servers** in the sidebar):
 
-* **`/servers`** lists every agent by name with its status (the agent's while it is pending or offline, else its server monitor's), CPU (with the 1-minute load), memory, the fullest disk, uptime and when it was last seen. A breached value is red with a warning sign and the row counts the breaches. An agent without a server monitor shows dashes and says so. Each `check_result` of a listed server monitor (or from an agent without one, which may be a new one), each `monitor_state` of one, each `agent_state` and every reconnect reads the list again, one read at a time (`useCoalesced`).
+* **`/servers`** lists every agent by name with its status (the agent's while it is pending or offline, else its server monitor's), CPU (with the 1-minute load), memory, the fullest disk, uptime and when it was last seen. A breached value is red with a warning sign and the row counts the breaches. An agent without a server monitor shows dashes and says so, with **Monitor this server**, which adds its server monitor with the default thresholds (90% CPU, memory and disks, load off) in one click. Each `check_result` of a listed server monitor (or from an agent without one, which may be a new one), each `monitor_state` of one, each `agent_state` and every reconnect reads the list again, one read at a time (`useCoalesced`).
 * **`/servers/[id]`** shows the agent's status and server monitor (a link to its monitor page), the host (hostname, OS, kernel, architecture, agent version, uptime, interval), the newest sample with its breaches in red, and charts over `1h`, `24h`, `7d` or `30d`: CPU, load (1, 5 and 15 minutes), memory and swap, one per mount and one per interface. Each chart with a threshold draws it as a dashed red line; when the chart goes above it, the band above the line is shaded, each point above it gets a red dot and the title an "Above threshold" badge. In hourly ranges the busiest sample and the fullest the disk got are held against the threshold, since the check counts any sample above it. Lines break where no sample was taken, as on the monitor page. Each sample of its monitor reads the server and the chosen range again.
 * **The monitor page** of a server monitor that runs on an agent links to its server page ("Open server page"). Both use the charts and the sample view in `components/servers/`.
 
@@ -1495,11 +1497,12 @@ The agent itself is the `statusly agent` subcommand of the same binary and image
 
 | Route | Who | What it does |
 | -- | -- | -- |
-| `GET /api/admin/agents` | admin | `{"agents"}`, by name |
+| `GET /api/admin/agents` | admin | `{"agents", "builtin"}`: the agents by name, each with `"builtin"`, and `{"available", "removed"}` for the [built-in agent](#the-built-in-agent) |
 | `POST /api/admin/agents` | admin, CSRF | `{"name"}` → `201 {"agent", "enrollment"}`; `409` with `"code": "name_taken"` (names are unique, ignoring case), `422` with `fields` |
 | `PATCH /api/admin/agents/{id}` | admin, CSRF | `{"name"}`, `{"allow_local_alerts"}` and/or `{"local_alert_channel_ids"}`; a missing field stays as it is → `{"agent"}`; `400` without any field, `409` with `"code": "name_taken"`, `422` with `fields` (`local_alert_channel_ids` for an unknown channel), `404` for an unknown id |
 | `DELETE /api/admin/agents/{id}` | admin, CSRF | Revokes the agent: it is deleted with its credential, and its monitors move to the master → `204`; `404` for an unknown id |
-| `POST /api/admin/agents/{id}/enrollment-token` | admin, CSRF | A new enrollment token, replacing the open one → `{"agent", "enrollment"}`; `404` for an unknown id |
+| `POST /api/admin/agents/{id}/enrollment-token` | admin, CSRF | A new enrollment token, replacing the open one → `{"agent", "enrollment"}`; `404` for an unknown id, `409` with `"code": "builtin"` for the built-in agent |
+| `POST /api/admin/agents/builtin` | admin, CSRF | Adds the [built-in agent](#the-built-in-agent) back after it was revoked → `201 {"agent"}`; `404` when this server runs none |
 | `POST /api/agent/v1/enroll` | enrollment token | `{"version", "hostname", "os", "arch"}` (each cut to 100 characters; `{}` is fine) → `{"agent": {"id", "name"}, "credential"}`; `401` with `"code": "unauthenticated"`, `429` past the rate limit |
 | `GET /api/agent/v1/me` | credential | `{"agent": {"id", "name"}}`, so an agent can check its credential; `401` once it is revoked |
 | `GET /api/agent/v1/config` | credential | The agent's config → `{"revision", "monitors", "maintenance", "local_alerts"}` with `ETag: "<revision>"`; each monitor `{"id", "name", "type", "config", "interval_seconds", "timeout_seconds", "retries"}`, its secrets in the clear; `maintenance` and `local_alerts` as in [Local alerts](#local-alerts), plus `local_alerts_withheld` when they are withheld. `If-None-Match` with the current revision answers `304`; with `?wait=60s` (a duration, at most `60s`) it first waits for a change. `400` for a bad `wait` |
@@ -1613,6 +1616,17 @@ docker compose up -d
 `IMAGE_TAG` in that `.env` pins a release (default `latest`) and `LOG_LEVEL` sets the log level; add other [settings](#running-an-agent) under `environment`. Update with `docker compose pull && docker compose up -d`. Uninstall with `docker compose down --volumes` (the volume holds the credential), then revoke the agent.
 
 **Release files.** `make agent-binaries VERSION=v1.2.3` builds what a release carries for agents into `dist/`: `statusly-linux-amd64` and `statusly-linux-arm64` (static, `CGO_ENABLED=0`), `install-agent.sh`, `agent-compose.yml` and `SHA256SUMS`. The release workflow attaches them, and the commands above download them from the newest release. GitHub serves them, and the image, only to signed-in users while the repository is private: then point `--download-url` at a copy of `dist/`, and `docker login ghcr.io` with a `read:packages` token.
+
+### The built-in agent
+
+Server and docker monitors check the server they run on, so they always run from an agent. The production stack brings one for the master's own server: the `agent` service, with its own socket proxy `agent-docker-proxy`. Nothing needs installing; `git pull && docker compose up -d` starts it on an existing server too.
+
+The master makes it and enrolls it itself (`backend/internal/agents/builtin.go`, `backend/internal/agent/builtin.go`). The agent's state directory is the `builtin_agent` volume, which the backend mounts too, at `STATUSLY_BUILTIN_AGENT_DIR`. Every 10 seconds the backend checks that the credential there is the built-in agent's; when it isn't, it leaves a one-time enrollment token next to it (`enroll-token`), and the agent (`agent run` with `STATUSLY_AGENT_BUILTIN=true`) enrolls with it, at `http://backend:8080` over the `agent` network, so its traffic never leaves the server. Once the master refuses its credential, the agent waits for a new token, healthy. It reports the host's name (from `/etc/hostname`), not the container's.
+
+* **After setup.** The master makes the agent only once setup is finished, so a [restore](#restore) in the setup wizard still finds an empty database. After a restore or [direct transfer](#direct-transfer), the restored built-in agent's credential is the old server's, so the agent on the new server enrolls in its place within seconds, with its monitors.
+* **On the agents page** it is named `Master server` (with a number if that name is taken; it can be renamed) and marked **Built-in**. It has no enrollment tokens and no [local alerts](#local-alerts): it goes down with the master. On the [servers page](#servers), **Monitor this server** adds its server monitor with the default thresholds.
+* **Revoking sticks.** Revoking it moves its monitors to the master as for any agent, and the master doesn't make it again (the `builtin_agent_removed` table, which an export carries) until an admin presses **Add it back** on the agents page. The container stays running, idle. To stop it too: `docker compose stop agent agent-docker-proxy`.
+* **Moves.** It belongs to its server, not the instance: when the old server [tells agents the new address](#agents-follow-the-move), it isn't told, and gets `503` with `"code": "moving"`. The new server's own built-in agent takes over.
 
 ### Local alerts
 

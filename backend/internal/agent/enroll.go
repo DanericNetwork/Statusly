@@ -28,6 +28,12 @@ type EnrollOptions struct {
 	Logger  *slog.Logger
 	// HTTPClient calls the master; nil means a default one.
 	HTTPClient *http.Client
+	// Local says the master runs on this host, as for the built-in agent:
+	// plain http to it never leaves the host, so it isn't warned about.
+	Local bool
+	// Hostname is the name reported to the master; empty means this
+	// machine's (or container's) own.
+	Hostname string
 }
 
 // Enroll trades a one-time enrollment token for the agent's credential and
@@ -47,14 +53,17 @@ func Enroll(ctx context.Context, opts EnrollOptions) (agentapi.Agent, error) {
 	if token == "" {
 		return agentapi.Agent{}, errors.New("--token is required: the enrollment token from the agents page")
 	}
-	if insecure(master) {
+	if insecure(master) && !opts.Local {
 		log.Warn("the master URL is plain http: the credential and monitor secrets travel unencrypted", "master", master)
 	}
 	if err := prepareStateDir(opts.StateDir); err != nil {
 		return agentapi.Agent{}, err
 	}
 
-	hostname, _ := os.Hostname()
+	hostname := opts.Hostname
+	if hostname == "" {
+		hostname, _ = os.Hostname()
+	}
 	c := &client{http: opts.HTTPClient, master: master, bearer: token, userAgent: agentapi.UserAgent(opts.Version)}
 	if c.http == nil {
 		c.http = newHTTPClient()

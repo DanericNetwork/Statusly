@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/agent"
 	"github.com/DanericNetwork/statusly/backend/internal/agentapi"
 	"github.com/DanericNetwork/statusly/backend/internal/monitor"
 	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
@@ -71,7 +72,9 @@ type Config struct {
 	// Identity is the instance identity, which agents keep to follow a
 	// move. Nil leaves it out.
 	Identity IdentitySource
-	Logger   *slog.Logger
+	// Builtin configures the built-in agent; a zero value has none.
+	Builtin Builtin
+	Logger  *slog.Logger
 }
 
 // Service serves the admin and agent routes.
@@ -85,6 +88,7 @@ type Service struct {
 	windows WindowSource
 	local   LocalAlertSources
 	ident   IdentitySource
+	builtin Builtin
 	log     *slog.Logger
 	now     func() time.Time
 	// enrollByIP limits enrollment attempts per client IP, so enrollment
@@ -113,6 +117,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Service {
 		windows:    cfg.Maintenance,
 		local:      cfg.LocalAlerts,
 		ident:      cfg.Identity,
+		builtin:    cfg.Builtin,
 		log:        logger,
 		now:        time.Now,
 		enrollByIP: ratelimit.New(6*time.Second, 10),
@@ -123,9 +128,12 @@ func New(pool *pgxpool.Pool, cfg Config) *Service {
 // Agent is an agent as the admin API returns it. It never carries the
 // credential or the enrollment token, only when an open token expires.
 type Agent struct {
-	ID                   int64       `json:"id"`
-	Name                 string      `json:"name"`
-	Status               string      `json:"status"`
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	// Builtin marks the agent that runs next to the master, which the
+	// master enrolls itself.
+	Builtin              bool        `json:"builtin"`
 	EnrolledAt           *time.Time  `json:"enrolled_at"`
 	LastSeenAt           *time.Time  `json:"last_seen_at"`
 	Version              string      `json:"version"`
@@ -163,6 +171,7 @@ func agentFrom(row store.Agent, host *HostCheck) Agent {
 		ID:                   row.ID,
 		Name:                 row.Name,
 		Status:               row.Status,
+		Builtin:              row.Builtin,
 		EnrolledAt:           row.EnrolledAt,
 		LastSeenAt:           row.LastSeenAt,
 		Version:              row.Version,
@@ -238,8 +247,16 @@ func (s *Service) create(ctx context.Context, name string) (store.Agent, Enrollm
 	return row, s.enrollment(token, row), nil
 }
 
-// newEnrollmentToken replaces an agent's open enrollment token.
+// newEnrollmentToken replaces an agent's open enrollment token. The
+// master hands the built-in agent its tokens itself.
 func (s *Service) newEnrollmentToken(ctx context.Context, id int64) (store.Agent, Enrollment, error) {
+	cur, err := s.q.GetAgent(ctx, id)
+	if err != nil {
+		return cur, Enrollment{}, notFound(err)
+	}
+	if cur.Builtin {
+		return cur, Enrollment{}, &errBuiltin{msg: "The master enrolls its built-in agent itself."}
+	}
 	now := s.now()
 	token, hash := newSecret()
 	row, err := s.q.SetAgentEnrollmentToken(ctx, store.SetAgentEnrollmentTokenParams{ID: id, TokenHash: hash, ExpiresAt: now.Add(EnrollmentTTL), Now: now})
@@ -294,6 +311,11 @@ func (s *Service) update(ctx context.Context, id int64, c change) (store.Agent, 
 		}
 		if c.AllowLocalAlerts != nil {
 			p.AllowLocalAlerts = *c.AllowLocalAlerts
+			if p.AllowLocalAlerts && cur.Builtin {
+				// They are for a master that can't be reached, and this
+				// agent goes down with it.
+				fields["allow_local_alerts"] = "The built-in agent runs on the master's server, so it can't alert while the master is down."
+			}
 		}
 		if c.LocalAlertChannelIDs != nil {
 			ids, problem, err := checkChannels(ctx, q, *c.LocalAlertChannelIDs)
@@ -357,20 +379,42 @@ func checkChannels(ctx context.Context, q *store.Queries, ids []int64) ([]int64,
 
 // remove deletes an agent, which revokes it: its credential finds no row
 // any more, so its next request gets 401. Its monitors move to the master
-// in the same transaction, so they go on being checked.
+// in the same transaction, so they go on being checked. Removing the
+// built-in agent is remembered, so the master doesn't make it again.
 func (s *Service) remove(ctx context.Context, id int64) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	builtin := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		if s.builtin.Dir != "" {
+			// Before the agent, as ensureBuiltin takes them, so it can't
+			// hand out a token meanwhile.
+			if err := q.LockBuiltinAgent(ctx); err != nil {
+				return fmt.Errorf("lock the built-in agent: %w", err)
+			}
+		}
 		// The agent first, so no monitor can be assigned to it meanwhile.
-		if _, err := q.GetAgentForUpdate(ctx, id); err != nil {
+		cur, err := q.GetAgentForUpdate(ctx, id)
+		if err != nil {
 			return notFound(err)
 		}
 		if err := monitor.MoveAgentMonitors(ctx, q, id, s.now(), revokedMessage); err != nil {
 			return fmt.Errorf("move monitors: %w", err)
 		}
-		_, err := q.DeleteAgent(ctx, id)
+		if cur.Builtin {
+			builtin = true
+			if err := q.MarkBuiltinAgentRemoved(ctx, s.now()); err != nil {
+				return fmt.Errorf("remember the removal: %w", err)
+			}
+		}
+		_, err = q.DeleteAgent(ctx, id)
 		return err
 	})
+	if err == nil && builtin && s.builtin.Dir != "" {
+		if err := agent.RemoveBuiltinToken(s.builtin.Dir); err != nil {
+			s.log.WarnContext(ctx, "removing the built-in agent's enrollment token failed", "error", err)
+		}
+	}
+	return err
 }
 
 // errBadToken means an enrollment token is unknown, used or expired.

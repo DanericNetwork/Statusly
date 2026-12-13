@@ -153,6 +153,8 @@ On the **new server**, go to **Admin → Agents**. Every agent shows **Reconnect
 
 On a monitor run by an agent, the response time chart should show no gap over the move.
 
+The **built-in agent** (marked **Built-in**) doesn't follow: it belongs to the old server. The new server's own built-in agent enrolls in its place within seconds after the restore, so it shows **Reconnected** too, and its server and docker monitors now check the new server. Its history from before the move is the old server's. If you revoked it on the old server, it stays off here as well.
+
 ## 8. Keep the old server running for a few days
 
 Leave the old server running, in move mode, for a few days:

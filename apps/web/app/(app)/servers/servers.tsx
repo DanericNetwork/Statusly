@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "cn";
-import { CpuIcon, TriangleAlertIcon } from "lucide-react";
+import { ActivityIcon, CpuIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { ReachabilityBadge } from "@/components/agents/reachability-badge";
 import { StatusDot } from "@/components/monitors/status-dot";
@@ -20,7 +21,7 @@ import { useDuration } from "@/hooks/use-duration";
 import { useLiveEvents, type CheckResultEvent, type MonitorStateEvent } from "@/hooks/use-live-events";
 import { reachability, type AgentStatus } from "@/lib/agents";
 import { usedPercent } from "@/lib/monitors";
-import { findBreach, listServers, type Breach, type Server } from "@/lib/servers";
+import { findBreach, listServers, monitorServer, type Breach, type Server } from "@/lib/servers";
 
 type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; servers: Server[] };
 
@@ -126,7 +127,7 @@ export function Servers() {
         </TableHeader>
         <TableBody>
           {state.servers.map((server) => (
-            <ServerRow key={server.id} server={server} now={now} />
+            <ServerRow key={server.id} server={server} now={now} onMonitored={load} />
           ))}
         </TableBody>
       </Table>
@@ -148,8 +149,9 @@ function shownDisk(server: Server): { mount: string; percent: number; breach: Br
   return { mount: fullest.mount, percent: fullest.used_percent, breach: undefined };
 }
 
-function ServerRow({ server, now }: { server: Server; now: Date }) {
+function ServerRow({ server, now, onMonitored }: { server: Server; now: Date; onMonitored: () => void }) {
   const t = useTranslations("Servers");
+  const [adding, setAdding] = useState(false);
   const tm = useTranslations("Monitors");
   const ta = useTranslations("Agents");
   const tsm = useTranslations("ServerMetrics");
@@ -163,6 +165,21 @@ function ServerRow({ server, now }: { server: Server; now: Date }) {
   const cpuBreach = findBreach(breaches, "cpu");
   const loadBreach = findBreach(breaches, "load");
   const memoryBreach = findBreach(breaches, "memory");
+
+  // One click to a server monitor with the default thresholds; they can be
+  // changed on the monitor afterwards.
+  async function addMonitor() {
+    setAdding(true);
+    try {
+      await monitorServer(server);
+      toast.success(t("monitorAdded", { name: server.name }));
+      onMonitored();
+    } catch {
+      toast.error(t("monitorFailed"));
+    } finally {
+      setAdding(false);
+    }
+  }
 
   return (
     <TableRow>
@@ -198,9 +215,12 @@ function ServerRow({ server, now }: { server: Server; now: Date }) {
             {tm(`status.${monitor.status}`)}
           </span>
         ) : (
-          <div className="flex flex-col">
+          <div className="flex flex-col items-start gap-1">
             <span className="text-muted-foreground">{t("noMonitor")}</span>
-            <span className="text-xs text-muted-foreground">{t("noMonitorHint")}</span>
+            <Button variant="outline" size="sm" disabled={adding} onClick={() => void addMonitor()}>
+              <ActivityIcon />
+              {t("monitorServer")}
+            </Button>
           </div>
         )}
       </TableCell>

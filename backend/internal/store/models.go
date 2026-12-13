@@ -35,6 +35,7 @@ type Agent struct {
 	OfflineSince         *time.Time
 	HostProbe            string
 	MovedToldAt          *time.Time
+	Builtin              bool
 }
 
 type AgentEvent struct {
@@ -51,6 +52,11 @@ type AuthToken struct {
 	Purpose   string
 	ExpiresAt time.Time
 	CreatedAt time.Time
+}
+
+type BuiltinAgentRemoved struct {
+	Singleton bool
+	RemovedAt time.Time
 }
 
 type CheckLocationRollup struct {

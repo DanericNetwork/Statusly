@@ -1,0 +1,47 @@
+# Settings for a Statusly agent. One release is one agent: add it on the
+# agents page first, which gives the token. See docs/kubernetes.md.
+
+# Required: the master's URL, such as https://status.example.com.
+masterUrl: ""
+
+# The enrollment token. It works once; the agent keeps what it gets for it on
+# its volume. After revoking the agent, set a new token.
+token: ""
+
+# Instead of token: the name of a Secret with the key STATUSLY_AGENT_TOKEN.
+existingSecret: ""
+
+logLevel: info
+
+# Every other agent setting, such as STATUSLY_AGENT_BUFFER_DAYS.
+env: {}
+extraEnv: []
+
+image:
+  repository: ghcr.io/danericnetwork/statusly-backend
+  # Empty follows the chart's release.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Mounts the node's root read-only, so server monitors report the node the
+# agent runs on and not its container. Needs a namespace that allows hostPath
+# volumes. Pick the node with nodeSelector.
+hostMetrics: false
+
+persistence:
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,101 @@
+{{- $name := include "statusly.name" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-caddy
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+data:
+  # The compose stack's Caddyfile.
+  Caddyfile: |
+    {{- .Files.Get "files/Caddyfile" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-caddy
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "statusly.selector" (list . "caddy") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "statusly.selector" (list . "caddy") | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/Caddyfile" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      {{- include "statusly.scheduling" . | nindent 6 }}
+      containers:
+        - name: caddy
+          image: {{ .Values.caddy.image }}
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            # Plain HTTP: TLS ends at the ingress or load balancer.
+            - name: SITE_ADDRESS
+              value: ":80"
+            - name: BACKEND_UPSTREAM
+              value: {{ $name }}-backend:8080
+            - name: WEB_UPSTREAM
+              value: {{ $name }}-web:3000
+          volumeMounts:
+            - name: config
+              mountPath: /etc/caddy
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: autosave
+              mountPath: /config
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_BIND_SERVICE"]
+          resources:
+            {{- toYaml .Values.caddy.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}-caddy
+        - name: data
+          emptyDir: {}
+        - name: autosave
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+  {{- with .Values.caddy.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.caddy.service.type }}
+  selector:
+    {{- include "statusly.selector" (list . "caddy") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.caddy.service.port }}
+      targetPort: http

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agentForLocation, dockerCommand, installCommand, MASTER, shellWord, type Enrollment } from "./agents";
+import { agentForLocation, dockerCommand, installCommand, kubernetesCommand, MASTER, shellWord, type Enrollment } from "./agents";
 
 const ENROLLMENT: Enrollment = {
   token: "tok_AbC-123.x",
@@ -33,6 +33,12 @@ describe("agent commands", () => {
       "docker compose run --rm statusly-agent agent enroll --master https://status.example.com --token tok_AbC-123.x",
       "docker compose up -d",
     ]);
+  });
+
+  it("installs or upgrades the agent's Helm chart", () => {
+    expect(kubernetesCommand(ENROLLMENT)).toContain("oci://ghcr.io/danericnetwork/charts/statusly-agent");
+    expect(kubernetesCommand(ENROLLMENT)).toContain("--set-string masterUrl=https://status.example.com");
+    expect(kubernetesCommand(ENROLLMENT)).toMatch(/--set-string token=tok_AbC-123\.x$/);
   });
 
   it("quotes a master URL with unusual characters", () => {

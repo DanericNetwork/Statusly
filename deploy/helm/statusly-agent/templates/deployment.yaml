@@ -1,0 +1,118 @@
+{{- $name := include "statusly-agent.name" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "statusly-agent.labels" . | nindent 4 }}
+spec:
+  # One agent is one enrollment and one result buffer.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "statusly-agent.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "statusly-agent.selector" . | nindent 8 }}
+      {{- if not .Values.existingSecret }}
+      annotations:
+        checksum/secret: {{ .Values.token | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        # Lets the agent open unprivileged ICMP sockets for ping monitors.
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "0 2147483647"
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: agent
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["agent", "run"]
+          env:
+            - name: STATUSLY_MASTER_URL
+              value: {{ required "masterUrl is required, such as https://status.example.com" .Values.masterUrl | quote }}
+            - name: STATUSLY_AGENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret | default $name }}
+                  key: STATUSLY_AGENT_TOKEN
+            - name: LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            {{- if .Values.hostMetrics }}
+            - name: HOST_PROC
+              value: /host/proc
+            - name: HOST_ROOT
+              value: /host
+            {{- end }}
+            {{- range $key, $value := .Values.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/statusly-agent
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.hostMetrics }}
+            - name: host
+              mountPath: /host
+              readOnly: true
+              mountPropagation: HostToContainer
+            {{- end }}
+          # The agent listens on no port; this reads its heartbeat.
+          livenessProbe:
+            exec:
+              command: ["statusly", "agent", "healthcheck"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default $name }}
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.hostMetrics }}
+        - name: host
+          hostPath:
+            path: /
+        {{- end }}

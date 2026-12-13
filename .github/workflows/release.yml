@@ -1,6 +1,7 @@
 # Runs when a GitHub release is published. Runs every check through ci.yml
 # first; if one fails, nothing is pushed or attached. Then it pushes both
-# images to GHCR and attaches the agent's release files to the release.
+# images and the Helm charts to GHCR and attaches the agent's release files to
+# the release.
 # Nothing deploys: the server pulls by hand (see docs/deploy.md).
 name: Release
 
@@ -101,3 +102,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber
+
+  # After the images, so a chart never points at an image that isn't there.
+  charts:
+    name: Helm charts
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Package the charts
+        run: make helm-charts VERSION="$TAG"
+      - name: Push them to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for chart in dist/charts/*.tgz; do
+            helm push "$chart" "oci://$IMAGE_PREFIX/charts"
+          done

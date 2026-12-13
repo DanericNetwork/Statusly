@@ -1,0 +1,148 @@
+# Settings for the Statusly master. See docs/kubernetes.md.
+
+# Required: the URL people open, such as https://status.example.com. Links in
+# mail, the sign-in cookie and the agents' install commands come from it.
+publicUrl: ""
+
+# Required (or existingSecret): encrypts the secrets in the database. Make one
+# with `openssl rand -base64 32`, keep a copy outside the cluster, and never
+# change it: a database can't be read without its key.
+appSecretKey: ""
+
+# The name of a Secret with APP_SECRET_KEY and, for the bundled database,
+# POSTGRES_PASSWORD, or, for your own database, DATABASE_PASSWORD. It wins
+# over the values here.
+existingSecret: ""
+
+# Every other setting from .env.example, as name: value, such as SMTP_HOST or
+# TIME_ZONE. Secret values such as SMTP_PASSWORD go into a Secret.
+env: {}
+# env:
+#   TIME_ZONE: Europe/Amsterdam
+#   SMTP_HOST: smtp.example.com
+
+# Secrets and ConfigMaps whose keys become the backend's environment, and
+# single variables, for instance with valueFrom.
+extraEnvFrom: []
+extraEnv: []
+
+image:
+  backend: ghcr.io/danericnetwork/statusly-backend
+  web: ghcr.io/danericnetwork/statusly-web
+  # Empty follows the chart's release.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Empty takes the host of publicUrl.
+  host: ""
+  tls:
+    enabled: false
+    # The Secret with the certificate. cert-manager makes it when its
+    # annotation is set above.
+    secretName: statusly-tls
+
+# Caddy, the single entry point: it sends /api to the backend and the rest to
+# the web app. The ingress points here.
+caddy:
+  image: caddy:2.11-alpine
+  service:
+    # LoadBalancer or NodePort to reach it without an ingress.
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+backend:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+web:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# The backend's own disk: scheduled exports, uploads waiting to be restored
+# and the built-in agent's state.
+persistence:
+  size: 5Gi
+  storageClass: ""
+  # An existing PersistentVolumeClaim to use instead.
+  existingClaim: ""
+
+# The bundled PostgreSQL 16: one instance, on its own volume.
+postgresql:
+  enabled: true
+  image: postgres:16
+  # Required (or existingSecret). It is set when the database is first made;
+  # changing it here later does not change it in the database.
+  password: ""
+  persistence:
+    size: 8Gi
+    storageClass: ""
+    existingClaim: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Your own PostgreSQL 16, used when postgresql.enabled is false.
+externalDatabase:
+  # Without the password, such as
+  # postgres://statusly@db.example.com:5432/statusly?sslmode=require
+  url: ""
+  password: ""
+
+# A daily pg_dump of the bundled database onto its own volume, as the compose
+# stack does. A volume in the same cluster is not an offsite copy.
+backup:
+  enabled: true
+  time: "03:00"
+  keepDays: 14
+  persistence:
+    size: 10Gi
+    storageClass: ""
+    existingClaim: ""
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+# An agent beside the backend, shown as "Master server" on the agents page. It
+# runs checks and server monitors with no agent to install.
+builtinAgent:
+  enabled: false
+  # Mounts the node's root read-only, so server monitors report the node and
+  # not the container. Needs a namespace that allows hostPath volumes.
+  hostAccess: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,16 @@
+Statusly {{ .Chart.AppVersion }} is being installed. Wait until every pod is ready:
+
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+Then open {{ .Values.publicUrl }}. The first visit shows the setup wizard, which
+asks for the setup token from the backend's log:
+
+  kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "statusly.name" . }}-backend -c backend | grep setup_token
+{{- if not (or .Values.ingress.enabled (ne .Values.caddy.service.type "ClusterIP")) }}
+
+No ingress is set, so nothing outside the cluster reaches it yet. To try it:
+
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "statusly.name" . }} 8000:{{ .Values.caddy.service.port }}
+{{- end }}
+
+Keep a copy of APP_SECRET_KEY outside the cluster.

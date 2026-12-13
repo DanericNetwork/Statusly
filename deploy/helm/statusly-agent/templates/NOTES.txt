@@ -1,0 +1,4 @@
+The agent enrolls with {{ .Values.masterUrl }} and then shows as connected on
+its agents page. To see how it goes:
+
+  kubectl logs -n {{ .Release.Namespace }} deploy/{{ include "statusly-agent.name" . }} -f

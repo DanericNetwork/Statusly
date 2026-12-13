@@ -1,0 +1,195 @@
+{{- $name := include "statusly.name" . -}}
+{{- $publicUrl := required "publicUrl is required, such as https://status.example.com" .Values.publicUrl -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-backend
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+spec:
+  # One backend: its volume is ReadWriteOnce, and it migrates the database on
+  # start.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "statusly.selector" (list . "backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "statusly.selector" (list . "backend") | nindent 8 }}
+      {{- if not .Values.existingSecret }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        # The images' nonroot user.
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        # Lets every group open unprivileged ICMP sockets, so ping monitors
+        # work without root or CAP_NET_RAW.
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "0 2147483647"
+      {{- include "statusly.scheduling" . | nindent 6 }}
+      containers:
+        - name: backend
+          image: {{ include "statusly.backendImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DATABASE_URL
+              value: {{ include "statusly.databaseUrl" . | quote }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "statusly.secretName" . }}
+                  key: {{ include "statusly.passwordKey" . }}
+            - name: APP_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "statusly.secretName" . }}
+                  key: APP_SECRET_KEY
+            - name: PUBLIC_URL
+              value: {{ $publicUrl | quote }}
+            - name: STATUSLY_TRANSFER_DIR
+              value: /var/lib/statusly/transfer
+            - name: STATUSLY_EXPORT_DIR
+              value: /var/lib/statusly/exports
+            {{- if .Values.builtinAgent.enabled }}
+            - name: STATUSLY_BUILTIN_AGENT_DIR
+              value: /var/lib/statusly/builtin-agent
+            {{- end }}
+            {{- range $key, $value := .Values.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/statusly/transfer
+              subPath: transfer
+            - name: data
+              mountPath: /var/lib/statusly/exports
+              subPath: exports
+            {{- if .Values.builtinAgent.enabled }}
+            - name: data
+              mountPath: /var/lib/statusly/builtin-agent
+              subPath: builtin-agent
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+          # serve applies the migrations before it listens.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 3
+            failureThreshold: 100
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+        {{- if .Values.builtinAgent.enabled }}
+        # In the same pod: the master enrolls it through the state directory
+        # they share, and its calls never leave the pod.
+        - name: agent
+          image: {{ include "statusly.backendImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["agent", "run"]
+          env:
+            - name: STATUSLY_AGENT_BUILTIN
+              value: "true"
+            - name: STATUSLY_MASTER_URL
+              value: http://localhost:8080
+            {{- if .Values.builtinAgent.hostAccess }}
+            - name: HOST_PROC
+              value: /host/proc
+            - name: HOST_ROOT
+              value: /host
+            {{- end }}
+            {{- with .Values.env.LOG_LEVEL }}
+            - name: LOG_LEVEL
+              value: {{ . | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/statusly-agent
+              subPath: builtin-agent
+            {{- if .Values.builtinAgent.hostAccess }}
+            - name: host
+              mountPath: /host
+              readOnly: true
+              mountPropagation: HostToContainer
+            {{- end }}
+          livenessProbe:
+            exec:
+              command: ["statusly", "agent", "healthcheck"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.builtinAgent.resources | nindent 12 }}
+        {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "statusly.claim" (list . "data" .Values.persistence) }}
+        - name: tmp
+          emptyDir: {}
+        {{- if and .Values.builtinAgent.enabled .Values.builtinAgent.hostAccess }}
+        - name: host
+          hostPath:
+            path: /
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-backend
+  labels:
+    {{- include "statusly.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "statusly.selector" (list . "backend") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

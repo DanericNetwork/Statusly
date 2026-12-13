@@ -1,5 +1,6 @@
-# Caddy for both stacks: compose.dev.yml and docker-compose.yml.
-# Keep it free of dev-only settings.
+# Caddy for both stacks, compose.dev.yml and docker-compose.yml, and for the
+# Helm chart (deploy/helm/statusly), which sets BACKEND_UPSTREAM and
+# WEB_UPSTREAM to its own service names. Keep it free of dev-only settings.
 {
 	servers {
 		# Only trust forwarding headers from private networks, such as a
@@ -32,7 +33,7 @@
 		request_body {
 			max_size 100GB
 		}
-		reverse_proxy backend:8080 {
+		reverse_proxy {$BACKEND_UPSTREAM:backend:8080} {
 			header_up X-Forwarded-For {client_ip}
 		}
 	}
@@ -43,7 +44,7 @@
 		request_body {
 			max_size 2GiB
 		}
-		reverse_proxy backend:8080 {
+		reverse_proxy {$BACKEND_UPSTREAM:backend:8080} {
 			header_up X-Forwarded-For {client_ip}
 		}
 	}
@@ -52,14 +53,14 @@
 		request_body {
 			max_size 32MB
 		}
-		reverse_proxy backend:8080 {
+		reverse_proxy {$BACKEND_UPSTREAM:backend:8080} {
 			# Exactly one entry, the visitor's address. The backend reads the last one.
 			header_up X-Forwarded-For {client_ip}
 		}
 	}
 
 	handle {
-		reverse_proxy web:3000 {
+		reverse_proxy {$WEB_UPSTREAM:web:3000} {
 			header_up X-Forwarded-For {client_ip}
 		}
 	}

@@ -1,9 +1,23 @@
 "use client";
 
-import { ActivityIcon, ArchiveIcon, BellIcon, CpuIcon, PanelsTopLeftIcon, ServerIcon, SettingsIcon, SirenIcon, UsersIcon, WrenchIcon, type LucideIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  ArchiveIcon,
+  BellIcon,
+  CircleArrowUpIcon,
+  CpuIcon,
+  PanelsTopLeftIcon,
+  ServerIcon,
+  SettingsIcon,
+  SirenIcon,
+  UsersIcon,
+  WrenchIcon,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 
 import { Logo } from "@/components/logo";
 import {
@@ -15,17 +29,19 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
 import type { Role } from "@/lib/auth";
+import { getUpdates, needsAttention } from "@/lib/updates";
 
 import { UserMenu } from "./user-menu";
 
 type Entry = {
   href: string;
-  label: "monitors" | "servers" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents" | "transfer";
+  label: "monitors" | "servers" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents" | "transfer" | "updates";
   icon: LucideIcon;
 };
 
@@ -44,13 +60,16 @@ const ADMIN_ENTRIES: Entry[] = [
   { href: "/admin/users", label: "users", icon: UsersIcon },
   { href: "/admin/agents", label: "agents", icon: ServerIcon },
   { href: "/admin/transfer", label: "transfer", icon: ArchiveIcon },
+  { href: "/admin/updates", label: "updates", icon: CircleArrowUpIcon },
 ];
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function EntryList({ entries }: { entries: Entry[] }) {
+// flagged marks entries with something for the admin to do, such as a new
+// release on Updates.
+function EntryList({ entries, flagged = [] }: { entries: Entry[]; flagged?: string[] }) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
 
@@ -64,14 +83,39 @@ function EntryList({ entries }: { entries: Entry[] }) {
               <span>{t(entry.label)}</span>
             </Link>
           </SidebarMenuButton>
+          {flagged.includes(entry.href) ? (
+            <SidebarMenuBadge aria-label={t("needsAttention")}>
+              <span className="size-2 rounded-full bg-warning" />
+            </SidebarMenuBadge>
+          ) : null}
         </SidebarMenuItem>
       ))}
     </SidebarMenu>
   );
 }
 
+// useUpdateFlag reports whether Updates has something for an admin: a new
+// release, or agents behind. The master asks GitHub at most every few
+// hours, so asking it once per page load is cheap.
+function useUpdateFlag(isAdmin: boolean): boolean {
+  const [flag, setFlag] = useState(false);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let live = true;
+    getUpdates().then(
+      (status) => live && setFlag(needsAttention(status)),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [isAdmin]);
+  return flag;
+}
+
 export function AppSidebar({ role, siteName }: { role: Role; siteName: string }) {
   const t = useTranslations("Sidebar");
+  const updateFlag = useUpdateFlag(role === "admin");
 
   return (
     <Sidebar collapsible="icon">
@@ -98,7 +142,7 @@ export function AppSidebar({ role, siteName }: { role: Role; siteName: string })
           <SidebarGroup>
             <SidebarGroupLabel>{t("admin")}</SidebarGroupLabel>
             <SidebarGroupContent>
-              <EntryList entries={ADMIN_ENTRIES} />
+              <EntryList entries={ADMIN_ENTRIES} flagged={updateFlag ? ["/admin/updates"] : []} />
             </SidebarGroupContent>
           </SidebarGroup>
         )}

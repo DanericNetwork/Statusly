@@ -310,5 +310,5 @@ describe("DisplayScreen", () => {
     unmount();
     expect(es.closed).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
-  });
+  }, 20_000); // Takes ~3 s on CI runners, close to the 5 s default.
 });

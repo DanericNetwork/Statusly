@@ -287,7 +287,7 @@ function MonitorDetails({
   tile: Tile;
   latencies: readonly number[] | undefined;
 }) {
-  const t = useTranslations("Screen");
+  const format = useFormatter();
   const m = tile.monitor;
   if (!m) return null;
   if (tile.problem && m.last_message) {
@@ -300,7 +300,7 @@ function MonitorDetails({
   return (
     <div className="flex min-w-0 items-center gap-[0.6em] text-[0.85em] text-muted-foreground tabular-nums">
       {m.last_latency_ms !== null && tile.status === "up" && (
-        <span>{t("latency", { ms: m.last_latency_ms })}</span>
+        <span>{format.number(m.last_latency_ms, { style: "unit", unit: "millisecond", unitDisplay: "short" })}</span>
       )}
       {latencies && latencies.length > 1 && (
         <Sparkline values={latencies} className="h-[1.2em] min-w-0 flex-1" />

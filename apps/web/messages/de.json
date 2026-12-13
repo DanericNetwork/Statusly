@@ -2138,7 +2138,6 @@
     "incident": "Offener Vorfall",
     "incidentSince": "Seit {time}",
     "since": "seit {duration}",
-    "latency": "{ms} ms",
     "more": "{count, plural, one {# weiterer} other {# weitere}}",
     "maintenanceUntil": "Läuft bis {time}",
     "maintenanceFrom": "Geplant {from} – {to}"

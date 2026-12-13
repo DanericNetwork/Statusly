@@ -2135,10 +2135,9 @@
     "stale": "Niet live: al {age} geen update. Opnieuw verbinden…",
     "empty": "Er staat nog niets op dit scherm.",
     "notices": "Incidenten en onderhoud",
-    "incident": "Open incident",
+    "incident": "Lopend incident",
     "incidentSince": "Sinds {time}",
     "since": "al {duration}",
-    "latency": "{ms} ms",
     "more": "{count, plural, one {nog #} other {nog #}}",
     "maintenanceUntil": "Bezig tot {time}",
     "maintenanceFrom": "Gepland {from} – {to}"

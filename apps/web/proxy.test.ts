@@ -100,6 +100,14 @@ describe("proxy", () => {
     expect(displayApiPath("/displays")).toBeUndefined();
   });
 
+  it("maps rotation pages to the backend's paths", () => {
+    expect(displayApiPath("/rotation/office")).toBe("/api/public/rotations/office");
+    expect(displayApiPath("/rotation/t/ABC/")).toBe("/api/rotation-token/ABC");
+    expect(displayApiPath("/rotation/t")).toBeUndefined();
+    expect(displayApiPath("/rotation")).toBeUndefined();
+    expect(displayApiPath("/rotation/office/more")).toBeUndefined();
+  });
+
   it("lets a status page load while the backend can't say", async () => {
     vi.stubGlobal(
       "fetch",

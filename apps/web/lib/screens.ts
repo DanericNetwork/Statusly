@@ -193,7 +193,7 @@ export async function readScreen(source: ScreenSource, signal?: AbortSignal): Pr
 
 // Fills in the lists a backend from before incidents on displays leaves
 // out, so a screen open across the deploy keeps working.
-function withNotices(screen: AnyScreen): AnyScreen {
+export function withNotices(screen: AnyScreen): AnyScreen {
   return { ...screen, incidents: screen.incidents ?? [], maintenance: screen.maintenance ?? [] } as AnyScreen;
 }
 

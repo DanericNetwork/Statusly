@@ -254,22 +254,8 @@ func (v *values) apply(in input) {
 // display uses is found by the database, on save.
 func validate(v values) map[string]string {
 	fields := map[string]string{}
-	switch {
-	case v.slug == "":
-		fields["slug"] = "Enter an address."
-	case len(v.slug) > MaxSlugLength:
-		fields["slug"] = "Use at most " + strconv.Itoa(MaxSlugLength) + " characters."
-	case !slugPattern.MatchString(v.slug):
-		fields["slug"] = "Use lower-case letters, digits and hyphens, and start and end with a letter or digit."
-	case v.slug == reservedSlug:
-		fields["slug"] = "This address is taken by the token links. Use another one."
-	}
-	switch n := utf8.RuneCountInString(v.name); {
-	case n == 0:
-		fields["name"] = "Enter a name."
-	case n > MaxNameLength:
-		fields["name"] = "Use at most " + strconv.Itoa(MaxNameLength) + " characters."
-	}
+	checkSlug(fields, v.slug)
+	checkName(fields, v.name)
 	if !slices.Contains(Templates, v.template) {
 		fields["template"] = "Choose one of: " + join(Templates) + "."
 	}
@@ -289,6 +275,32 @@ func validate(v values) map[string]string {
 		return nil
 	}
 	return fields
+}
+
+// checkSlug adds what is wrong with a display's or a rotation's slug to
+// fields.
+func checkSlug(fields map[string]string, slug string) {
+	switch {
+	case slug == "":
+		fields["slug"] = "Enter an address."
+	case len(slug) > MaxSlugLength:
+		fields["slug"] = "Use at most " + strconv.Itoa(MaxSlugLength) + " characters."
+	case !slugPattern.MatchString(slug):
+		fields["slug"] = "Use lower-case letters, digits and hyphens, and start and end with a letter or digit."
+	case slug == reservedSlug:
+		fields["slug"] = "This address is taken by the token links. Use another one."
+	}
+}
+
+// checkName adds what is wrong with a display's or a rotation's name to
+// fields.
+func checkName(fields map[string]string, name string) {
+	switch n := utf8.RuneCountInString(name); {
+	case n == 0:
+		fields["name"] = "Enter a name."
+	case n > MaxNameLength:
+		fields["name"] = "Use at most " + strconv.Itoa(MaxNameLength) + " characters."
+	}
 }
 
 // checkSchedule adds what is wrong with a dim schedule to fields, as
@@ -396,6 +408,11 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Display
 		if fields := validate(v); fields != nil {
 			return &invalidError{fields: fields}
 		}
+		if v.access != accessPublic && old.Access == accessPublic {
+			if err := keepPublic(ctx, q, id); err != nil {
+				return err
+			}
+		}
 		start, end, zone := schedule(v)
 		row, err = q.UpdateDisplay(ctx, store.UpdateDisplayParams{
 			ID: id, Slug: v.slug, Name: v.name, Template: string(v.template), Access: v.access, Theme: v.theme,
@@ -421,4 +438,19 @@ func (s *Service) remove(ctx context.Context, id int64) error {
 		}
 		return notifyChanged(ctx, q, id, 0)
 	})
+}
+
+// keepPublic refuses to make a display private while a public rotation
+// shows it: a public rotation shows only public displays.
+func keepPublic(ctx context.Context, q *store.Queries, id int64) error {
+	names, err := q.PublicRotationsWithDisplay(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return &invalidError{fields: map[string]string{
+		"access": fmt.Sprintf("The public rotation %q shows this display. Take it out of that rotation, or give the rotation token access, first.", names[0]),
+	}}
 }

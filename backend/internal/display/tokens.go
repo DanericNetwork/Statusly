@@ -38,17 +38,30 @@ const (
 // display changed (changeNotice).
 const ChangedChannel = "display_changed"
 
-// changeNotice is the payload of NOTIFY display_changed. TokenID names a
-// revoked token, whose streams end while the others go on; 0 means the
-// display itself changed or is gone, which ends all of its streams.
+// changeNotice is the payload of NOTIFY display_changed, about a display
+// or, with RotationID, a rotation. TokenID names a revoked token, whose
+// streams end while the others go on; 0 means the display or rotation
+// itself changed or is gone, which ends all of its streams. A rotation's
+// streams also end when one of its displays changes.
 type changeNotice struct {
-	DisplayID int64 `json:"display_id"`
-	TokenID   int64 `json:"token_id,omitempty"`
+	DisplayID  int64 `json:"display_id,omitempty"`
+	RotationID int64 `json:"rotation_id,omitempty"`
+	TokenID    int64 `json:"token_id,omitempty"`
 }
 
 // notifyChanged sends NOTIFY display_changed in q's transaction.
 func notifyChanged(ctx context.Context, q *store.Queries, displayID, tokenID int64) error {
 	payload, err := json.Marshal(changeNotice{DisplayID: displayID, TokenID: tokenID})
+	if err != nil {
+		return err
+	}
+	return q.NotifyDisplayChanged(ctx, string(payload))
+}
+
+// notifyRotationChanged sends NOTIFY display_changed about a rotation in
+// q's transaction.
+func notifyRotationChanged(ctx context.Context, q *store.Queries, rotationID, tokenID int64) error {
+	payload, err := json.Marshal(changeNotice{RotationID: rotationID, TokenID: tokenID})
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import { AdminOnly } from "@/components/app-shell/admin-only";
 import { PageHeader } from "@/components/app-shell/page-header";
 
 import { Displays } from "./displays";
+import { Rotations } from "./rotations";
 
 // The app shell renders this page only once the browser knows the session,
 // so Next.js can't check it for instant navigation.
@@ -22,7 +23,10 @@ export default async function DisplaysPage() {
   return (
     <AdminOnly>
       <PageHeader title={t("title")} description={t("description")} />
-      <Displays />
+      <div className="flex flex-col gap-12">
+        <Displays />
+        <Rotations />
+      </div>
     </AdminOnly>
   );
 }

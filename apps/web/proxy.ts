@@ -17,7 +17,8 @@ import { publicStatusUrl } from "@/lib/public-status";
 //
 // A display (/display/<slug>, or /display/t/<token> with a display token)
 // answers 404 the same way when the backend can't open it: a display that
-// isn't public, or a token that is unknown or revoked. Its pages send no
+// isn't public, or a token that is unknown or revoked. So does a rotation
+// (/rotation/<slug>, or /rotation/t/<token>). Its pages send no
 // Referer, so a token in the address never leaves the site, and ask not to
 // be indexed.
 
@@ -106,13 +107,17 @@ async function displayOpens(apiPath: string, request: NextRequest): Promise<bool
   }
 }
 
-// The backend path that opens the display page at pathname, or undefined
-// when pathname is no display page. Segments stay URL-encoded.
+// The backend path that opens the display or rotation page at pathname,
+// or undefined when pathname is no such page. Segments stay URL-encoded.
 export function displayApiPath(pathname: string): string | undefined {
   const token = /^\/display\/t\/([^/]+)\/?$/.exec(pathname)?.[1];
   if (token !== undefined) return `/api/display-token/${token}`;
   const slug = /^\/display\/([^/]+)\/?$/.exec(pathname)?.[1];
   if (slug !== undefined && slug !== "t") return `/api/public/displays/${slug}`;
+  const rotationToken = /^\/rotation\/t\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (rotationToken !== undefined) return `/api/rotation-token/${rotationToken}`;
+  const rotation = /^\/rotation\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (rotation !== undefined && rotation !== "t") return `/api/public/rotations/${rotation}`;
   return undefined;
 }
 

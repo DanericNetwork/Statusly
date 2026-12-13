@@ -132,6 +132,32 @@ type DisplayMonitor struct {
 	Position    int32
 }
 
+type DisplayRotation struct {
+	ID            int64
+	Slug          string
+	Name          string
+	Access        string
+	StopOnProblem bool
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DisplayRotationItem struct {
+	RotationID int64
+	Position   int32
+	DisplayID  int64
+	Seconds    int32
+}
+
+type DisplayRotationToken struct {
+	ID         int64
+	RotationID int64
+	Label      string
+	TokenHash  []byte
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
 type DisplayServer struct {
 	DisplayID int64
 	AgentID   int64

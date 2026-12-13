@@ -36,6 +36,9 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 		"POST /api/displays/{id}/tokens":           admin(s.serveCreateToken),
 		"DELETE /api/displays/{id}/tokens/{token}": admin(s.serveRevokeToken),
 	}
+	for pattern, h := range s.rotationRoutes(admin) {
+		routes[pattern] = h
+	}
 	for pattern, h := range s.screenRoutes() {
 		routes[pattern] = h
 	}

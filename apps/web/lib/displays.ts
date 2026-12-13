@@ -92,6 +92,9 @@ const slug = z
 
 const name = z.string().trim().min(1, "displayNameRequired").max(MAX_NAME_LENGTH, "displayNameTooLong");
 
+// A display's or a rotation's address and name, for the rotations' forms.
+export { name as nameSchema, slug as slugSchema };
+
 // A new display: what it needs to exist, and its template. The rest has
 // defaults and is set in the editor.
 export const newDisplaySchema = z.object({ name, slug, template: z.string() });

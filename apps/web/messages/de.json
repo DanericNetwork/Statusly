@@ -2159,7 +2159,10 @@
       "maintenance": "Wartung",
       "upcoming": "Geplante Wartung",
       "problems": "Probleme"
-    }
+    },
+    "rotationAt": "Anzeige {at} von {count}",
+    "rotationHeld": "Bleibt auf Anzeige {at} von {count}: ein Problem",
+    "rotationEmpty": "Diese Rotation hat noch keine Anzeigen."
   },
   "ScreenLinks": {
     "publicLink": "Öffentlicher Link",
@@ -2194,6 +2197,88 @@
     "copy": "{what} kopieren",
     "open": "{what} öffnen",
     "copied": "Kopiert.",
-    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn selbst."
+    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn selbst.",
+    "rotationPublicLinkDescription": "Jeder mit diesem Link kann die Rotation öffnen. Jedes Display zeigt nur, was eine öffentliche Statusseite zeigen würde.",
+    "rotationTokensDescription": "Gib jedem Bildschirm einen eigenen Link. Ein Bildschirm-Link zeigt jedes Display wie sein eigener Link, mit internen Details bei Displays mit Token-Zugriff. Widerrufe einen Link, um seinen Bildschirm sofort zu stoppen.",
+    "rotationTokensPublicDescription": "Solange die Rotation öffentlich ist, zeigen auch ihre Bildschirm-Links nur die öffentliche Ansicht. Widerrufe einen Link, um seinen Bildschirm sofort zu stoppen.",
+    "rotationTooMany": "Eine Rotation kann höchstens {max} Links haben. Widerrufe zuerst einen.",
+    "rotationRevokeDescription": "Der Bildschirm, der ihn verwendet, zeigt die Rotation sofort nicht mehr. Das lässt sich nicht rückgängig machen; erstelle einen neuen Link, um ihn zurückzuholen."
+  },
+  "Rotations": {
+    "title": "Rotationen",
+    "description": "Ein Bildschirm, der mehrere Displays abwechselnd zeigt, etwa die Übersicht, dann die Serverwand, dann den Störungsfokus.",
+    "add": "Rotation hinzufügen",
+    "empty": "Noch keine Rotationen.",
+    "emptyDescription": "Füge eine Rotation hinzu, um mehrere Displays auf einem Bildschirm zu zeigen, jedes so lange du willst.",
+    "loadFailed": "Die Rotationen konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "rotation": "Rotation",
+    "displays": "Displays",
+    "displayCount": "{count, plural, =0 {Keine Displays} one {# Display} other {# Displays}}",
+    "access": "Zugriff",
+    "accessToken": "Rotations-Token",
+    "accessPublic": "Öffentlicher Link",
+    "actions": "Aktionen",
+    "actionsFor": "Aktionen für {name}",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "cancel": "Abbrechen",
+    "failed": "Das hat nicht geklappt. Versuche es erneut.",
+    "deletedToast": "{name} ist gelöscht.",
+    "deleteTitle": "{name} löschen?",
+    "deleteDescription": "Bildschirme, die sie zeigen, funktionieren nicht mehr. Ihre Displays bleiben. Das lässt sich nicht rückgängig machen.",
+    "newTitle": "Rotation hinzufügen",
+    "newDescription": "Gib der Rotation einen Namen und eine Adresse. Die Displays wählst du danach.",
+    "name": "Name",
+    "namePlaceholder": "Büro-TV",
+    "slug": "Adresse",
+    "slugDescription": "Kleinbuchstaben, Ziffern und Bindestriche. Der Link der Rotation verwendet sie.",
+    "slugPlaceholder": "buero-tv",
+    "create": "Rotation hinzufügen",
+    "createdToast": "{name} ist hinzugefügt."
+  },
+  "RotationEditor": {
+    "metaTitle": "Rotation bearbeiten",
+    "back": "Displays",
+    "notFound": "Diese Rotation gibt es nicht.",
+    "notFoundDescription": "Vielleicht wurde sie gelöscht.",
+    "loadFailed": "Die Rotation konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "unsaved": "Ungespeicherte Änderungen",
+    "save": "Speichern",
+    "saved": "{name} ist gespeichert.",
+    "saveFailed": "Speichern hat nicht geklappt. Versuche es erneut.",
+    "name": "Name",
+    "slug": "Adresse",
+    "slugDescription": "Kleinbuchstaben, Ziffern und Bindestriche. Der Link der Rotation verwendet sie.",
+    "displays": "Displays",
+    "displaysDescription": "Der Bildschirm zeigt sie in dieser Reihenfolge, jedes so lange wie eingestellt, und beginnt dann von vorn. Beim Wechseln wird nichts neu geladen: Der Bildschirm hält jedes Display aktuell.",
+    "noDisplays": "Noch keine Displays in dieser Rotation.",
+    "noDisplaysYet": "Füge zuerst ein Display hinzu, unter <link>Displays</link>.",
+    "unknownDisplay": "Gelöschtes Display",
+    "secondsFor": "Sekunden für {name}",
+    "secondsUnit": "s",
+    "moveUp": "{name} nach oben",
+    "moveDown": "{name} nach unten",
+    "remove": "{name} entfernen",
+    "pickDisplay": "Display",
+    "addDisplay": "Display hinzufügen",
+    "allDisplaysAdded": "Jedes Display ist in dieser Rotation.",
+    "missingDisplay": "Dieses Display gibt es nicht mehr. Entferne es.",
+    "needsPublic": "Dieses Display braucht ein Token, also kann eine öffentliche Rotation es nicht zeigen. Entferne es, oder gib der Rotation Token-Zugriff.",
+    "secondsRange": "Verwende {min} bis {max} Sekunden.",
+    "stopOnProblem": "Bei Problemen anhalten",
+    "stopOnProblemDescription": "Fällt etwas aus, bleibt der Bildschirm auf dem Display, das es zeigt, bis es behoben ist, und macht dann weiter.",
+    "access": "Zugriff",
+    "accessOptions": {
+      "token": {
+        "name": "Rotations-Token",
+        "description": "Nur Bildschirme mit einem Link, den du unten erstellst, können sie öffnen. Displays mit Token-Zugriff zeigen ihre internen Details."
+      },
+      "public": {
+        "name": "Öffentlicher Link",
+        "description": "Jeder mit dem Link kann sie öffnen. Sie kann nur öffentliche Displays enthalten, die zeigen, was eine öffentliche Statusseite zeigen würde."
+      }
+    }
   }
 }

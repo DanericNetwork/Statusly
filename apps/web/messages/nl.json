@@ -2159,7 +2159,10 @@
       "maintenance": "Onderhoud",
       "upcoming": "Gepland onderhoud",
       "problems": "Problemen"
-    }
+    },
+    "rotationAt": "Scherm {at} van {count}",
+    "rotationHeld": "Blijft op scherm {at} van {count}: een probleem",
+    "rotationEmpty": "Deze rotatie heeft nog geen schermen om te tonen."
   },
   "ScreenLinks": {
     "publicLink": "Openbare link",
@@ -2194,6 +2197,88 @@
     "copy": "{what} kopiëren",
     "open": "{what} openen",
     "copied": "Gekopieerd.",
-    "copyFailed": "Kopiëren lukte niet. Selecteer de link en kopieer hem zelf."
+    "copyFailed": "Kopiëren lukte niet. Selecteer de link en kopieer hem zelf.",
+    "rotationPublicLinkDescription": "Iedereen met deze link kan de rotatie openen. Elk scherm toont alleen wat een openbare statuspagina zou tonen.",
+    "rotationTokensDescription": "Geef elk fysiek scherm een eigen link. Een schermlink toont elk scherm in de rotatie zoals zijn eigen link dat zou doen, met interne details op schermen met tokentoegang. Trek een link in om het scherm direct te stoppen.",
+    "rotationTokensPublicDescription": "Zolang de rotatie openbaar is, tonen ook de schermlinks alleen de openbare weergave. Trek een link in om het scherm direct te stoppen.",
+    "rotationTooMany": "Een rotatie kan hoogstens {max} links hebben. Trek er eerst een in.",
+    "rotationRevokeDescription": "Het scherm dat hem gebruikt, toont de rotatie direct niet meer. Dit kan niet ongedaan worden; maak een nieuwe link om het terug te halen."
+  },
+  "Rotations": {
+    "title": "Rotaties",
+    "description": "Eén tv of monitor die meerdere schermen om de beurt toont, zoals het overzicht, dan de serverwand, dan de incidentfocus.",
+    "add": "Rotatie toevoegen",
+    "empty": "Nog geen rotaties.",
+    "emptyDescription": "Voeg een rotatie toe om meerdere schermen op één tv te tonen, elk zo lang als je wilt.",
+    "loadFailed": "De rotaties konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "rotation": "Rotatie",
+    "displays": "Schermen",
+    "displayCount": "{count, plural, =0 {Geen schermen} one {# scherm} other {# schermen}}",
+    "access": "Toegang",
+    "accessToken": "Rotatietoken",
+    "accessPublic": "Openbare link",
+    "actions": "Acties",
+    "actionsFor": "Acties voor {name}",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "cancel": "Annuleren",
+    "failed": "Dat lukte niet. Probeer het opnieuw.",
+    "deletedToast": "{name} is verwijderd.",
+    "deleteTitle": "{name} verwijderen?",
+    "deleteDescription": "Tv's die hem tonen, werken niet meer. De schermen blijven. Dit kan niet ongedaan worden.",
+    "newTitle": "Rotatie toevoegen",
+    "newDescription": "Geef de rotatie een naam en een adres. Daarna kies je de schermen.",
+    "name": "Naam",
+    "namePlaceholder": "Kantoor-tv",
+    "slug": "Adres",
+    "slugDescription": "Kleine letters, cijfers en koppeltekens. De link van de rotatie gebruikt het.",
+    "slugPlaceholder": "kantoor-tv",
+    "create": "Rotatie toevoegen",
+    "createdToast": "{name} is toegevoegd."
+  },
+  "RotationEditor": {
+    "metaTitle": "Rotatie bewerken",
+    "back": "Terug naar schermen",
+    "notFound": "Deze rotatie bestaat niet.",
+    "notFoundDescription": "Misschien is hij verwijderd.",
+    "loadFailed": "De rotatie kon niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "unsaved": "Niet-opgeslagen wijzigingen",
+    "save": "Opslaan",
+    "saved": "{name} is opgeslagen.",
+    "saveFailed": "Opslaan lukte niet. Probeer het opnieuw.",
+    "name": "Naam",
+    "slug": "Adres",
+    "slugDescription": "Kleine letters, cijfers en koppeltekens. De link van de rotatie gebruikt het.",
+    "displays": "Schermen",
+    "displaysDescription": "De tv toont ze in deze volgorde, elk zo lang als ingesteld, en begint dan opnieuw. Wisselen leest niets opnieuw: elk scherm blijft actueel.",
+    "noDisplays": "Nog geen schermen in deze rotatie.",
+    "noDisplaysYet": "Voeg eerst een scherm toe, onder <link>Schermen</link>.",
+    "unknownDisplay": "Verwijderd scherm",
+    "secondsFor": "Seconden om {name} te tonen",
+    "secondsUnit": "sec",
+    "moveUp": "{name} omhoog",
+    "moveDown": "{name} omlaag",
+    "remove": "{name} verwijderen",
+    "pickDisplay": "Scherm",
+    "addDisplay": "Scherm toevoegen",
+    "allDisplaysAdded": "Elk scherm zit in deze rotatie.",
+    "missingDisplay": "Dit scherm bestaat niet meer. Verwijder het.",
+    "needsPublic": "Dit scherm heeft een token nodig, dus een openbare rotatie kan het niet tonen. Verwijder het, of geef de rotatie tokentoegang.",
+    "secondsRange": "Gebruik {min} tot {max} seconden.",
+    "stopOnProblem": "Stoppen bij een probleem",
+    "stopOnProblemDescription": "Als er iets uitvalt, blijft de tv op het scherm dat het toont tot het is opgelost, en gaat dan verder.",
+    "access": "Toegang",
+    "accessOptions": {
+      "token": {
+        "name": "Rotatietoken",
+        "description": "Alleen tv's met een link die je hieronder maakt, kunnen hem openen. Schermen met tokentoegang tonen hun interne details."
+      },
+      "public": {
+        "name": "Openbare link",
+        "description": "Iedereen met de link kan hem openen. Hij kan alleen openbare schermen bevatten, die tonen wat een openbare statuspagina zou tonen."
+      }
+    }
   }
 }

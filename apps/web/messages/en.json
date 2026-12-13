@@ -2159,7 +2159,10 @@
       "maintenance": "Maintenance",
       "upcoming": "Upcoming maintenance",
       "problems": "Problems"
-    }
+    },
+    "rotationAt": "Display {at} of {count}",
+    "rotationHeld": "Held on display {at} of {count}: a problem",
+    "rotationEmpty": "This rotation has no displays to show yet."
   },
   "ScreenLinks": {
     "publicLink": "Public link",
@@ -2194,6 +2197,88 @@
     "copy": "Copy {what}",
     "open": "Open {what}",
     "copied": "Copied.",
-    "copyFailed": "Copying didn't work. Select the link and copy it yourself."
+    "copyFailed": "Copying didn't work. Select the link and copy it yourself.",
+    "rotationPublicLinkDescription": "Anyone with this link can open the rotation. Each display shows only what a public status page would.",
+    "rotationTokensDescription": "Give each screen its own link. A screen link shows each display as its own link would, with internal details on displays that have token access. Revoke a link to stop its screen at once.",
+    "rotationTokensPublicDescription": "While the rotation is public, its screen links show only the public view too. Revoke a link to stop its screen at once.",
+    "rotationTooMany": "A rotation can have at most {max} links. Revoke one first.",
+    "rotationRevokeDescription": "The screen that uses it stops showing the rotation at once. This can't be undone; create a new link to bring it back."
+  },
+  "Rotations": {
+    "title": "Rotations",
+    "description": "One screen that shows several displays in turn, such as the overview, then the server wall, then incident focus.",
+    "add": "Add rotation",
+    "empty": "No rotations yet.",
+    "emptyDescription": "Add a rotation to show several displays on one screen, each for as long as you like.",
+    "loadFailed": "The rotations couldn't be loaded.",
+    "retry": "Try again",
+    "rotation": "Rotation",
+    "displays": "Displays",
+    "displayCount": "{count, plural, =0 {No displays} one {# display} other {# displays}}",
+    "access": "Access",
+    "accessToken": "Rotation token",
+    "accessPublic": "Public link",
+    "actions": "Actions",
+    "actionsFor": "Actions for {name}",
+    "edit": "Edit",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "failed": "That didn't work. Try again.",
+    "deletedToast": "{name} is deleted.",
+    "deleteTitle": "Delete {name}?",
+    "deleteDescription": "Screens that show it stop working. Its displays stay. This can't be undone.",
+    "newTitle": "Add rotation",
+    "newDescription": "Give the rotation a name and an address. You choose its displays next.",
+    "name": "Name",
+    "namePlaceholder": "Office TV",
+    "slug": "Address",
+    "slugDescription": "Lower-case letters, digits and hyphens. The rotation's link uses it.",
+    "slugPlaceholder": "office-tv",
+    "create": "Add rotation",
+    "createdToast": "{name} is added."
+  },
+  "RotationEditor": {
+    "metaTitle": "Edit rotation",
+    "back": "Displays",
+    "notFound": "This rotation doesn't exist.",
+    "notFoundDescription": "It may have been deleted.",
+    "loadFailed": "The rotation couldn't be loaded.",
+    "retry": "Try again",
+    "unsaved": "Unsaved changes",
+    "save": "Save",
+    "saved": "{name} is saved.",
+    "saveFailed": "Saving didn't work. Try again.",
+    "name": "Name",
+    "slug": "Address",
+    "slugDescription": "Lower-case letters, digits and hyphens. The rotation's link uses it.",
+    "displays": "Displays",
+    "displaysDescription": "The screen shows them in this order, each for its own time, then starts again. Switching reads nothing new: the screen keeps every display current.",
+    "noDisplays": "No displays in this rotation yet.",
+    "noDisplaysYet": "Add a display first, under <link>Displays</link>.",
+    "unknownDisplay": "Deleted display",
+    "secondsFor": "Seconds to show {name}",
+    "secondsUnit": "s",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "remove": "Remove {name}",
+    "pickDisplay": "Display",
+    "addDisplay": "Add display",
+    "allDisplaysAdded": "Every display is in this rotation.",
+    "missingDisplay": "This display no longer exists. Remove it.",
+    "needsPublic": "This display needs a token, so a public rotation can't show it. Remove it, or give the rotation token access.",
+    "secondsRange": "Use {min} to {max} seconds.",
+    "stopOnProblem": "Stop on problem",
+    "stopOnProblemDescription": "When something goes down, the screen stays on the display that shows it until it is resolved, then goes on.",
+    "access": "Access",
+    "accessOptions": {
+      "token": {
+        "name": "Rotation token",
+        "description": "Only screens with a link you make below can open it. Displays with token access show their internal details."
+      },
+      "public": {
+        "name": "Public link",
+        "description": "Anyone with the link can open it. It can only hold public displays, which show what a public status page would."
+      }
+    }
   }
 }

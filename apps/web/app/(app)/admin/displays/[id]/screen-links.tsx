@@ -2,7 +2,7 @@
 
 import { CopyIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -31,38 +31,80 @@ import {
   revokeDisplayToken,
   tokenDisplayPath,
   type Display,
+  type DisplayAccess,
   type DisplayToken,
 } from "@/lib/displays";
 
+// What ScreenLinks shows the links of: a display or a rotation, with its
+// token API.
+export type LinkTarget = {
+  kind: "display" | "rotation";
+  // Names the target: a new one loads its tokens afresh.
+  id: number;
+  access: DisplayAccess;
+  publicPath: string;
+  tokenPath: (secret: string) => string;
+  list: () => Promise<DisplayToken[]>;
+  create: (label: string) => Promise<{ token: DisplayToken; secret: string }>;
+  revoke: (tokenId: number) => Promise<void>;
+};
+
 // The links screens open a display by: its public link while it is public,
-// and its display tokens, one per screen, each with a label. A token is
-// shown once, when it is made; revoking one stops its screen at once. This
-// sits inside the editor's form but has no form of its own, so nothing
-// here submits it: it saves on its own.
+// and its display tokens, one per screen, each with a label.
 export function ScreenLinks({ display }: { display: Display }) {
+  return (
+    <TokenLinks
+      target={{
+        kind: "display",
+        id: display.id,
+        access: display.access,
+        publicPath: publicDisplayPath(display.slug),
+        tokenPath: tokenDisplayPath,
+        list: () => listDisplayTokens(display.id),
+        create: (label) => createDisplayToken(display.id, label),
+        revoke: (tokenId) => revokeDisplayToken(display.id, tokenId),
+      }}
+    />
+  );
+}
+
+// The links screens open a display or a rotation by: its public link while
+// it is public, and its tokens, one per screen, each with a label. A token
+// is shown once, when it is made; revoking one stops its screen at once.
+// This sits inside an editor's form but has no form of its own, so nothing
+// here submits it: it saves on its own.
+export function TokenLinks({ target }: { target: LinkTarget }) {
   const t = useTranslations("ScreenLinks");
   const [tokens, setTokens] = useState<DisplayToken[] | "loading" | "failed">("loading");
   const [made, setMade] = useState<{ label: string; url: string } | null>(null);
+  const rotation = target.kind === "rotation";
+  // Bumped to load the tokens again.
+  const [attempt, setAttempt] = useState(0);
+  const list = useEffectEvent(() => target.list());
 
-  const load = useCallback(() => {
-    listDisplayTokens(display.id).then(setTokens, () => setTokens("failed"));
-  }, [display.id]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    list().then(setTokens, () => setTokens("failed"));
+  }, [target.id, attempt]);
+  const load = () => setAttempt((n) => n + 1);
 
-  const isPublic = display.access === "public";
+  const isPublic = target.access === "public";
 
   return (
     <div className="flex flex-col gap-8">
       {isPublic && (
         <FieldSet>
           <FieldLegend>{t("publicLink")}</FieldLegend>
-          <FieldDescription>{t("publicLinkDescription")}</FieldDescription>
-          <CopyField label={t("publicLink")} path={publicDisplayPath(display.slug)} />
+          <FieldDescription>{t(rotation ? "rotationPublicLinkDescription" : "publicLinkDescription")}</FieldDescription>
+          <CopyField label={t("publicLink")} path={target.publicPath} />
         </FieldSet>
       )}
       <FieldSet>
         <FieldLegend>{t("tokens")}</FieldLegend>
-        <FieldDescription>{isPublic ? t("tokensPublicDescription") : t("tokensDescription")}</FieldDescription>
+        <FieldDescription>
+          {rotation
+            ? t(isPublic ? "rotationTokensPublicDescription" : "rotationTokensDescription")
+            : t(isPublic ? "tokensPublicDescription" : "tokensDescription")}
+        </FieldDescription>
         {made && (
           <Alert>
             <KeyRoundIcon />
@@ -77,15 +119,17 @@ export function ScreenLinks({ display }: { display: Display }) {
           </Alert>
         )}
         <NewToken
-          displayId={display.id}
+          create={target.create}
+          rotation={rotation}
           full={Array.isArray(tokens) && tokens.length >= MAX_TOKENS}
           onMade={(token, secret) => {
             setTokens((old) => (Array.isArray(old) ? [...old, token] : old));
-            setMade({ label: token.label, url: tokenDisplayPath(secret) });
+            setMade({ label: token.label, url: target.tokenPath(secret) });
           }}
         />
         <TokenList
-          displayId={display.id}
+          revoke={target.revoke}
+          rotation={rotation}
           tokens={tokens}
           onRetry={() => {
             setTokens("loading");
@@ -137,11 +181,13 @@ function CopyField({ label, path }: { label: string; path: string }) {
 }
 
 function NewToken({
-  displayId,
+  create: make,
+  rotation,
   full,
   onMade,
 }: {
-  displayId: number;
+  create: LinkTarget["create"];
+  rotation: boolean;
   full: boolean;
   onMade: (token: DisplayToken, secret: string) => void;
 }) {
@@ -160,12 +206,12 @@ function NewToken({
     setBusy(true);
     setError(null);
     try {
-      const { token, secret } = await createDisplayToken(displayId, trimmed);
+      const { token, secret } = await make(trimmed);
       setLabel("");
       onMade(token, secret);
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) setError(t("labelInvalid", { max: MAX_TOKEN_LABEL_LENGTH }));
-      else if (err instanceof ApiError && err.status === 409) setError(t("tooMany", { max: MAX_TOKENS }));
+      else if (err instanceof ApiError && err.status === 409) setError(t(rotation ? "rotationTooMany" : "tooMany", { max: MAX_TOKENS }));
       else toast.error(t("createFailed"));
     } finally {
       setBusy(false);
@@ -196,18 +242,20 @@ function NewToken({
         </Button>
       </div>
       {error && <FieldError>{error}</FieldError>}
-      {full && !error && <FieldDescription>{t("tooMany", { max: MAX_TOKENS })}</FieldDescription>}
+      {full && !error && <FieldDescription>{t(rotation ? "rotationTooMany" : "tooMany", { max: MAX_TOKENS })}</FieldDescription>}
     </Field>
   );
 }
 
 function TokenList({
-  displayId,
+  revoke: drop,
+  rotation,
   tokens,
   onRetry,
   onRevoked,
 }: {
-  displayId: number;
+  revoke: LinkTarget["revoke"];
+  rotation: boolean;
   tokens: DisplayToken[] | "loading" | "failed";
   onRetry: () => void;
   onRevoked: (id: number) => void;
@@ -233,7 +281,7 @@ function TokenList({
 
   async function revoke(token: DisplayToken) {
     try {
-      await revokeDisplayToken(displayId, token.id);
+      await drop(token.id);
       onRevoked(token.id);
       toast.success(t("revoked", { label: token.label }));
     } catch (err) {
@@ -274,7 +322,7 @@ function TokenList({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("revokeTitle", { label: revoking?.label ?? "" })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("revokeDescription")}</AlertDialogDescription>
+            <AlertDialogDescription>{t(rotation ? "rotationRevokeDescription" : "revokeDescription")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>

@@ -316,6 +316,11 @@
   font-size: 1em;
   font-size: clamp(8px, min(7.5cqh, 6cqw), 80px);
 }
+/* Incident focus's cards: one fills the screen, so its text can grow far. */
+.focus-card-body {
+  font-size: 1em;
+  font-size: clamp(9px, min(6.5cqh, 5cqw), 90px);
+}
 /* Data older than it should be: dimmed and grey, so a frozen screen is
    obvious from across the room. */
 .screen[data-stale] .screen-body {

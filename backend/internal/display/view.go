@@ -79,11 +79,12 @@ type PublicScreenGroup struct {
 }
 
 // PublicScreenMonitor is a monitor by its display name, or its own name
-// when the display sets none.
+// when the display sets none, with when its status began.
 type PublicScreenMonitor struct {
-	Key    int    `json:"key"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	Key         int        `json:"key"`
+	Name        string     `json:"name"`
+	Status      string     `json:"status"`
+	StatusSince *time.Time `json:"status_since"`
 }
 
 // PublicScreenServer is a server of a public display: its name and
@@ -112,8 +113,7 @@ type PrivateScreenGroup struct {
 
 // PrivateScreenMonitor adds to the public monitor its type, what it checks
 // (Target: a URL without its credentials and query, a host, a host:port, a
-// container; "" for types that check nothing of their own), when its
-// status began, its newest result from any location, and each location.
+// container; "" for types that check nothing of their own), its newest result from any location, and each location.
 type PrivateScreenMonitor struct {
 	Key           int              `json:"key"`
 	Name          string           `json:"name"`
@@ -192,7 +192,9 @@ func (s *Service) publicScreen(ctx context.Context, row store.Display) (PublicSc
 	for _, g := range groupRows(rows) {
 		group := PublicScreenGroup{Name: g.name, Monitors: make([]PublicScreenMonitor, len(g.monitors))}
 		for i, m := range g.monitors {
-			group.Monitors[i] = PublicScreenMonitor{Key: key, Name: monitorName(m), Status: deref(m.MonitorStatus)}
+			group.Monitors[i] = PublicScreenMonitor{
+				Key: key, Name: monitorName(m), Status: deref(m.MonitorStatus), StatusSince: m.MonitorStatusSince,
+			}
 			statuses = append(statuses, deref(m.MonitorStatus))
 			keys[*m.MonitorID] = append(keys[*m.MonitorID], key)
 			key++

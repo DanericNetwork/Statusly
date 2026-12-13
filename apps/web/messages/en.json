@@ -2148,7 +2148,18 @@
     "disk": "Disk",
     "lastSeen": "last seen {duration} ago",
     "noMetrics": "No metrics",
-    "load": "Load {load}"
+    "load": "Load {load}",
+    "focus": {
+      "down": "Down",
+      "degraded": "Degraded",
+      "lasting": "for {duration}",
+      "partOf": "Incident: {title}",
+      "failing": "Failing from",
+      "thisServer": "This server",
+      "maintenance": "Maintenance",
+      "upcoming": "Upcoming maintenance",
+      "problems": "Problems"
+    }
   },
   "ScreenLinks": {
     "publicLink": "Public link",

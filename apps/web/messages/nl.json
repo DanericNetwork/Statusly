@@ -2148,7 +2148,18 @@
     "disk": "Schijf",
     "lastSeen": "{duration} geleden voor het laatst gezien",
     "noMetrics": "Geen meetgegevens",
-    "load": "Belasting {load}"
+    "load": "Belasting {load}",
+    "focus": {
+      "down": "Niet bereikbaar",
+      "degraded": "Verminderd",
+      "lasting": "al {duration}",
+      "partOf": "Onderdeel van incident: {title}",
+      "failing": "Faalt vanaf",
+      "thisServer": "Deze server",
+      "maintenance": "Onderhoud",
+      "upcoming": "Gepland onderhoud",
+      "problems": "Problemen"
+    }
   },
   "ScreenLinks": {
     "publicLink": "Openbare link",

@@ -20,11 +20,11 @@ const SCREEN: PublicScreen = {
     {
       name: "",
       monitors: [
-        { key: 0, name: "A", status: "up" },
-        { key: 1, name: "B", status: "maintenance" },
-        { key: 2, name: "C", status: "down" },
-        { key: 3, name: "D", status: "degraded" },
-        { key: 4, name: "E", status: "down" },
+        { key: 0, name: "A", status: "up", status_since: null },
+        { key: 1, name: "B", status: "maintenance", status_since: null },
+        { key: 2, name: "C", status: "down", status_since: null },
+        { key: 3, name: "D", status: "degraded", status_since: null },
+        { key: 4, name: "E", status: "down", status_since: null },
       ],
     },
   ],
@@ -83,7 +83,7 @@ describe("staleness and history", () => {
 
 describe("screenStatus", () => {
   it("is made worse by open incidents, as on a status page", () => {
-    const up = { ...SCREEN, groups: [{ name: "", monitors: [{ key: 0, name: "A", status: "up" as const }] }] };
+    const up = { ...SCREEN, groups: [{ name: "", monitors: [{ key: 0, name: "A", status: "up" as const, status_since: null }] }] };
     expect(screenStatus(up)).toBe("operational");
     const incident = { title: "x", status: "investigating" as const, started_at: "", update: null, monitors: [] };
     expect(screenStatus({ ...up, incidents: [{ ...incident, impact: "minor" }] })).toBe("degraded");

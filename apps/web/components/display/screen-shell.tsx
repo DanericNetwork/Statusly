@@ -59,7 +59,7 @@ export function useNow(every: number): number | null {
   return useSyncExternalStore(c.subscribe, () => c.now, noTime);
 }
 
-const BANNER: Record<OverallStatus, { tone: string; Icon: typeof CircleCheckIcon }> = {
+export const BANNER: Record<OverallStatus, { tone: string; Icon: typeof CircleCheckIcon }> = {
   operational: { tone: "border-success bg-success/15 text-success", Icon: CircleCheckIcon },
   degraded: { tone: "border-warning bg-warning/15 text-warning", Icon: TriangleAlertIcon },
   partial_outage: { tone: "border-destructive bg-destructive/15 text-destructive", Icon: CircleAlertIcon },
@@ -71,11 +71,15 @@ export function ScreenShell({
   screen,
   live,
   checkedAt,
+  bare = false,
   children,
 }: {
   screen: AnyScreen;
   live: boolean;
   checkedAt: number;
+  // Without the banner, for a template that shows the status and the clock
+  // itself.
+  bare?: boolean;
   children: ReactNode;
 }) {
   const overall = useTranslations("PublicStatus.overall");
@@ -91,14 +95,16 @@ export function ScreenShell({
       data-stale={stale || undefined}
       data-low-power={lowPower || undefined}
     >
-      <header className={cn("flex items-center gap-[0.8em] border-b-[0.25em] px-[1.2em] py-[0.6em]", tone)} data-overall={screen.status}>
-        <Icon className="size-[2.4em] shrink-0" aria-hidden />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <p className="truncate text-[2.2em] leading-tight font-semibold">{overall(screen.status)}</p>
-          <h1 className="truncate text-[1.1em] text-foreground/80">{screen.display.name}</h1>
-        </div>
-        <Clock />
-      </header>
+      {!bare && (
+        <header className={cn("flex items-center gap-[0.8em] border-b-[0.25em] px-[1.2em] py-[0.6em]", tone)} data-overall={screen.status}>
+          <Icon className="size-[2.4em] shrink-0" aria-hidden />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <p className="truncate text-[2.2em] leading-tight font-semibold">{overall(screen.status)}</p>
+            <h1 className="truncate text-[1.1em] text-foreground/80">{screen.display.name}</h1>
+          </div>
+          <Clock />
+        </header>
+      )}
 
       <main className="screen-body flex min-h-0 flex-1 flex-col">{children}</main>
 

@@ -282,7 +282,7 @@ function MonitorDetails({
   );
 }
 
-function More({ count }: { count: number }) {
+export function More({ count }: { count: number }) {
   const t = useTranslations("Screen");
   if (count <= 0) return null;
   return (
@@ -290,7 +290,7 @@ function More({ count }: { count: number }) {
   );
 }
 
-function affects(monitors: number[], names: Map<number, string>): string[] {
+export function affects(monitors: number[], names: Map<number, string>): string[] {
   return monitors.map((k) => names.get(k)).filter((n): n is string => !!n);
 }
 
@@ -354,7 +354,7 @@ function IncidentNotice({
   );
 }
 
-function MaintenanceNotice({
+export function MaintenanceNotice({
   maintenance,
   active,
   names,

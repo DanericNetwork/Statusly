@@ -23,7 +23,7 @@ const SETTINGS = {
 const PUBLIC: PublicScreen = {
   display: { ...SETTINGS, access: "public" },
   status: "operational",
-  groups: [{ name: "Core", monitors: [{ key: 0, name: "API", status: "up" }, { key: 1, name: "DB", status: "up" }] }],
+  groups: [{ name: "Core", monitors: [{ key: 0, name: "API", status: "up", status_since: null }, { key: 1, name: "DB", status: "up", status_since: null }] }],
   servers: [{ key: 0, name: "web-01", status: "online" }],
   incidents: [],
   maintenance: [],

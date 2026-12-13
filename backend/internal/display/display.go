@@ -98,6 +98,8 @@ type Service struct {
 	// hub and servers are set by UseLive and UseServers.
 	hub     *events.Hub
 	servers ServerReader
+	// version is set by UseVersion.
+	version string
 	// The limits of the screens' routes (access.go).
 	readByIP    *ratelimit.Limiter
 	readByToken *ratelimit.Limiter

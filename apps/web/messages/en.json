@@ -2129,7 +2129,19 @@
     "servers": "Servers",
     "live": "Live",
     "reconnecting": "Reconnecting",
-    "serverUsage": "CPU {cpu}% · Memory {memory}%"
+    "serverUsage": "CPU {cpu}% · Memory {memory}%",
+    "lastUpdated": "Updated {time}",
+    "lowPower": "Low-power mode",
+    "stale": "Not live: no update for {age}. Reconnecting…",
+    "empty": "Nothing on this display yet.",
+    "notices": "Incidents and maintenance",
+    "incident": "Open incident",
+    "incidentSince": "Since {time}",
+    "since": "for {duration}",
+    "latency": "{ms} ms",
+    "more": "{count, plural, one {# more} other {# more}}",
+    "maintenanceUntil": "In progress until {time}",
+    "maintenanceFrom": "Scheduled {from} – {to}"
   },
   "ScreenLinks": {
     "publicLink": "Public link",

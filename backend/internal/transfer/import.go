@@ -788,7 +788,7 @@ func resealChannels(ctx context.Context, tx pgx.Tx, src Source, secrets []Channe
 
 // finish marks setup finished, on the date the source finished it, and
 // wakes the running backends: their settings, the check engine, the
-// maintenance windows and the agents' long polls.
+// maintenance windows, the agents' long polls and the display screens.
 func finish(ctx context.Context, pool *pgxpool.Pool, completedAt *time.Time) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE setup_state SET setup_completed_at = COALESCE($1, now()), token_ciphertext = NULL,
@@ -797,7 +797,8 @@ func finish(ctx context.Context, pool *pgxpool.Pool, completedAt *time.Time) err
 			return fmt.Errorf("finish setup: %w", err)
 		}
 		_, err = tx.Exec(ctx, `SELECT pg_notify('settings_changed', ''), pg_notify('monitors_changed', ''),
-			pg_notify('maintenance_changed', ''), pg_notify('agent_config_changed', '')`)
+			pg_notify('maintenance_changed', ''), pg_notify('agent_config_changed', ''),
+			pg_notify('incidents_changed', '')`)
 		return err
 	})
 }

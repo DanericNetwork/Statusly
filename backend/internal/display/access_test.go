@@ -146,7 +146,7 @@ func TestPublicScreenShape(t *testing.T) {
 	for _, p := range []string{"/api/public/displays/lobby", "/api/display-token/" + secret} {
 		got := e.visit(p)
 		want(t, got, http.StatusOK)
-		wantKeys(t, p, got.body, "display", "status", "groups", "servers")
+		wantKeys(t, p, got.body, "display", "status", "groups", "servers", "incidents", "maintenance")
 		wantKeys(t, p+" display", got.body["display"], "slug", "name", "template", "access", "theme",
 			"low_power", "pixel_shift", "dim_schedule", "updated_at")
 		group := first(t, got.body["groups"])
@@ -291,6 +291,8 @@ type stream struct {
 	t      *testing.T
 	events chan [2]string
 	cancel context.CancelFunc
+	// hello is the data of the stream's hello.
+	hello string
 }
 
 // openStream opens a display stream, waiting for the hub to listen, and
@@ -337,9 +339,11 @@ func (e *env) openStream(p string) *stream {
 				}
 			}
 		}()
-		if name, _ := s.next(); name != "hello" {
+		name, data := s.next()
+		if name != "hello" {
 			e.t.Fatalf("first event %q, want hello", name)
 		}
+		s.hello = data
 		return s
 	}
 }

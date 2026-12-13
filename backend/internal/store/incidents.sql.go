@@ -410,6 +410,17 @@ func (q *Queries) LockStatusPages(ctx context.Context, ids []int64) ([]int64, er
 	return items, nil
 }
 
+const notifyIncidentsChanged = `-- name: NotifyIncidentsChanged :exec
+SELECT pg_notify('incidents_changed', '')
+`
+
+// Sent inside an incident write's transaction, so the open display streams
+// read their incidents again on commit.
+func (q *Queries) NotifyIncidentsChanged(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, notifyIncidentsChanged)
+	return err
+}
+
 const syncIncidentStatus = `-- name: SyncIncidentStatus :one
 UPDATE incidents i SET
     status = u.status,

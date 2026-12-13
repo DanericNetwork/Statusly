@@ -175,3 +175,34 @@ FROM display_servers ds
 JOIN agents a ON a.id = ds.agent_id
 WHERE ds.display_id = $1
 ORDER BY ds.position;
+
+-- name: ListDisplayIncidents :many
+-- The open incidents that affect a monitor on a display, the latest to
+-- start on top. A public display shows only those published on a status
+-- page, as nothing else about them is public.
+SELECT i.*
+FROM incidents i
+WHERE i.resolved_at IS NULL
+    AND EXISTS (
+        SELECT 1 FROM incident_monitors im
+        JOIN display_monitors dm ON dm.monitor_id = im.monitor_id
+        WHERE im.incident_id = i.id AND dm.display_id = sqlc.arg(display_id)
+    )
+    AND (NOT sqlc.arg(published_only)::boolean
+        OR EXISTS (SELECT 1 FROM incident_status_pages isp WHERE isp.incident_id = i.id))
+ORDER BY i.started_at DESC, i.id DESC;
+
+-- name: ListDisplayIncidentMonitors :many
+-- Which of a display's monitors each incident in incident_ids affects.
+SELECT im.incident_id, im.monitor_id
+FROM incident_monitors im
+WHERE im.incident_id = ANY(sqlc.arg(incident_ids)::bigint[])
+    AND im.monitor_id IN (SELECT monitor_id FROM display_monitors WHERE display_id = sqlc.arg(display_id))
+ORDER BY im.incident_id, im.monitor_id;
+
+-- name: ListLatestIncidentUpdates :many
+-- The newest update of each incident in incident_ids, without its author.
+SELECT DISTINCT ON (incident_id) incident_id, status, message, created_at
+FROM incident_updates
+WHERE incident_id = ANY(sqlc.arg(incident_ids)::bigint[])
+ORDER BY incident_id, created_at DESC, id DESC;

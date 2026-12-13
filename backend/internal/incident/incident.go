@@ -246,9 +246,16 @@ type invalidError struct{ fields map[string]string }
 
 func (e *invalidError) Error() string { return "incident: invalid" }
 
-// inTx runs f in a transaction.
+// inTx runs f in a transaction. Every incident write runs in one, and
+// tells the open display streams on commit (NotifyIncidentsChanged).
 func (s *Service) inTx(ctx context.Context, f func(q *store.Queries) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return f(s.q.WithTx(tx)) })
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := f(q); err != nil {
+			return err
+		}
+		return q.NotifyIncidentsChanged(ctx)
+	})
 }
 
 // lock reads an incident and locks it until the transaction ends.
@@ -486,14 +493,16 @@ func (s *Service) sync(ctx context.Context, q *store.Queries, id int64, d *Detai
 
 // remove deletes an incident with its updates and links.
 func (s *Service) remove(ctx context.Context, id int64) error {
-	n, err := s.q.DeleteIncident(ctx, id)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errNotFound
-	}
-	return nil
+	return s.inTx(ctx, func(q *store.Queries) error {
+		n, err := q.DeleteIncident(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		return nil
+	})
 }
 
 // addUpdate posts an update to an incident's timeline, written by

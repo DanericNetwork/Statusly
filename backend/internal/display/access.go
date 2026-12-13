@@ -35,8 +35,16 @@ const (
 // UseLive gives the service the hub its streams take their events from.
 // Without one, the stream routes answer 503.
 func (s *Service) UseLive(hub *events.Hub) *Service {
-	hub.AlsoListen(ChangedChannel)
+	hub.AlsoListen(ChangedChannel, incidentsChannel, maintenanceChannel)
 	s.hub = hub
+	return s
+}
+
+// UseVersion names the version the backend runs. The stream's hello event
+// carries it, so a screen that has run since an older version loads the
+// page again after a deploy.
+func (s *Service) UseVersion(version string) *Service {
+	s.version = version
 	return s
 }
 
@@ -151,8 +159,14 @@ func (s *Service) serveScreen(w http.ResponseWriter, r *http.Request, o opened, 
 		s.internalError(w, r, err)
 		return
 	}
+	// A screen that polls instead of streaming (low-power mode) learns of
+	// a deploy from this, as a streaming one does from hello.
+	w.Header().Set(versionHeader, s.version)
 	writeJSON(w, http.StatusOK, data)
 }
+
+// versionHeader names the backend's version on a screen's data.
+const versionHeader = "X-Statusly-Version"
 
 func (s *Service) servePublicStream(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
@@ -168,11 +182,13 @@ func (s *Service) serveTokenStream(w http.ResponseWriter, r *http.Request) {
 // servers, by their keys, with as much as its access allows (see filter).
 //
 // The first event, "hello", names the display's updated_at, so a screen
-// that read older data reads it again. A "changed" event means the
+// that read older data reads it again, and the backend's version, so a
+// screen loads the page again after a deploy. A "changed" event means the
 // display changed: the stream ends after it, and the screen reads the data
 // again and opens a new stream. So does a revoked token's screen, which
 // then finds its link gone. The display is opened again with every
-// keep-alive too, in case a notification was missed.
+// keep-alive too, in case a notification was missed. The keep-alive is a
+// "ping" event, so a screen sees that its stream is alive.
 func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(context.Context) (opened, error)) {
 	ctx := r.Context()
 	o, err := open(ctx)
@@ -200,7 +216,7 @@ func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
-	hello, _ := json.Marshal(map[string]time.Time{"updated_at": o.row.UpdatedAt})
+	hello, _ := json.Marshal(helloEvent{UpdatedAt: o.row.UpdatedAt, Version: s.version})
 	if err := writeEvent(w, rc, "hello", hello); err != nil {
 		return
 	}
@@ -233,10 +249,10 @@ func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(
 				// token that is gone ends it.
 				s.log.WarnContext(ctx, "can't check a display stream", "display_id", o.row.ID, "error", err)
 			}
-			if _, err := io.WriteString(w, ": keep-alive\n\n"); err != nil {
-				return
-			}
-			if err := rc.Flush(); err != nil {
+			// An event rather than a comment, which a browser's
+			// EventSource never shows: a screen marks itself stale when
+			// its stream goes quiet, as a connection can die unnoticed.
+			if err := writeEvent(w, rc, "ping", []byte("{}")); err != nil {
 				return
 			}
 		}
@@ -249,4 +265,10 @@ func writeEvent(w io.Writer, rc *http.ResponseController, name string, data []by
 		return err
 	}
 	return rc.Flush()
+}
+
+// helloEvent is the first event of a display's stream.
+type helloEvent struct {
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   string    `json:"version"`
 }

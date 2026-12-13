@@ -98,6 +98,12 @@ func OverallOf(statuses []string) Overall {
 	return overall(statuses)
 }
 
+// WithImpact is an overall state made worse by an open incident with
+// impact, by the rule of a page. Displays use it.
+func WithImpact(o Overall, impact string) Overall {
+	return worse(o, impactOverall(impact))
+}
+
 // impactOverall is the overall state an open incident with impact calls
 // for, whatever its monitors say: an incident is what people know before
 // the checks do. An incident without impact changes nothing.

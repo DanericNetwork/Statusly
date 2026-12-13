@@ -112,3 +112,8 @@ DELETE FROM incident_updates WHERE id = sqlc.arg(id) AND incident_id = sqlc.arg(
 
 -- name: CountIncidentUpdates :one
 SELECT count(*) FROM incident_updates WHERE incident_id = $1;
+
+-- name: NotifyIncidentsChanged :exec
+-- Sent inside an incident write's transaction, so the open display streams
+-- read their incidents again on commit.
+SELECT pg_notify('incidents_changed', '');

@@ -292,3 +292,35 @@
     @apply opacity-60;
   }
 }
+
+/* A wall display (components/display). Its font size follows the shorter
+   side of the screen and everything inside is sized in em, so it reads the
+   same from across the room at 1080p and at 4K, and nothing scrolls. */
+.screen-root {
+  font-size: clamp(12px, 1.9vmin, 80px);
+  overflow: hidden;
+}
+/* A tile's text follows the tile, so a bigger tile (a problem) reads from
+   further away. Container units measure the nearest container above an
+   element, so the tile is the container and its inner box takes the size.
+   Browsers without container units keep the screen's size. */
+.screen-tile {
+  container-type: size;
+}
+.screen-tile-body {
+  font-size: 1em;
+  font-size: clamp(10px, min(16cqh, 6.5cqw), 140px);
+}
+/* Data older than it should be: dimmed and grey, so a frozen screen is
+   obvious from across the room. */
+.screen[data-stale] .screen-body {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+/* Low-power mode: nothing moves. */
+.screen[data-low-power] *,
+.screen[data-low-power] *::before,
+.screen[data-low-power] *::after {
+  animation: none !important;
+  transition: none !important;
+}

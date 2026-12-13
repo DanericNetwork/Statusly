@@ -60,13 +60,16 @@ func settingsFrom(row store.Display) ScreenSettings {
 
 // PublicScreen is a public display's data: what a public status page
 // would show of its monitors, and its servers' names and status. Status is
-// the overall state of the monitors, by the status pages' rule. Groups
-// without monitors are left out.
+// the overall state of the monitors and the open incidents, by the status
+// pages' rule. Groups without monitors are left out. Incidents are the
+// open ones published on a status page.
 type PublicScreen struct {
-	Display ScreenSettings       `json:"display"`
-	Status  statuspage.Overall   `json:"status"`
-	Groups  []PublicScreenGroup  `json:"groups"`
-	Servers []PublicScreenServer `json:"servers"`
+	Display     ScreenSettings       `json:"display"`
+	Status      statuspage.Overall   `json:"status"`
+	Groups      []PublicScreenGroup  `json:"groups"`
+	Servers     []PublicScreenServer `json:"servers"`
+	Incidents   []ScreenIncident     `json:"incidents"`
+	Maintenance []ScreenMaintenance  `json:"maintenance"`
 }
 
 // PublicScreenGroup is a group of a public display, in order.
@@ -93,10 +96,12 @@ type PublicScreenServer struct {
 
 // PrivateScreen is a token display's data, internal details included.
 type PrivateScreen struct {
-	Display ScreenSettings        `json:"display"`
-	Status  statuspage.Overall    `json:"status"`
-	Groups  []PrivateScreenGroup  `json:"groups"`
-	Servers []PrivateScreenServer `json:"servers"`
+	Display     ScreenSettings        `json:"display"`
+	Status      statuspage.Overall    `json:"status"`
+	Groups      []PrivateScreenGroup  `json:"groups"`
+	Servers     []PrivateScreenServer `json:"servers"`
+	Incidents   []ScreenIncident      `json:"incidents"`
+	Maintenance []ScreenMaintenance   `json:"maintenance"`
 }
 
 // PrivateScreenGroup is a group of a token display, in order.
@@ -171,17 +176,24 @@ func (s *Service) publicScreen(ctx context.Context, row store.Display) (PublicSc
 	}
 	out := PublicScreen{Display: settingsFrom(row), Groups: []PublicScreenGroup{}, Servers: []PublicScreenServer{}}
 	var statuses []string
+	keys := map[int64][]int{}
 	key := 0
 	for _, g := range groupRows(rows) {
 		group := PublicScreenGroup{Name: g.name, Monitors: make([]PublicScreenMonitor, len(g.monitors))}
 		for i, m := range g.monitors {
 			group.Monitors[i] = PublicScreenMonitor{Key: key, Name: monitorName(m), Status: deref(m.MonitorStatus)}
 			statuses = append(statuses, deref(m.MonitorStatus))
+			keys[*m.MonitorID] = append(keys[*m.MonitorID], key)
 			key++
 		}
 		out.Groups = append(out.Groups, group)
 	}
-	out.Status = statuspage.OverallOf(statuses)
+	notices, err := s.notices(ctx, row, keys)
+	if err != nil {
+		return PublicScreen{}, err
+	}
+	out.Incidents, out.Maintenance = notices.incidents, notices.maintenance
+	out.Status = worsened(statuspage.OverallOf(statuses), out.Incidents)
 	servers, err := s.q.ListDisplayServerStates(ctx, row.ID)
 	if err != nil {
 		return PublicScreen{}, fmt.Errorf("list display servers: %w", err)
@@ -210,6 +222,7 @@ func (s *Service) privateScreen(ctx context.Context, row store.Display) (Private
 	}
 	out := PrivateScreen{Display: settingsFrom(row), Groups: []PrivateScreenGroup{}, Servers: []PrivateScreenServer{}}
 	var statuses []string
+	keys := map[int64][]int{}
 	key := 0
 	for _, g := range groupRows(rows) {
 		group := PrivateScreenGroup{Name: g.name, Monitors: make([]PrivateScreenMonitor, len(g.monitors))}
@@ -226,11 +239,17 @@ func (s *Service) privateScreen(ctx context.Context, row store.Display) (Private
 				Locations: locs,
 			}
 			statuses = append(statuses, deref(m.MonitorStatus))
+			keys[*m.MonitorID] = append(keys[*m.MonitorID], key)
 			key++
 		}
 		out.Groups = append(out.Groups, group)
 	}
-	out.Status = statuspage.OverallOf(statuses)
+	notices, err := s.notices(ctx, row, keys)
+	if err != nil {
+		return PrivateScreen{}, err
+	}
+	out.Incidents, out.Maintenance = notices.incidents, notices.maintenance
+	out.Status = worsened(statuspage.OverallOf(statuses), out.Incidents)
 
 	servers, err := s.q.ListDisplayServerStates(ctx, row.ID)
 	if err != nil {

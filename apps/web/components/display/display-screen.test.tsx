@@ -311,4 +311,32 @@ describe("DisplayScreen", () => {
     expect(es.closed).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   }, 20_000); // Takes ~3 s on CI runners, close to the 5 s default.
+
+  it("dims in its dim hours while all is up and brightens at once for an outage", () => {
+    // 23:30 in Amsterdam.
+    vi.useFakeTimers({ now: new Date("2026-12-13T22:30:00Z") });
+    const night: PublicScreen = { ...PUBLIC, display: { ...PUBLIC.display, dim_schedule: { start: "22:00", end: "07:00", time_zone: "Europe/Amsterdam" } } };
+    renderWithProviders(<DisplayScreen source={{ kind: "public", slug: "lobby" }} initial={night} />);
+    const es = FakeEventSource.latest();
+    act(() => es.send("hello", JSON.stringify({ updated_at: SETTINGS.updated_at, version: "v1" })));
+    expect(screen.getByTestId("screen-dim")).toBeInTheDocument();
+
+    // No waiting for the clock: the event that brings the outage brightens
+    // the screen.
+    act(() => es.send("monitor", JSON.stringify({ key: 1, status: "down", at: "2026-12-13T22:30:01Z" })));
+    expect(screen.queryByTestId("screen-dim")).not.toBeInTheDocument();
+    expect(screen.getByText("Some systems are down")).toBeInTheDocument();
+
+    // Back up, it dims again.
+    act(() => es.send("monitor", JSON.stringify({ key: 1, status: "up", at: "2026-12-13T22:31:00Z" })));
+    expect(screen.getByTestId("screen-dim")).toBeInTheDocument();
+  });
+
+  it("stays bright outside its dim hours", () => {
+    // 12:00 in Amsterdam.
+    vi.useFakeTimers({ now: new Date("2026-12-13T11:00:00Z") });
+    const day: PublicScreen = { ...PUBLIC, display: { ...PUBLIC.display, dim_schedule: { start: "22:00", end: "07:00", time_zone: "Europe/Amsterdam" } } };
+    renderWithProviders(<DisplayScreen source={{ kind: "public", slug: "lobby" }} initial={day} />);
+    expect(screen.queryByTestId("screen-dim")).not.toBeInTheDocument();
+  });
 });

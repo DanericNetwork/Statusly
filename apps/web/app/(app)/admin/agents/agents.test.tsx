@@ -16,6 +16,7 @@ vi.mock("sonner", () => ({
 
 const PENDING: Omit<Agent, "id" | "name"> = {
   status: "pending",
+  builtin: false,
   enrolled_at: null,
   last_seen_at: null,
   version: "",
@@ -50,6 +51,7 @@ const AMSTERDAM: Agent = {
 };
 const BERLIN: Agent = { ...PENDING, id: 2, name: "Berlin" };
 const CORK: Agent = { ...PENDING, id: 3, name: "Cork", enrollment_expires_at: "2020-01-01T10:00:00Z" };
+const MASTER_SERVER: Agent = { ...AMSTERDAM, id: 5, name: "Master server", builtin: true, hostname: "vps-1" };
 
 const ENROLLMENT = { token: "tok_secret-123", expires_at: "2099-01-01T10:00:00Z", master_url: "https://status.example.com" };
 
@@ -78,7 +80,12 @@ function mockBackend(load: { status: number; body: unknown } = { status: 200, bo
     if (method === "POST" && url === "/api/admin/agents/1/enrollment-token") {
       return json(200, { agent: { ...AMSTERDAM, enrollment_expires_at: ENROLLMENT.expires_at }, enrollment: ENROLLMENT });
     }
-    if (method === "DELETE" && url === "/api/admin/agents/2") return new Response(null, { status: 204 });
+    if (method === "DELETE" && (url === "/api/admin/agents/2" || url === "/api/admin/agents/5")) {
+      return new Response(null, { status: 204 });
+    }
+    if (method === "POST" && url === "/api/admin/agents/builtin") {
+      return json(201, { agent: { ...MASTER_SERVER, id: 6, status: "pending", enrolled_at: null } });
+    }
     if (method === "GET" && url === "/api/notifications/channels") return json(200, { channels: CHANNELS });
     if (method === "PATCH" && url === "/api/admin/agents/1") {
       const { host_check } = body as { host_check: Record<string, unknown> | null };
@@ -394,6 +401,48 @@ describe("Agents", () => {
       ),
     );
     expect(within(row("Berlin")).getByText("Reconnected")).toBeInTheDocument();
+  });
+
+  it("marks the built-in agent, which the master enrolls itself, and adds it back after a revoke", async () => {
+    const { calls } = mockBackend({
+      status: 200,
+      body: { agents: [AMSTERDAM, MASTER_SERVER], builtin: { available: true, removed: false } },
+    });
+    const { user } = renderWithProviders(<Agents />);
+
+    await screen.findByText("Master server");
+    expect(within(row("Master server")).getByText("Built-in")).toBeInTheDocument();
+    expect(within(row("Amsterdam")).queryByText("Built-in")).not.toBeInTheDocument();
+    expect(screen.queryByText("The built-in agent is off")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Actions for Master server" }));
+    expect(await screen.findByRole("menuitem", { name: "Rename" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "New enrollment token" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Local alerts" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Revoke" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Revoke Master server?" });
+    expect(within(confirm).getByText(/stays off until you add it back/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole("button", { name: "Revoke" }));
+
+    await waitFor(() => expect(screen.queryByText("Master server")).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === "DELETE")?.url).toBe("/api/admin/agents/5");
+    expect(await screen.findByText("The built-in agent is off")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add it back" }));
+    expect(await screen.findByText("Master server")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/admin/agents/builtin")).toBe(true);
+    expect(screen.queryByText("The built-in agent is off")).not.toBeInTheDocument();
+    expect(toastSuccess).toHaveBeenCalledWith("The built-in agent is back. It enrolls within a few seconds.");
+    expect(within(row("Master server")).getByText("Waiting for the built-in agent to start next to this server.")).toBeInTheDocument();
+  });
+
+  it("offers the revoked built-in agent when there are no agents", async () => {
+    mockBackend({ status: 200, body: { agents: [], builtin: { available: true, removed: true } } });
+    renderWithProviders(<Agents />);
+
+    expect(await screen.findByText("The built-in agent is off")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add it back" })).toBeInTheDocument();
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
   });
 
   it("invites to add the first agent", async () => {

@@ -406,8 +406,10 @@
     "never": "Never",
     "load": "load {load}",
     "noMonitor": "No metrics",
-    "noMonitorHint": "Add a Server health monitor on this agent.",
-    "breaches": "{count, plural, one {# threshold breached} other {# thresholds breached}}"
+    "breaches": "{count, plural, one {# threshold breached} other {# thresholds breached}}",
+    "monitorServer": "Monitor this server",
+    "monitorAdded": "{name} is now monitored. Change its thresholds on the monitor.",
+    "monitorFailed": "Adding the monitor didn't work. Try again."
   },
   "Server": {
     "title": "Server",
@@ -778,7 +780,15 @@
     "movedTold": "Told about the move",
     "movedToldAt": "Told the new address on {time}",
     "reconnected": "Reconnected",
-    "notReconnected": "Not reconnected yet"
+    "notReconnected": "Not reconnected yet",
+    "builtin": "Built-in",
+    "builtinHint": "Runs next to this Statusly server and monitors it. The server enrolls it itself.",
+    "builtinWaiting": "Waiting for the built-in agent to start next to this server.",
+    "revokeBuiltinDescription": "The built-in agent is removed and stops checking. Its monitors move to this server and start over there. It stays off until you add it back on this page.",
+    "builtinRemoved": "The built-in agent is off",
+    "builtinRemovedDescription": "It monitors this server and its Docker containers, with nothing to install.",
+    "builtinRestore": "Add it back",
+    "builtinRestored": "The built-in agent is back. It enrolls within a few seconds."
   },
   "Transfer": {
     "title": "Transfer",

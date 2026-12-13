@@ -46,9 +46,11 @@ import {
   listAgents,
   newEnrollmentToken,
   reachability,
+  restoreBuiltinAgent,
   updateAgent,
   type Agent,
   type AgentStatus,
+  type BuiltinState,
   type WithEnrollment,
 } from "@/lib/agents";
 
@@ -58,7 +60,7 @@ import { HistoryDialog } from "./history-dialog";
 import { HostCheckDialog } from "./host-check-dialog";
 import { LocalAlertsDialog } from "./local-alerts-dialog";
 
-type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; agents: Agent[] };
+type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; agents: Agent[]; builtin: BuiltinState };
 
 // An action that asks first: a new token for an enrolled agent ends its
 // current install once used, and revoking removes the agent.
@@ -96,7 +98,7 @@ export function Agents() {
   // A list read again keeps the one shown when it fails.
   const load = useCallback(() => {
     listAgents().then(
-      (agents) => setState({ kind: "ready", agents }),
+      ({ agents, builtin }) => setState({ kind: "ready", agents, builtin }),
       () => setState((s) => (s.kind === "ready" ? s : { kind: "failed" })),
     );
   }, []);
@@ -112,7 +114,7 @@ export function Agents() {
       setState((s) =>
         s.kind === "ready"
           ? {
-              kind: "ready",
+              ...s,
               agents: s.agents.map((a) =>
                 a.id === e.agent_id
                   ? {
@@ -136,7 +138,7 @@ export function Agents() {
         // The answer for an offline agent comes with it.
         if (s.agents.some((a) => a.host_check?.monitor_id === e.monitor_id && a.host_probe === "pending")) load();
         return {
-          kind: "ready",
+          ...s,
           agents: s.agents.map((a) =>
             a.host_check?.monitor_id === e.monitor_id
               ? { ...a, host_check: { ...a.host_check, status: e.to, status_since: e.at } }
@@ -156,12 +158,32 @@ export function Agents() {
     setState((s) => {
       if (s.kind !== "ready") return s;
       const others = s.agents.filter((a) => a.id !== agent.id);
-      return { kind: "ready", agents: [...others, agent].sort((a, b) => a.name.localeCompare(b.name)) };
+      return { ...s, agents: [...others, agent].sort((a, b) => a.name.localeCompare(b.name)) };
     });
   }
 
   function remove(agent: Agent) {
-    setState((s) => (s.kind === "ready" ? { kind: "ready", agents: s.agents.filter((a) => a.id !== agent.id) } : s));
+    setState((s) =>
+      s.kind === "ready"
+        ? {
+            ...s,
+            agents: s.agents.filter((a) => a.id !== agent.id),
+            // The master doesn't make it again until it is added back.
+            builtin: agent.builtin ? { ...s.builtin, removed: true } : s.builtin,
+          }
+        : s,
+    );
+  }
+
+  async function restoreBuiltin() {
+    try {
+      const agent = await restoreBuiltinAgent();
+      put(agent);
+      setState((s) => (s.kind === "ready" ? { ...s, builtin: { ...s.builtin, removed: false } } : s));
+      toast.success(t("builtinRestored"));
+    } catch {
+      toast.error(t("failed"));
+    }
   }
 
   async function create(name: string) {
@@ -272,7 +294,13 @@ export function Agents() {
                   {t(confirm.kind === "revoke" ? "revokeTitle" : "tokenTitle", { name: confirm.agent.name })}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {t(confirm.kind === "revoke" ? "revokeDescription" : "tokenDescription")}
+                  {t(
+                    confirm.kind === "token"
+                      ? "tokenDescription"
+                      : confirm.agent.builtin
+                        ? "revokeBuiltinDescription"
+                        : "revokeDescription",
+                  )}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -290,9 +318,24 @@ export function Agents() {
     </>
   );
 
+  // The built-in agent was revoked: offer it again.
+  const builtinOff = state.builtin.available && state.builtin.removed && (
+    <div className="flex flex-col items-start gap-3 border bg-card p-4 shadow-node sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="font-medium">{t("builtinRemoved")}</p>
+        <p className="text-sm text-muted-foreground">{t("builtinRemovedDescription")}</p>
+      </div>
+      <Button variant="outline" onClick={() => void restoreBuiltin()}>
+        <ServerIcon />
+        {t("builtinRestore")}
+      </Button>
+    </div>
+  );
+
   if (state.agents.length === 0) {
     return (
-      <>
+      <div className="flex flex-col gap-4">
+        {builtinOff}
         <Empty className="border border-dashed border-input bg-card/50 py-16">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -309,12 +352,13 @@ export function Agents() {
           </EmptyContent>
         </Empty>
         {dialogs}
-      </>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
+      {builtinOff}
       <Button className="self-start" onClick={() => setCreating(true)}>
         <PlusIcon />
         {t("add")}
@@ -395,10 +439,18 @@ function AgentRow({ agent, ...actions }: AgentActionsProps) {
         <div className="flex min-w-0 flex-col">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate">{agent.name}</span>
+            {agent.builtin && (
+              <Badge variant="secondary" title={t("builtinHint")}>
+                {t("builtin")}
+              </Badge>
+            )}
             {/* The agent holds copies of channel secrets. */}
             {agent.allow_local_alerts && <Badge variant="secondary">{t("localAlerts")}</Badge>}
           </div>
-          {agent.status === "pending" && (
+          {agent.status === "pending" && agent.builtin && (
+            <span className="text-xs text-muted-foreground">{t("builtinWaiting")}</span>
+          )}
+          {agent.status === "pending" && !agent.builtin && (
             <span className="text-xs text-muted-foreground">
               {expires && expires > now
                 ? t("waiting", { time: format.dateTime(expires, { dateStyle: "medium", timeStyle: "short" }) })
@@ -471,18 +523,24 @@ function AgentActions({ agent, onNewToken, onRename, onLocalAlerts, onHostCheck,
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuItem onSelect={onNewToken}>
-          <KeyRoundIcon />
-          {t("newToken")}
-        </DropdownMenuItem>
+        {/* The master enrolls the built-in agent itself, and it goes down
+            with the master, so local alerts would never be sent. */}
+        {!agent.builtin && (
+          <DropdownMenuItem onSelect={onNewToken}>
+            <KeyRoundIcon />
+            {t("newToken")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onRename}>
           <PencilIcon />
           {t("rename")}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onLocalAlerts}>
-          <BellRingIcon />
-          {t("localAlerts")}
-        </DropdownMenuItem>
+        {!agent.builtin && (
+          <DropdownMenuItem onSelect={onLocalAlerts}>
+            <BellRingIcon />
+            {t("localAlerts")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onHostCheck}>
           <GlobeIcon />
           {t("hostCheck")}

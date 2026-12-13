@@ -73,6 +73,10 @@ export type Agent = {
   id: number;
   name: string;
   status: AgentStatus;
+  // The agent that runs next to the master, from its compose file. The
+  // master enrolls it itself, so it has no enrollment tokens to hand out,
+  // and no local alerts: it goes down with the master.
+  builtin: boolean;
   enrolled_at: string | null;
   last_seen_at: string | null;
   // Reported by the agent; "" until it has enrolled.
@@ -136,8 +140,22 @@ function agentUrl(id: Agent["id"]) {
 }
 
 // Sorted by name.
-export async function listAgents(): Promise<Agent[]> {
-  return (await request<{ agents: Agent[] }>("GET", "/api/admin/agents")).agents;
+// Whether this master runs a built-in agent (available), and whether an
+// admin revoked it (removed): the master then doesn't make it again until
+// it is added back.
+export type BuiltinState = { available: boolean; removed: boolean };
+
+export type AgentList = { agents: Agent[]; builtin: BuiltinState };
+
+export async function listAgents(): Promise<AgentList> {
+  const answer = await request<{ agents: Agent[]; builtin?: BuiltinState }>("GET", "/api/admin/agents");
+  return { agents: answer.agents, builtin: answer.builtin ?? { available: false, removed: false } };
+}
+
+// Adds the built-in agent back after it was revoked. It starts pending,
+// and enrolls on its own within seconds.
+export async function restoreBuiltinAgent(): Promise<Agent> {
+  return (await change<{ agent: Agent }>("POST", "/api/admin/agents/builtin")).agent;
 }
 
 // Sorted by name.

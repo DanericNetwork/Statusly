@@ -8,6 +8,7 @@ import { z } from "zod";
 import { useErrorText } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { DEFAULT_PERCENT, newServerConfig } from "@/lib/servers";
 
 import { NumberField, TextInputField } from "../fields";
 import type { MonitorTypeDef } from "./registry";
@@ -17,7 +18,6 @@ import type { MonitorTypeDef } from "./registry";
 // goes down while a value is above its threshold. A threshold of 0 is off.
 
 // Match the backend's limits in servercheck.
-const DEFAULT_PERCENT = 90;
 const MAX_LOAD = 1000;
 const MAX_DISKS = 32;
 const MAX_MOUNT_LENGTH = 256;
@@ -55,7 +55,7 @@ const configSchema = z.object({
 type ServerConfig = z.infer<typeof configSchema>;
 
 function newConfig(): ServerConfig {
-  return { cpu_percent: DEFAULT_PERCENT, memory_percent: DEFAULT_PERCENT, disk_percent: DEFAULT_PERCENT, load: 0, disks: [] };
+  return newServerConfig();
 }
 
 const number = (v: unknown, fallback: number) => (typeof v === "number" ? v : fallback);

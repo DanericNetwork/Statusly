@@ -90,6 +90,8 @@ Settings (environment):
   APP_SECRET_KEY  32 random bytes, base64, encrypts stored secrets (serve, check-db, export, import, config)
   STATUSLY_EXPORT_PASSPHRASE  passphrase for export and import, at least 12 characters (asked when unset)
   STATUSLY_TRANSFER_DIR       where an export uploaded in the setup wizard waits (serve, default the temp dir)
+  STATUSLY_BUILTIN_AGENT_DIR  the built-in agent's state directory, shared with it, so serve makes and
+                              enrolls it (serve; unset: no built-in agent)
   LISTEN_ADDR     address to listen on (default :8080)
   LOG_LEVEL       debug, info, warn or error (default info)
   SETUP_TOKEN     setup wizard token instead of the generated one (serve)
@@ -320,7 +322,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 			},
 			PushSubscriptions: pushes.Subscriptions,
 		},
-		Logger: logger,
+		Builtin: agents.Builtin{Dir: getenv("STATUSLY_BUILTIN_AGENT_DIR"), Paused: moving.Moving},
+		Logger:  logger,
 	})
 
 	// Background work stops with ctx; serve waits for it before closing
@@ -374,6 +377,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	// monitors_changed (woken on a cancel) wakes the windows too.
 	background.Go(func() { windows.PauseWhile(moving.Moving).Run(ctx) })
 	background.Go(func() { registry.Run(ctx) })
+	background.Go(func() { registry.RunBuiltin(ctx) })
 
 	srv := server.New(server.Config{
 		Addr:    addr,

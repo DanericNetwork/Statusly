@@ -56,6 +56,10 @@ type Options struct {
 	// agent reports to the master with its polls, for the monitor editor
 	// to offer. Nil reports nothing.
 	Containers func(ctx context.Context) ([]string, error)
+	// HostHostname is the name of the host the agent runs on, when it runs
+	// in a container that sees the host's /; the built-in agent enrolls
+	// with it. Empty means the container's own.
+	HostHostname string
 }
 
 // Run runs the agent until ctx ends: it checks the monitors the master

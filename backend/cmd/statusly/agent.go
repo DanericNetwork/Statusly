@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -66,8 +67,31 @@ Settings (environment):
                              / mounted, such as with -v /:/host:ro,rslave:
                              HOST_PROC=/host/proc HOST_ROOT=/host
                              (default /proc and /)
+  STATUSLY_AGENT_BUILTIN     true for the built-in agent in the master's own
+                             compose file: "agent run" enrolls with the token
+                             the master leaves in the state directory, which
+                             the master shares, and again whenever the master
+                             refuses the credential
   LOG_LEVEL                  debug, info, warn or error (default info)
 `
+
+// builtinEnv turns "agent run" into the built-in agent's.
+const builtinEnv = "STATUSLY_AGENT_BUILTIN"
+
+// hostHostname reads the host's name from its /etc/hostname under
+// HOST_ROOT, "" when HOST_ROOT is unset or the file can't be read: a
+// container's own name is its id, which says nothing on the agents page.
+func hostHostname(getenv func(string) string) string {
+	root := getenv("HOST_ROOT")
+	if root == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "etc", "hostname")) //nolint:gosec // the host's hostname file
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
 
 // usageError is a command line that can't run; it exits with 2 and the
 // usage.
@@ -145,11 +169,20 @@ func agentCommand(args []string, logger *slog.Logger, getenv func(string) string
 		checks.Register(dockercheck.Type, docker)
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
-		return agent.Run(ctx, agent.Options{
+		opts := agent.Options{
 			StateDir: dir, Version: version, Checks: checks, Limits: limits, Logger: logger,
 			Containers: docker.Containers, Notifiers: alertTypes(), MasterGrace: grace,
 			MasterEnv: getenv(agent.MasterURLEnv),
-		})
+		}
+		if getenv(builtinEnv) == "true" {
+			master := getenv(agent.MasterURLEnv)
+			if master == "" {
+				return &usageError{msg: builtinEnv + " needs " + agent.MasterURLEnv + ": the master's URL on this host"}
+			}
+			opts.HostHostname = hostHostname(getenv)
+			return agent.RunBuiltin(ctx, opts, master)
+		}
+		return agent.Run(ctx, opts)
 	case "healthcheck":
 		return agent.Healthcheck(dir, time.Now())
 	case "help", "-h", "--help":

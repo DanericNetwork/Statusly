@@ -74,6 +74,17 @@ func (s *Service) ServeMoved(w http.ResponseWriter, r *http.Request, url string)
 		s.internalError(w, r, fmt.Errorf("mark the agent told: %w", err))
 		return
 	}
+	if row.Builtin {
+		// It runs on this server, which the move leaves behind; the new
+		// server has a built-in agent of its own. It keeps its results, as
+		// before the new URL was announced.
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusServiceUnavailable, apiError{
+			Error: "This server is moving to a new one. The built-in agent stays here.",
+			Code:  "moving",
+		})
+		return
+	}
 	if s.ident == nil {
 		s.internalError(w, r, errors.New("no instance identity to sign the move with"))
 		return

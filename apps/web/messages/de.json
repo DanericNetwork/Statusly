@@ -406,8 +406,10 @@
     "never": "Nie",
     "load": "Last {load}",
     "noMonitor": "Keine Messwerte",
-    "noMonitorHint": "Füge auf diesem Agenten einen Serverzustand-Monitor hinzu.",
-    "breaches": "{count, plural, one {# Schwellenwert überschritten} other {# Schwellenwerte überschritten}}"
+    "breaches": "{count, plural, one {# Schwellenwert überschritten} other {# Schwellenwerte überschritten}}",
+    "monitorServer": "Diesen Server überwachen",
+    "monitorAdded": "{name} wird jetzt überwacht. Passe die Schwellenwerte am Monitor an.",
+    "monitorFailed": "Der Monitor konnte nicht hinzugefügt werden. Versuch es noch einmal."
   },
   "Server": {
     "title": "Server",
@@ -778,7 +780,15 @@
     "movedTold": "Über Umzug informiert",
     "movedToldAt": "Neue Adresse mitgeteilt am {time}",
     "reconnected": "Wieder verbunden",
-    "notReconnected": "Noch nicht verbunden"
+    "notReconnected": "Noch nicht verbunden",
+    "builtin": "Integriert",
+    "builtinHint": "Läuft neben diesem Statusly-Server und überwacht ihn. Der Server registriert ihn selbst.",
+    "builtinWaiting": "Wartet darauf, dass der integrierte Agent neben diesem Server startet.",
+    "revokeBuiltinDescription": "Der integrierte Agent wird entfernt und prüft nicht mehr. Seine Monitore wechseln auf diesen Server und beginnen dort von vorn. Er bleibt aus, bis du ihn auf dieser Seite wieder hinzufügst.",
+    "builtinRemoved": "Der integrierte Agent ist aus",
+    "builtinRemovedDescription": "Er überwacht diesen Server und seine Docker-Container, ohne dass du etwas installieren musst.",
+    "builtinRestore": "Wieder hinzufügen",
+    "builtinRestored": "Der integrierte Agent ist zurück. Er registriert sich in wenigen Sekunden."
   },
   "Transfer": {
     "title": "Umzug",

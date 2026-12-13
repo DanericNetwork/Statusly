@@ -1920,5 +1920,9 @@
     "doneSameUrlBody": "Deze server blijft in verhuismodus en neemt dus geen wijzigingen aan. Zet de DNS om naar de nieuwe server: agents verbinden vanzelf opnieuw. Zet deze daarna uit.",
     "failed": "De overdracht is mislukt. Deze server werkt weer als voorheen zodra de verhuismodus is afgelopen.",
     "expired": "De laatste code is verlopen voordat hij werd gebruikt."
+  },
+  "Combobox": {
+    "search": "Zoeken…",
+    "empty": "Geen resultaten."
   }
 }

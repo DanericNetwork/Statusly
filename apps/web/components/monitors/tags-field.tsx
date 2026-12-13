@@ -8,7 +8,7 @@ import { Controller, useFormContext, type FieldError as FormError } from "react-
 import { useErrorText } from "@/components/form-field";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Autocomplete } from "@/components/ui/autocomplete";
 
 // Tags as chips, such as a monitor's or an ntfy channel's. Enter, a comma or
 // leaving the input adds what was typed; Backspace in an empty input takes
@@ -63,17 +63,16 @@ export function TagsField({ name, label, description, known }: { name: string; l
                 ))}
               </ul>
             )}
-            <Input
+            <Autocomplete
               id={id}
               ref={field.ref}
               value={draft}
-              list={`${id}-known`}
+              suggestions={known.filter((tag) => !tags.includes(tag))}
+              onSuggestionSelect={add}
               placeholder={t("tagsPlaceholder")}
-              autoComplete="off"
               aria-invalid={fieldState.invalid || undefined}
               aria-describedby={`${id}-description${message ? ` ${id}-error` : ""}`}
-              onChange={(e) => {
-                const value = e.target.value;
+              onValueChange={(value) => {
                 if (value.includes(",")) add(value);
                 else setDraft(value);
               }}
@@ -90,13 +89,6 @@ export function TagsField({ name, label, description, known }: { name: string; l
                 field.onBlur();
               }}
             />
-            <datalist id={`${id}-known`}>
-              {known
-                .filter((tag) => !tags.includes(tag))
-                .map((tag) => (
-                  <option key={tag} value={tag} />
-                ))}
-            </datalist>
             <FieldDescription id={`${id}-description`}>{description}</FieldDescription>
             {message && <FieldError id={`${id}-error`}>{message}</FieldError>}
           </Field>

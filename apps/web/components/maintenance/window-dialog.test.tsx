@@ -6,6 +6,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { WindowDialog } from "./window-dialog";
+import { pickOption } from "@/test/select";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -82,7 +83,7 @@ describe("WindowDialog", () => {
     const { user, onSaved } = open(null);
 
     await user.type(screen.getByLabelText("Title"), "Patch night");
-    await user.selectOptions(screen.getByLabelText("Repeat"), "weekly");
+    await pickOption(user, screen.getByLabelText("Repeat"), "Every week");
     await user.click(screen.getByRole("button", { name: "Saturday" }));
     await user.click(screen.getByRole("button", { name: "Sunday" }));
     await user.clear(screen.getByLabelText("First day"));

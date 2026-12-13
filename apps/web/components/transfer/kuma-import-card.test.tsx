@@ -6,6 +6,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { KumaImportCard } from "./kuma-import-card";
+import { pickOption } from "@/test/select";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -106,7 +107,7 @@ describe("KumaImportCard", () => {
     await pick(user);
     await screen.findByText("Uptime Kuma 2.x database");
 
-    await user.selectOptions(select, "edge");
+    await pickOption(user, select, "edge");
     await waitFor(() => expect(calls.at(-1)).toEqual({ method: "POST", url: `${KUMA_PREVIEW_URL}?docker_agent=edge` }));
   });
 

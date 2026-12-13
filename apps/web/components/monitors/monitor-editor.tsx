@@ -21,7 +21,7 @@ import {
   Field,
   FieldContent,
 } from "@/components/ui/field";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
@@ -466,23 +466,25 @@ function AgentField({ agents, stored }: { agents: readonly AgentSummary[] | null
         return (
           <Field data-invalid={fieldState.invalid || undefined}>
             <FieldLabel htmlFor={id}>{t("location")}</FieldLabel>
-            <NativeSelect
-              id={id}
-              className="w-full"
-              ref={field.ref}
-              name={field.name}
-              value={field.value[0] ?? ""}
-              onChange={(e) => field.onChange([e.target.value])}
-              onBlur={field.onBlur}
-              aria-invalid={fieldState.invalid || undefined}
-              aria-describedby={message ? `${id}-description ${id}-error` : `${id}-description`}
-            >
-              {options.map((o) => (
-                <NativeSelectOption key={o} value={o}>
-                  {label(o)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select name={field.name} value={field.value[0] ?? ""} onValueChange={(v) => field.onChange([v])}>
+              <SelectTrigger
+                id={id}
+                className="w-full"
+                ref={field.ref}
+                onBlur={field.onBlur}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={message ? `${id}-description ${id}-error` : `${id}-description`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((o) => (
+                  <SelectItem key={o} value={o}>
+                    {label(o)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <FieldDescription id={`${id}-description`}>{description}</FieldDescription>
             {message && <FieldError id={`${id}-error`}>{message}</FieldError>}
           </Field>

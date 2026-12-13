@@ -8,6 +8,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { MonitorEditor } from "./monitor-editor";
+import { optionNames, pickOption } from "@/test/select";
 
 const toastError = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) } }));
@@ -242,7 +243,7 @@ describe("MonitorEditor", () => {
     expect(writes(calls)).toEqual([]);
 
     // For MX it is the mail server's host name.
-    await user.selectOptions(within(sheet).getByLabelText("Record type"), "MX");
+    await pickOption(user, within(sheet).getByLabelText("Record type"), "MX (mail server)");
     await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true));
@@ -259,7 +260,7 @@ describe("MonitorEditor", () => {
 
     expect(within(sheet).queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(within(sheet).getByLabelText("Name")).toHaveValue("API");
-    expect(within(sheet).getByLabelText("Method")).toHaveValue("POST");
+    expect(within(sheet).getByLabelText("Method")).toHaveTextContent("POST");
     // Settings beyond the URL are set, so "More settings" starts open.
     expect(within(sheet).getByLabelText("Headers")).toHaveValue("Authorization: Bearer abc\nX-Probe: 1");
     expect(within(sheet).getByLabelText("Accepted status codes")).toHaveValue("200-299, 301");
@@ -477,9 +478,9 @@ describe("MonitorEditor", () => {
 
     await user.click(within(runFrom).getByRole("checkbox", { name: "Amsterdam" }));
     const rule = within(sheet).getByLabelText("Confirm down when");
-    expect(rule).toHaveValue("quorum");
+    expect(rule).toHaveTextContent("Most locations fail");
     expect(within(sheet).getByText("More than half of the locations must fail. Offline agents don't count.")).toBeInTheDocument();
-    await user.selectOptions(rule, "All locations fail");
+    await pickOption(user, rule, "All locations fail");
     expect(within(sheet).getByText("Every location must fail. Offline agents don't count.")).toBeInTheDocument();
 
     await user.type(within(sheet).getByLabelText("Name"), "Website");
@@ -495,7 +496,7 @@ describe("MonitorEditor", () => {
     const { user, sheet } = renderEditor({ ...STORED, locations: ["master", "4"], confirmation: "any" });
 
     const runFrom = within(sheet).getByRole("group", { name: "Run from" });
-    expect(within(sheet).getByLabelText("Confirm down when")).toHaveValue("any");
+    expect(within(sheet).getByLabelText("Confirm down when")).toHaveTextContent("One location fails");
     await user.click(within(runFrom).getByRole("checkbox", { name: "This server" }));
     expect(within(sheet).queryByLabelText("Confirm down when")).not.toBeInTheDocument();
     await user.click(await within(runFrom).findByRole("checkbox", { name: "Amsterdam" }));
@@ -551,8 +552,8 @@ describe("MonitorEditor", () => {
     await user.click(within(sheet).getByRole("radio", { name: /Server health/ }));
     const runFrom = within(sheet).getByLabelText("Run from");
     // The online agent, though it isn't the first.
-    await waitFor(() => expect(runFrom).toHaveValue("4"));
-    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Frankfurt (offline)", "Amsterdam"]);
+    await waitFor(() => expect(runFrom).toHaveTextContent("Amsterdam"));
+    expect(await optionNames(user, runFrom)).toEqual(["Frankfurt (offline)", "Amsterdam"]);
     expect(within(sheet).getByLabelText("CPU usage (%)")).toHaveValue(90);
     expect(within(sheet).getByLabelText("Load average")).toHaveValue(0);
 
@@ -610,8 +611,8 @@ describe("MonitorEditor", () => {
     await within(sheet).findByRole("checkbox", { name: "Amsterdam" });
     await user.click(within(sheet).getByRole("radio", { name: /Server health/ }));
     const runFrom = within(sheet).getByLabelText("Run from");
-    expect(runFrom).toHaveValue("4");
-    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amsterdam"]);
+    expect(runFrom).toHaveTextContent("Amsterdam");
+    expect(await optionNames(user, runFrom)).toEqual(["Amsterdam"]);
     await user.type(within(sheet).getByLabelText("Name"), "Web server");
     await user.click(within(sheet).getByRole("button", { name: "Add mount" }));
     await user.type(within(sheet).getByLabelText("Mount"), "/data");
@@ -684,12 +685,11 @@ describe("MonitorEditor", () => {
     await within(sheet).findByRole("checkbox", { name: "Berlin" });
     await user.click(within(sheet).getByRole("radio", { name: /Docker container/ }));
     const runFrom = within(sheet).getByLabelText("Run from");
-    expect(runFrom).toHaveValue("5");
-    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amsterdam (offline)", "Berlin"]);
+    expect(runFrom).toHaveTextContent("Berlin");
+    expect(await optionNames(user, runFrom)).toEqual(["Amsterdam (offline)", "Berlin"]);
     expect(await within(sheet).findByText(/The agent reported 2 containers/)).toBeInTheDocument();
     const container = within(sheet).getByLabelText("Container name or ID");
-    const list = document.getElementById(container.getAttribute("list") ?? "");
-    expect([...(list?.querySelectorAll("option") ?? [])].map((o) => o.value)).toEqual(["db", "web"]);
+    expect(await optionNames(user, container)).toEqual(["db", "web"]);
 
     await user.type(within(sheet).getByLabelText("Name"), "Web");
     await user.type(container, "web/1");
@@ -717,12 +717,11 @@ describe("MonitorEditor", () => {
     const { user, sheet } = renderEditor({ ...STORED, type: "docker", config: { container: "web", require_healthy: false } });
 
     const runFrom = within(sheet).getByLabelText("Run from");
-    await within(sheet).findByRole("option", { name: "Amsterdam" });
-    expect(runFrom).toHaveValue("master");
+    expect(runFrom).toHaveTextContent("This server");
     expect(within(sheet).getByText("This type checks the server it runs on, so it runs from an agent.")).toBeInTheDocument();
 
-    await user.selectOptions(runFrom, "Amsterdam");
-    expect(within(runFrom).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amsterdam"]);
+    await pickOption(user, runFrom, "Amsterdam");
+    expect(await optionNames(user, runFrom)).toEqual(["Amsterdam"]);
     expect(
       await within(sheet).findByText(/The agent can't list them: can't reach Docker at \/var\/run\/docker\.sock: permission denied/),
     ).toBeInTheDocument();

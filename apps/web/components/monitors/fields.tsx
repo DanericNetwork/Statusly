@@ -1,12 +1,15 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useFormContext, type ControllerRenderProps, type FieldValues } from "react-hook-form";
 
 import { useErrorText } from "@/components/form-field";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Autocomplete } from "@/components/ui/autocomplete";
+import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -76,8 +79,8 @@ function Controlled({
   );
 }
 
-// suggestions, when given, are offered as the browser's autocomplete list;
-// any other value can still be typed.
+// suggestions, when given, are offered in a list under the input as you
+// type; any other value can still be typed.
 export function TextInputField({
   type = "text",
   placeholder,
@@ -93,26 +96,24 @@ export function TextInputField({
   return (
     <Controlled
       {...common}
-      input={(field, aria) => (
-        <>
-          <Input
-            {...field}
+      input={(field, aria) =>
+        suggestions ? (
+          <Autocomplete
             {...aria}
+            ref={field.ref}
+            name={field.name}
+            value={field.value}
+            onValueChange={field.onChange}
+            onBlur={field.onBlur}
+            suggestions={suggestions}
             type={type}
             placeholder={placeholder}
-            autoComplete={autoComplete}
             spellCheck={false}
-            list={suggestions ? `${aria.id}-suggestions` : undefined}
           />
-          {suggestions && (
-            <datalist id={`${aria.id}-suggestions`}>
-              {suggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          )}
-        </>
-      )}
+        ) : (
+          <Input {...field} {...aria} type={type} placeholder={placeholder} autoComplete={autoComplete} spellCheck={false} />
+        )
+      }
     />
   );
 }
@@ -165,27 +166,43 @@ export function TextareaField({
   );
 }
 
+// Lists longer than this get a search box.
+const SEARCHABLE_FROM = 12;
+
 export function SelectField({ options, ...common }: Common & { options: readonly { value: string; label: string }[] }) {
+  const t = useTranslations("Combobox");
   return (
     <Controlled
       {...common}
-      input={(field, aria) => (
-        <NativeSelect
-          {...aria}
-          className="w-full"
-          ref={field.ref}
-          name={field.name}
-          value={field.value}
-          onChange={field.onChange}
-          onBlur={field.onBlur}
-        >
-          {options.map((o) => (
-            <NativeSelectOption key={o.value} value={o.value}>
-              {o.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      )}
+      input={(field, aria) =>
+        options.length >= SEARCHABLE_FROM ? (
+          <Combobox
+            {...aria}
+            className="w-full"
+            ref={field.ref}
+            name={field.name}
+            value={field.value}
+            onValueChange={field.onChange}
+            onBlur={field.onBlur}
+            options={options}
+            searchPlaceholder={t("search")}
+            emptyText={t("empty")}
+          />
+        ) : (
+          <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+            <SelectTrigger {...aria} className="w-full" ref={field.ref} onBlur={field.onBlur}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )
+      }
     />
   );
 }

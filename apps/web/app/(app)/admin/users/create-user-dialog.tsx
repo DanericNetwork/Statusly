@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createUser, newUserSchema, ROLES, type NewUser, type WithTemporaryPassword } from "@/lib/admin-users";
 import { errorCode } from "@/lib/api";
 
@@ -98,23 +98,25 @@ function RoleField({ control }: { control: Control<NewUser> }) {
         return (
           <Field data-invalid={fieldState.invalid || undefined}>
             <FieldLabel htmlFor={id}>{t("role")}</FieldLabel>
-            <NativeSelect
-              id={id}
-              className="w-full"
-              name={field.name}
-              value={field.value}
-              onChange={field.onChange}
-              onBlur={field.onBlur}
-              ref={field.ref}
-              aria-invalid={fieldState.invalid || undefined}
-              aria-describedby={message ? `${id}-error` : undefined}
-            >
-              {ROLES.map((role) => (
-                <NativeSelectOption key={role} value={role}>
-                  {t(`roles.${role}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+              <SelectTrigger
+                id={id}
+                className="w-full"
+                ref={field.ref}
+                onBlur={field.onBlur}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={message ? `${id}-error` : undefined}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ROLES.map((role) => (
+                  <SelectItem key={role} value={role}>
+                    {t(`roles.${role}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {message && <FieldError id={`${id}-error`}>{message}</FieldError>}
           </Field>
         );

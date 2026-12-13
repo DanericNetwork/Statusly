@@ -7,6 +7,7 @@ import type { ScheduleView } from "@/lib/transfer";
 import { renderWithProviders } from "@/test/render";
 
 import { ScheduledExportsCard } from "./scheduled-exports-card";
+import { pickOption } from "@/test/select";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -85,7 +86,7 @@ describe("ScheduledExportsCard", () => {
     expect(screen.getByText("None yet")).toBeInTheDocument();
     expect(screen.getByText("No scheduled exports yet.")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText(/^Schedule/), "daily");
+    await pickOption(user, screen.getByLabelText(/^Schedule/), "Daily");
     await user.type(screen.getByLabelText(/^Passphrase/), "correct horse battery staple");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -104,7 +105,7 @@ describe("ScheduledExportsCard", () => {
     }));
     const { user } = renderWithProviders(<ScheduledExportsCard />);
 
-    await user.selectOptions(await screen.findByLabelText(/^Schedule/), "daily");
+    await pickOption(user, await screen.findByLabelText(/^Schedule/), "Daily");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Enter a passphrase to turn the schedule on.")).toBeInTheDocument();

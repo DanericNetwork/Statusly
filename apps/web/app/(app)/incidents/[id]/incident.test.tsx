@@ -6,6 +6,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { IncidentTimeline } from "./incident";
+import { pickOption } from "@/test/select";
 
 const router = { push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -98,17 +99,17 @@ describe("IncidentTimeline", () => {
     const { user } = renderWithProviders(<IncidentTimeline id="4" />);
     await screen.findByRole("heading", { name: "Website responds slowly" });
 
-    expect(screen.getByLabelText("Status")).toHaveValue("investigating");
-    await user.selectOptions(screen.getByLabelText("Status"), "identified");
+    expect(screen.getByLabelText("Status")).toHaveTextContent("Investigating");
+    await pickOption(user, screen.getByLabelText("Status"), "Identified");
     await user.type(screen.getByLabelText("Message"), "A disk is full.");
     await user.click(screen.getByRole("button", { name: "Post update" }));
     await waitFor(() => expect(timeline()).toEqual(["A disk is full.", "We are looking into it."]));
     expect(within(header()).getByText("Identified")).toBeInTheDocument();
 
     // The form starts again from the new status, with an empty message.
-    expect(screen.getByLabelText("Status")).toHaveValue("identified");
+    expect(screen.getByLabelText("Status")).toHaveTextContent("Identified");
     expect(screen.getByLabelText("Message")).toHaveValue("");
-    await user.selectOptions(screen.getByLabelText("Status"), "resolved");
+    await pickOption(user, screen.getByLabelText("Status"), "Resolved");
     await user.type(screen.getByLabelText("Message"), "The disk has room again.");
     await user.click(screen.getByRole("button", { name: "Post update" }));
 

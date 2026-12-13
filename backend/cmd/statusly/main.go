@@ -39,6 +39,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/configdoc"
 	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/database"
+	"github.com/DanericNetwork/statusly/backend/internal/display"
 	"github.com/DanericNetwork/statusly/backend/internal/events"
 	"github.com/DanericNetwork/statusly/backend/internal/housekeeping"
 	"github.com/DanericNetwork/statusly/backend/internal/identity"
@@ -286,6 +287,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	})
 	hub := events.New(pool, logger)
 	pages := statuspage.New(pool, logger)
+	displays := display.New(pool, logger)
 	incidents := incident.New(pool, logger)
 	windows := maintenance.New(pool, maintenance.Config{
 		TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },
@@ -396,7 +398,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		// The setup gate comes first: before setup nothing can move.
 		Gate: func(h http.Handler) http.Handler { return su.Gate(moving.Gate(h)) },
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
-		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
+		hub.Routes(a), pages.Routes(a), displays.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
 		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a),
 		sender.AdminRoutes(a), sender.Routes(), ident.Routes(), configs.AdminRoutes(a), kumas.AdminRoutes(a), updateCheck.AdminRoutes(a)))
 	err = srv.Run(ctx)

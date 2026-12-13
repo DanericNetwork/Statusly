@@ -32,7 +32,8 @@
     "transfer": "Verhuizen",
     "updates": "Bijwerken",
     "needsAttention": "Vraagt aandacht",
-    "updateAvailable": "Update beschikbaar"
+    "updateAvailable": "Update beschikbaar",
+    "displays": "Schermen"
   },
   "UserMenu": {
     "label": "Je account",
@@ -191,7 +192,11 @@
     "tooManyLocations": "Kies hoogstens 10 locaties.",
     "passphraseRequired": "Vul een wachtzin in.",
     "passphraseTooShort": "Gebruik minstens 12 tekens.",
-    "passphrasesDiffer": "De wachtzinnen zijn niet gelijk."
+    "passphrasesDiffer": "De wachtzinnen zijn niet gelijk.",
+    "displayNameRequired": "Vul een naam in.",
+    "displayNameTooLong": "Gebruik maximaal 100 tekens.",
+    "dimTimeInvalid": "Gebruik een tijd zoals 22:00.",
+    "dimSameTime": "Kies een eindtijd die anders is dan de begintijd."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -1665,6 +1670,138 @@
     "close": "Sluiten",
     "cancel": "Annuleren",
     "addCount": "{count, plural, =0 {Monitoren toevoegen} one {# monitor toevoegen} other {# monitoren toevoegen}}"
+  },
+  "DisplayLayout": {
+    "empty": "Nog geen groepen.",
+    "emptyDescription": "Voeg een groep toe en zet er monitoren in. Een groep zonder naam toont zijn monitoren zonder kop.",
+    "addGroup": "Groep toevoegen",
+    "untitledGroup": "Groep {number}",
+    "groupName": "Naam van groep {number}",
+    "groupNamePlaceholder": "Groepsnaam (optioneel)",
+    "moveGroup": "{name} verplaatsen",
+    "removeGroup": "{name} verwijderen",
+    "emptyGroup": "Sleep monitoren hierheen, of voeg ze hieronder toe.",
+    "addMonitors": "Monitoren toevoegen",
+    "moveMonitor": "{name} verplaatsen",
+    "displayName": "Weergavenaam voor {name}",
+    "displayNamePlaceholder": "Weergavenaam (optioneel)",
+    "removeMonitor": "{name} van het scherm halen",
+    "addTitle": "Monitoren toevoegen",
+    "addToGroupTitle": "Monitoren toevoegen aan {name}",
+    "addDescription": "Kies de monitoren die je wilt tonen. Een monitor kan één keer op een scherm staan.",
+    "search": "Monitoren zoeken",
+    "noMatch": "Geen monitoren gevonden.",
+    "noMonitors": "Nog geen monitoren. <link>Voeg er eerst een toe</link>.",
+    "allOnPage": "Alle monitoren staan al op dit scherm.",
+    "close": "Sluiten",
+    "cancel": "Annuleren",
+    "addCount": "{count, plural, =0 {Monitoren toevoegen} one {# monitor toevoegen} other {# monitoren toevoegen}}"
+  },
+  "DisplayEditor": {
+    "metaTitle": "Scherm bewerken",
+    "back": "Terug naar schermen",
+    "notFound": "Dit scherm bestaat niet.",
+    "notFoundDescription": "Misschien is het verwijderd. Kies een ander uit de lijst.",
+    "loadFailed": "Het scherm kon niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "unsaved": "Niet-opgeslagen wijzigingen",
+    "save": "Opslaan",
+    "saved": "{name} is opgeslagen.",
+    "saveFailed": "Het opslaan van het scherm lukte niet. Probeer het opnieuw.",
+    "tabs": {
+      "general": "Algemeen",
+      "appearance": "Weergave",
+      "contents": "Inhoud"
+    },
+    "tabHasErrors": "Dit tabblad bevat een fout",
+    "name": "Naam",
+    "slug": "Adres",
+    "slugDescription": "Kleine letters, cijfers en streepjes. Als je het wijzigt, werkt de oude link van het scherm niet meer.",
+    "access": "Toegang",
+    "accessOptions": {
+      "token": {
+        "name": "Met een schermtoken",
+        "description": "Alleen schermen met een token voor dit scherm kunnen het openen. Het beste voor schermen in gedeelde ruimtes."
+      },
+      "public": {
+        "name": "Openbare link",
+        "description": "Iedereen met de link kan het openen en de namen en status van je monitoren zien."
+      }
+    },
+    "template": "Sjabloon",
+    "theme": "Thema",
+    "themes": {
+      "dark": "Donker",
+      "light": "Licht"
+    },
+    "screenCare": "Schermzorg",
+    "lowPower": "Zuinig apparaat",
+    "lowPowerDescription": "Minder animaties en minder vaak opnieuw tekenen, voor een tv-stick of een oude computer.",
+    "pixelShift": "Pixelverschuiving",
+    "pixelShiftDescription": "Verschuift alles af en toe een paar pixels, zodat een scherm dat wekenlang dezelfde pagina toont niet inbrandt.",
+    "dim": "Dimmen volgens schema",
+    "dimDescription": "Dimt het scherm 's nachts of buiten kantoortijd. Een eindtijd voor de begintijd loopt door na middernacht.",
+    "dimStart": "Dimmen vanaf",
+    "dimEnd": "Tot",
+    "timeZone": "Tijdzone",
+    "monitors": "Monitoren",
+    "monitorsDescription": "Groepen monitoren, in de volgorde waarin het scherm ze toont.",
+    "servers": "Servers op dit scherm",
+    "serversDescription": "De servers die het scherm toont, op volgorde.",
+    "noServers": "Nog geen servers op dit scherm.",
+    "pickServer": "Server om toe te voegen",
+    "addServer": "Server toevoegen",
+    "noAgents": "Nog geen servers. <link>Voeg eerst een agent toe</link>.",
+    "allServersAdded": "Alle servers staan al op dit scherm.",
+    "moveUp": "{name} omhoog",
+    "moveDown": "{name} omlaag",
+    "removeServer": "{name} van het scherm halen"
+  },
+  "Displays": {
+    "title": "Schermen",
+    "description": "Pagina's op volledig scherm voor een tv of monitor op kantoor. Kies per scherm wat het laat zien en hoe het eruitziet.",
+    "add": "Scherm toevoegen",
+    "empty": "Nog geen schermen.",
+    "emptyDescription": "Voeg een scherm toe, kies een sjabloon en wat het laat zien.",
+    "loadFailed": "De schermen konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "display": "Scherm",
+    "template": "Sjabloon",
+    "access": "Toegang",
+    "accessToken": "Schermtoken",
+    "accessPublic": "Openbare link",
+    "actions": "Acties",
+    "actionsFor": "Acties voor {name}",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "cancel": "Annuleren",
+    "failed": "Dat lukte niet. Probeer het opnieuw.",
+    "deletedToast": "{name} is verwijderd.",
+    "deleteTitle": "{name} verwijderen?",
+    "deleteDescription": "Schermen die het tonen, werken niet meer. De monitoren en servers blijven. Dit kan niet ongedaan worden gemaakt.",
+    "newTitle": "Scherm toevoegen",
+    "newDescription": "Geef het scherm een naam en een adres, en kies een sjabloon. Je kunt alles later nog wijzigen.",
+    "name": "Naam",
+    "namePlaceholder": "Tv op kantoor",
+    "slug": "Adres",
+    "slugDescription": "Kleine letters, cijfers en streepjes. De link van het scherm gebruikt het.",
+    "slugPlaceholder": "tv-kantoor",
+    "create": "Scherm toevoegen",
+    "createdToast": "{name} is toegevoegd."
+  },
+  "DisplayTemplates": {
+    "overview": {
+      "name": "Overzicht",
+      "description": "Alle monitoren en servers in één oogopslag, in de groepen die je instelt."
+    },
+    "server_wall": {
+      "name": "Serverwand",
+      "description": "Een tegel per server met het gebruik van CPU, geheugen en schijf."
+    },
+    "incident_focus": {
+      "name": "Storingsfocus",
+      "description": "Blijft rustig zolang alles werkt, en zet wat er uit ligt groot in beeld."
+    }
   },
   "Incidents": {
     "title": "Incidenten",

@@ -32,7 +32,8 @@
     "transfer": "Transfer",
     "updates": "Updates",
     "needsAttention": "Needs attention",
-    "updateAvailable": "Update available"
+    "updateAvailable": "Update available",
+    "displays": "Displays"
   },
   "UserMenu": {
     "label": "Your account",
@@ -191,7 +192,11 @@
     "tooManyLocations": "Pick at most 10 locations.",
     "passphraseRequired": "Enter a passphrase.",
     "passphraseTooShort": "Use at least 12 characters.",
-    "passphrasesDiffer": "The passphrases don't match."
+    "passphrasesDiffer": "The passphrases don't match.",
+    "displayNameRequired": "Enter a name.",
+    "displayNameTooLong": "Use at most 100 characters.",
+    "dimTimeInvalid": "Use a time such as 22:00.",
+    "dimSameTime": "End at another time than the start."
   },
   "LinkRequest": {
     "email": "Email",
@@ -1665,6 +1670,138 @@
     "close": "Close",
     "cancel": "Cancel",
     "addCount": "{count, plural, =0 {Add monitors} one {Add # monitor} other {Add # monitors}}"
+  },
+  "DisplayLayout": {
+    "empty": "No groups yet.",
+    "emptyDescription": "Add a group, then add monitors to it. A group without a name shows its monitors without a heading.",
+    "addGroup": "Add group",
+    "untitledGroup": "Group {number}",
+    "groupName": "Name of group {number}",
+    "groupNamePlaceholder": "Group name (optional)",
+    "moveGroup": "Move {name}",
+    "removeGroup": "Remove {name}",
+    "emptyGroup": "Drag monitors here, or add them below.",
+    "addMonitors": "Add monitors",
+    "moveMonitor": "Move {name}",
+    "displayName": "Display name for {name}",
+    "displayNamePlaceholder": "Display name (optional)",
+    "removeMonitor": "Remove {name} from the display",
+    "addTitle": "Add monitors",
+    "addToGroupTitle": "Add monitors to {name}",
+    "addDescription": "Pick the monitors to show. A monitor can be on a display once.",
+    "search": "Search monitors",
+    "noMatch": "No monitors match.",
+    "noMonitors": "No monitors yet. <link>Add one</link> first.",
+    "allOnPage": "Every monitor is on this display already.",
+    "close": "Close",
+    "cancel": "Cancel",
+    "addCount": "{count, plural, =0 {Add monitors} one {Add # monitor} other {Add # monitors}}"
+  },
+  "DisplayEditor": {
+    "metaTitle": "Edit display",
+    "back": "Back to displays",
+    "notFound": "This display doesn't exist.",
+    "notFoundDescription": "It may have been deleted. Pick another one from the list.",
+    "loadFailed": "The display couldn't be loaded.",
+    "retry": "Try again",
+    "unsaved": "Unsaved changes",
+    "save": "Save",
+    "saved": "{name} is saved.",
+    "saveFailed": "Saving the display didn't work. Try again.",
+    "tabs": {
+      "general": "General",
+      "appearance": "Appearance",
+      "contents": "Contents"
+    },
+    "tabHasErrors": "This tab has a problem",
+    "name": "Name",
+    "slug": "Address",
+    "slugDescription": "Lower-case letters, digits and hyphens. Changing it breaks the display's old link.",
+    "access": "Access",
+    "accessOptions": {
+      "token": {
+        "name": "With a display token",
+        "description": "Only screens with a token for this display can open it. Best for screens in shared spaces."
+      },
+      "public": {
+        "name": "Public link",
+        "description": "Anyone with the link can open it and see your monitors' names and status."
+      }
+    },
+    "template": "Template",
+    "theme": "Theme",
+    "themes": {
+      "dark": "Dark",
+      "light": "Light"
+    },
+    "screenCare": "Screen care",
+    "lowPower": "Low-power device",
+    "lowPowerDescription": "Fewer animations and redraws, for a TV stick or an old computer.",
+    "pixelShift": "Pixel shift",
+    "pixelShiftDescription": "Moves everything a few pixels now and then, so a screen that shows the same page for weeks doesn't burn in.",
+    "dim": "Dim on a schedule",
+    "dimDescription": "Dims the screen at night or outside office hours. An end before the start runs past midnight.",
+    "dimStart": "Dim from",
+    "dimEnd": "Until",
+    "timeZone": "Time zone",
+    "monitors": "Monitors",
+    "monitorsDescription": "Groups of monitors, in the order the display shows them.",
+    "servers": "Servers",
+    "serversDescription": "The servers the display shows, in order.",
+    "noServers": "No servers on this display yet.",
+    "pickServer": "Server to add",
+    "addServer": "Add server",
+    "noAgents": "No servers yet. <link>Add an agent</link> first.",
+    "allServersAdded": "Every server is on this display already.",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "removeServer": "Remove {name} from the display"
+  },
+  "Displays": {
+    "title": "Displays",
+    "description": "Full-screen pages for an office TV or monitor. Choose what each one shows and how it looks.",
+    "add": "Add display",
+    "empty": "No displays yet.",
+    "emptyDescription": "Add a display, choose a template and pick what it shows.",
+    "loadFailed": "The displays couldn't be loaded.",
+    "retry": "Try again",
+    "display": "Display",
+    "template": "Template",
+    "access": "Access",
+    "accessToken": "Display token",
+    "accessPublic": "Public link",
+    "actions": "Actions",
+    "actionsFor": "Actions for {name}",
+    "edit": "Edit",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "failed": "That didn't work. Try again.",
+    "deletedToast": "{name} is deleted.",
+    "deleteTitle": "Delete {name}?",
+    "deleteDescription": "Screens that show it stop working. Its monitors and servers stay. This can't be undone.",
+    "newTitle": "Add display",
+    "newDescription": "Give the display a name and an address, and choose a template. You can change all of it later.",
+    "name": "Name",
+    "namePlaceholder": "Office TV",
+    "slug": "Address",
+    "slugDescription": "Lower-case letters, digits and hyphens. The display's link uses it.",
+    "slugPlaceholder": "office-tv",
+    "create": "Add display",
+    "createdToast": "{name} is added."
+  },
+  "DisplayTemplates": {
+    "overview": {
+      "name": "Overview",
+      "description": "Every monitor and server at a glance, in the groups you set up."
+    },
+    "server_wall": {
+      "name": "Server wall",
+      "description": "One tile per server with its CPU, memory and disk use."
+    },
+    "incident_focus": {
+      "name": "Incident focus",
+      "description": "Stays calm while all is well, and puts whatever is down front and centre."
+    }
   },
   "Incidents": {
     "title": "Incidents",

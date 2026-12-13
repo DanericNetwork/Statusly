@@ -2,7 +2,6 @@
 
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
 import { StatusDot } from "@/components/monitors/status-dot";
@@ -19,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { MonitorSummary } from "@/lib/monitors";
+
+import { useLayoutTranslations } from "./layout-messages";
 
 // Picks monitors to add to a group: every monitor not on the page yet,
 // with a search by name.
@@ -39,7 +40,7 @@ export function AddMonitorsDialog({
   noMonitors: boolean;
   onAdd: (monitors: MonitorSummary[]) => void;
 }) {
-  const t = useTranslations("StatusPageLayout");
+  const t = useLayoutTranslations();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -55,7 +56,7 @@ export function AddMonitorsDialog({
 }
 
 function Picker({ available, noMonitors, onAdd }: { available: MonitorSummary[]; noMonitors: boolean; onAdd: (monitors: MonitorSummary[]) => void }) {
-  const t = useTranslations("StatusPageLayout");
+  const t = useLayoutTranslations();
   const id = useId();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Set<number>>(new Set());

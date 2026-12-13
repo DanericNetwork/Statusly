@@ -35,7 +35,8 @@ apps/web/              Next.js web app (App Router, TypeScript, Tailwind, shadcn
                        setup.ts (setup wizard client), admin-settings.ts (admin settings client),
                        admin-users.ts (admin users client), settings.ts (settings to form values and back),
                        monitors.ts (monitors client), notifications.ts (notification channels client),
-                       status-pages.ts (status pages client), public-status.ts (a status page's public data),
+                       status-pages.ts (status pages client), displays.ts (displays client),
+                       public-status.ts (a status page's public data),
                        incidents.ts (incidents client),
                        maintenance.ts (maintenance windows client), agents.ts (agents client, location names and
                        the install commands), servers.ts (servers client and its chart points),
@@ -84,6 +85,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine,
                        uptime stats and the /api/servers routes of the server pages
   internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos, favicons and custom CSS
+  internal/display/    wall displays: data model and the /api/displays admin routes, with their contents
   internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
@@ -805,7 +807,7 @@ The tables:
 | `server_interface_rollups` | Each network interface of a server monitor's samples per UTC hour: `samples` that had it and its average receive and send rates. Keyed by monitor, start and name; indexed by start for pruning. |
 | `monitor_events` | Every change of status: `from_status`, `to_status`, `at` and a `message`. Indexed like `check_results`. |
 
-Deleting a monitor deletes its locations, results, rollups, server metrics, events and channel links with it, and removes it from every [status page](#status-pages) and [incident](#incidents).
+Deleting a monitor deletes its locations, results, rollups, server metrics, events and channel links with it, and removes it from every [status page](#status-pages), [display](#displays) and [incident](#incidents).
 
 ### The dashboard
 
@@ -1417,6 +1419,35 @@ Save sends what changed: the settings with `PATCH`, the layout with `PUT …/lay
 * **CSS hooks.** Every meaningful element has an `sl-` class (`sl-page`, `sl-banner`, `sl-monitor`, `sl-bar-day` and so on), state is in `data-status`, `data-style`, `data-theme`, `data-impact` and `data-state`, and the root sets theme variables (`--sl-up`, `--sl-down`, `--sl-degraded`, `--sl-maintenance`, `--sl-bg`, `--sl-fg`, `--sl-muted`, `--sl-accent`, `--sl-radius`, `--sl-font`) that every style takes its colours, corners and font from: the `status-theme` utility in `globals.css` gives them the theme's values on the root and points the theme's tokens back at them inside it. [docs/status-page-css.md](docs/status-page-css.md) lists them all with examples. They are a public contract for custom CSS: the Tailwind classes stay, the `sl-` classes sit next to them and nothing in Statusly styles with them, and renaming or removing one is a breaking change the release notes mention. The tests read the doc's tables: each style (`status-page-view.test.tsx`) and the history page (`history.test.tsx`) must have every documented class, and `globals.css` every documented variable, so a new hook goes in the doc and the markup together.
 * **History.** "Past incidents and maintenance" under the monitors opens `/status/<slug>/history` (`app/status/[slug]/history/`), in the page's own looks: the history, 20 entries per page with links to newer and older pages (`?page=`), each past incident with its whole timeline. An invalid `?page=` answers `404`.
 
+## Displays
+
+A display is a page meant to run full screen on an office TV or monitor, for weeks on end. `backend/internal/display` holds them and serves their admin routes; the display page itself comes later. Displays show servers, which only admins manage, so every route is for admins (members get `403` with `"code": "admin_only"`).
+
+* **Address.** `slug`: 1 to 64 lower-case letters, digits and hyphens, starting and ending with a letter or digit, unique (`422` with `fields.slug` when another display has it). `name`: 1 to 100 characters.
+* **Template** (`template`): `overview` (the default: every monitor and server at a glance), `server_wall` (the servers with their resource use) or `incident_focus` (calm while all is well, what is down front and centre). Like a status page's style, a template is a Go value (`display.Templates`) and a component in the web app, so the database only checks that one is set and a new template needs no migration.
+* **Access** (`access`): `token` (the default: a screen needs a display token) or `public` (anyone with the link).
+* **Screen care.** `theme` is `dark` (the default) or `light`; `low_power` asks for less animation and fewer redraws on a weak device (off by default); `pixel_shift` moves the page a few pixels now and then against burn-in (on by default). `dim_schedule` is `null` (never dims) or `{"start", "end", "time_zone"}`: times of day as `HH:MM` and a time zone of the zone database, such as `Europe/Amsterdam`. An end before the start runs past midnight; start and end can't be the same.
+* **Contents.** Groups of monitors, each with an optional name and an optional display name per monitor, as on a status page, and a list of servers (agents). Both are in order and replaced as a whole. Every template gets both and shows what it uses, so switching templates loses nothing. At most 50 groups, 200 monitors and 100 servers; a monitor or server can be on a display once.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/displays` | admin | `{"displays"}`, by name |
+| `POST /api/displays` | admin, CSRF | `{"slug", "name"}`, the rest optional with the defaults above → `201` `{"display"}` |
+| `GET /api/displays/{id}` | admin | `{"display", "groups", "servers"}`: each group `{"name", "monitors"}`, each monitor `{"monitor_id", "display_name", "monitor_name"}`, each server `{"agent_id", "agent_name"}` |
+| `PATCH /api/displays/{id}` | admin, CSRF | The fields sent; the rest stays. `dim_schedule: null` turns dimming off → `{"display"}` |
+| `DELETE /api/displays/{id}` | admin, CSRF | Deletes the display and its contents → `204` |
+| `PUT /api/displays/{id}/contents` | admin, CSRF | `{"groups": [{"name", "monitors": [{"monitor_id", "display_name"}]}], "servers": [{"agent_id"}]}`, both required (empty lists for none) → `{"groups", "servers"}` |
+
+A display is `{"id", "slug", "name", "template", "access", "theme", "low_power", "pixel_shift", "dim_schedule", "created_at", "updated_at"}`. Invalid input answers `422` with `fields`, as the status pages do: `fields.dim_schedule.start` and so on for the schedule, and contents problems by their place, such as `groups.1.monitors.0.monitor_id` or `servers.2.agent_id` (a monitor or server that doesn't exist, or is there twice). Refused contents leave the old ones as they were. An unknown id is `404`.
+
+The tables are `displays` (a check keeps the dim schedule's three columns all set or all `NULL`), `display_groups`, `display_monitors` and `display_servers`. Deleting a display deletes its contents; deleting a monitor or an agent removes it from every display. Displays go with an [export](#export) and a [direct transfer](#direct-transfer), but not in the [config file](#config-file).
+
+### The displays pages
+
+`/admin/displays` in the web app (`app/(app)/admin/displays/`) lists every display by name with its address, template and access. Each row's menu edits the display or deletes it after asking. "Add display" asks for a name, an address (it follows the name until it is typed) and a template, each with a short description, and opens the editor. The sidebar links to it for admins.
+
+**The editor** (`/admin/displays/[id]`) has three tabs: **General** (name, address and access), **Appearance** (the template, the theme, low-power mode, pixel shift and the dim schedule, whose time zone defaults to the browser's), and **Contents**: the monitor groups, edited as on a status page, for templates that show monitors, and the servers, added from the agents and put in order with the arrows, for templates that show servers. Save sends what changed, the settings with `PATCH` and the contents with `PUT …/contents`, each on its own; the backend's `fields` land on the matching fields and the tab with the first problem opens.
+
 ## Incidents
 
 An incident tells visitors what's going on during an outage: a title, an impact, the monitors it affects, the status pages that show it and a timeline of updates. The routes live in `backend/internal/incident`. Like monitors, incidents are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.
@@ -1686,7 +1717,7 @@ docker compose cp backend:/tmp/statusly.statusly .
 
 The file only appears once it is complete; until then it is `<file>.partial`.
 
-* **What's in it.** Settings (also those set through the environment, except `PUBLIC_URL`, `POSTGRES_PASSWORD` and `APP_SECRET_KEY`, which each server sets for itself), users, monitors and their locations, status pages and their logos, notification channels, agents (with their credential hashes, so they keep working), the instance id and the instance key (so agents follow the move, see [Agents follow the move](#agents-follow-the-move)), incidents, maintenance windows, push subscriptions and the setup state.
+* **What's in it.** Settings (also those set through the environment, except `PUBLIC_URL`, `POSTGRES_PASSWORD` and `APP_SECRET_KEY`, which each server sets for itself), users, monitors and their locations, status pages and their logos, displays, notification channels, agents (with their credential hashes, so they keep working), the instance id and the instance key (so agents follow the move, see [Agents follow the move](#agents-follow-the-move)), incidents, maintenance windows, push subscriptions and the setup state.
 * **History** (check results, rollups, server metrics, monitor and agent events, the notification log) is included by default. Leave it out with `--no-history` or the checkbox for a much smaller file.
 * **Never in it.** Sessions, login attempts, sign-in and reset links, the setup token, the transfer code, the mail outbox, the housekeeping state and the record of scheduled exports. Everyone signs in again on the new server.
 * **Secrets.** Stored secrets (encrypted settings, channel and monitor secrets, push tokens) are decrypted into the file, so the new server can encrypt them under its own `APP_SECRET_KEY`. The whole file is encrypted, so without the passphrase it shows nothing, not even user emails. Keep the passphrase safe: nobody can open the file without it.

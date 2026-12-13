@@ -10,6 +10,7 @@ import {
   ServerIcon,
   SettingsIcon,
   SirenIcon,
+  TvIcon,
   UsersIcon,
   WrenchIcon,
   type LucideIcon,
@@ -42,7 +43,7 @@ import { UserMenu } from "./user-menu";
 
 type Entry = {
   href: string;
-  label: "monitors" | "servers" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents" | "transfer" | "updates";
+  label: "monitors" | "servers" | "statusPages" | "incidents" | "notifications" | "maintenance" | "settings" | "users" | "agents" | "displays" | "transfer" | "updates";
   icon: LucideIcon;
 };
 
@@ -60,6 +61,7 @@ const ADMIN_ENTRIES: Entry[] = [
   { href: "/admin/settings", label: "settings", icon: SettingsIcon },
   { href: "/admin/users", label: "users", icon: UsersIcon },
   { href: "/admin/agents", label: "agents", icon: ServerIcon },
+  { href: "/admin/displays", label: "displays", icon: TvIcon },
   { href: "/admin/transfer", label: "transfer", icon: ArchiveIcon },
   { href: "/admin/updates", label: "updates", icon: CircleArrowUpIcon },
 ];

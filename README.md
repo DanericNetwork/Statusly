@@ -1481,6 +1481,10 @@ A token display's servers carry `latest`, `breaches`, `thresholds` (the server m
 
 `components/display/server-wall.tsx` shows one tile per server: its agent's status (with how long ago it was last seen when offline), CPU, memory and the fullest disk, a CPU trend (not in low-power mode) and its monitors. A metric is red past the server monitor's threshold and amber within 10 points below it; a threshold that is off colours nothing. Offline servers come first, then red ones: a metric past a threshold (load too) or a monitor that is down. The banner speaks of the servers, not of the display's monitors. The rules are in `lib/server-wall.ts`.
 
+### Incident focus
+
+`components/display/incident-focus.tsx` is calm while no monitor is down or degraded and no incident is open: the overall status, the clock and the maintenance in progress or coming, without the banner. Otherwise each open incident and each down or degraded monitor gets a large card, incidents first (worst impact first), then down before degraded, the longest-lasting first; six fit, the rest are counted. A monitor's card says how long it has had its status, from `status_since`, which a public display's data carries too. On a token display it also shows the last error, by location for a monitor that runs from agents. Maintenance has its own strip and a monitor under it is never a problem. The rules are in `lib/incident-focus.ts`.
+
 ## Incidents
 
 An incident tells visitors what's going on during an outage: a title, an impact, the monitors it affects, the status pages that show it and a timeline of updates. The routes live in `backend/internal/incident`. Like monitors, incidents are shared by every signed-in user; the routes need a session, writes need the CSRF token, and the gate answers `503` until setup is finished.

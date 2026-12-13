@@ -7,9 +7,11 @@ import type { ComponentType } from "react";
 
 import { useScreen, type ScreenOptions } from "@/hooks/use-screen";
 import type { DisplayTemplate } from "@/lib/displays";
+import { problemsOf } from "@/lib/incident-focus";
 import { isPrivate, type AnyScreen, type ScreenSource } from "@/lib/screens";
 import { wallStatus } from "@/lib/server-wall";
 
+import { IncidentFocus } from "./incident-focus";
 import { Overview } from "./overview";
 import { ServerWall } from "./server-wall";
 import { ScreenShell } from "./screen-shell";
@@ -22,12 +24,11 @@ export type TemplateProps = {
   cpuHistory: ReadonlyMap<number, readonly number[]>;
 };
 
-// The body of each template. Incident focus shows the overview until it
-// has its own.
+// The body of each template.
 const TEMPLATES: Record<DisplayTemplate, ComponentType<TemplateProps>> = {
   overview: Overview,
   server_wall: ServerWall,
-  incident_focus: Overview,
+  incident_focus: IncidentFocus,
 };
 
 // A wall display as a screen shows it, full screen and kept current by
@@ -42,12 +43,16 @@ export function DisplayScreen({ source, initial, options }: { source: ScreenSour
   const Template =
     screen.display.template === "server_wall" && !wall ? Overview : (TEMPLATES[screen.display.template as DisplayTemplate] ?? Overview);
 
+  // While all is well, incident focus is one calm screen with its own
+  // status and clock.
+  const calm = screen.display.template === "incident_focus" && problemsOf(screen).length === 0;
+
   return (
     <div className={cn(theme, "screen-root bg-background text-foreground")} data-theme={theme}>
       {gone ? (
         <Gone />
       ) : (
-        <ScreenShell screen={wall ? { ...wall, status: wallStatus(wall) } : screen} live={live} checkedAt={checkedAt}>
+        <ScreenShell screen={wall ? { ...wall, status: wallStatus(wall) } : screen} live={live} checkedAt={checkedAt} bare={calm}>
           <Template screen={screen} latencies={latencies} cpuHistory={cpuHistory} />
         </ScreenShell>
       )}

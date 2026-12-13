@@ -2148,7 +2148,18 @@
     "disk": "Platte",
     "lastSeen": "zuletzt vor {duration} gesehen",
     "noMetrics": "Keine Messwerte",
-    "load": "Last {load}"
+    "load": "Last {load}",
+    "focus": {
+      "down": "Ausgefallen",
+      "degraded": "Beeinträchtigt",
+      "lasting": "seit {duration}",
+      "partOf": "Vorfall: {title}",
+      "failing": "Fehler von",
+      "thisServer": "Dieser Server",
+      "maintenance": "Wartung",
+      "upcoming": "Geplante Wartung",
+      "problems": "Probleme"
+    }
   },
   "ScreenLinks": {
     "publicLink": "Öffentlicher Link",

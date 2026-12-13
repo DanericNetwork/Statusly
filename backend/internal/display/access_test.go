@@ -154,7 +154,7 @@ func TestPublicScreenShape(t *testing.T) {
 		if name := group.(map[string]any)["name"]; name != "Core" {
 			t.Errorf("%s: first group %v, want Core (the empty group left out)", p, name)
 		}
-		wantKeys(t, p+" monitor", first(t, group.(map[string]any)["monitors"]), "key", "name", "status")
+		wantKeys(t, p+" monitor", first(t, group.(map[string]any)["monitors"]), "key", "name", "status", "status_since")
 		wantKeys(t, p+" server", first(t, got.body["servers"]), "key", "name", "status")
 		if got.body["status"] != "major_outage" {
 			t.Errorf("%s: status %v", p, got.body["status"])

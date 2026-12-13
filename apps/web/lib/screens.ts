@@ -24,7 +24,13 @@ export type ScreenSettings = {
   updated_at: string;
 };
 
-export type PublicScreenMonitor = { key: number; name: string; status: MonitorStatus };
+export type PublicScreenMonitor = {
+  key: number;
+  name: string;
+  status: MonitorStatus;
+  // When the status began.
+  status_since: string | null;
+};
 export type PublicScreenServer = { key: number; name: string; status: AgentStatus };
 
 // One location of a monitor: "master" or an agent's id; name is the
@@ -41,7 +47,6 @@ export type ScreenLocation = {
 };
 
 export type PrivateScreenMonitor = PublicScreenMonitor & {
-  status_since: string | null;
   type: string;
   // A URL without credentials or query, a host, host:port or container;
   // "" for types that check nothing of their own.
@@ -228,7 +233,7 @@ export function applyEvent<K extends keyof ScreenEvents>(screen: AnyScreen, name
       const next = mapMonitors(screen, e.key, (m) => ({
         ...m,
         status: e.status,
-        ...("status_since" in m ? { status_since: e.at } : {}),
+        status_since: e.at,
         ...("last_message" in m && e.message !== undefined ? { last_message: e.message } : {}),
       }));
       // The same rule as the backend's.

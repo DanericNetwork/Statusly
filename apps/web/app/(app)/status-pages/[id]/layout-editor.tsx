@@ -16,6 +16,7 @@ import type { MonitorSummary } from "@/lib/monitors";
 import { MAX_DISPLAY_NAME_LENGTH, MAX_GROUP_NAME_LENGTH, MAX_GROUPS } from "@/lib/status-pages";
 
 import { AddMonitorsDialog } from "./add-monitors-dialog";
+import { useLayoutTranslations } from "./layout-messages";
 import {
   addGroup,
   addMonitors,
@@ -49,7 +50,7 @@ type Props = {
 // a monitor can be dragged into another group, an empty one too. The
 // layout changes as it is dragged, and a cancelled drag puts it back.
 export function LayoutEditor({ layout, setLayout, monitors, errors }: Props) {
-  const t = useTranslations("StatusPageLayout");
+  const t = useLayoutTranslations();
   const before = useRef<Layout | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -189,7 +190,7 @@ function GroupCard({
   onDisplayName: (monitorId: number, name: string) => void;
   onRemoveMonitor: (monitorId: number) => void;
 }) {
-  const t = useTranslations("StatusPageLayout");
+  const t = useLayoutTranslations();
   const label = group.name.trim() || t("untitledGroup", { number: index + 1 });
   const { ref, handleRef, isDragging } = useSortable({
     id: group.key,
@@ -280,7 +281,7 @@ function MonitorItem({
   onDisplayName: (name: string) => void;
   onRemove: () => void;
 }) {
-  const t = useTranslations("StatusPageLayout");
+  const t = useLayoutTranslations();
   const ts = useTranslations("Monitors");
   const name = summary?.name ?? monitor.monitor_name;
   const { ref, handleRef, isDragging } = useSortable({

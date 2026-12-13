@@ -32,7 +32,8 @@
     "transfer": "Umzug",
     "updates": "Updates",
     "needsAttention": "Braucht Aufmerksamkeit",
-    "updateAvailable": "Update verfügbar"
+    "updateAvailable": "Update verfügbar",
+    "displays": "Displays"
   },
   "UserMenu": {
     "label": "Dein Konto",
@@ -191,7 +192,11 @@
     "tooManyLocations": "Wähle höchstens 10 Standorte.",
     "passphraseRequired": "Gib eine Passphrase ein.",
     "passphraseTooShort": "Verwende mindestens 12 Zeichen.",
-    "passphrasesDiffer": "Die Passphrasen stimmen nicht überein."
+    "passphrasesDiffer": "Die Passphrasen stimmen nicht überein.",
+    "displayNameRequired": "Gib einen Namen ein.",
+    "displayNameTooLong": "Verwende höchstens 100 Zeichen.",
+    "dimTimeInvalid": "Verwende eine Uhrzeit wie 22:00.",
+    "dimSameTime": "Wähle ein anderes Ende als den Beginn."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -1665,6 +1670,138 @@
     "close": "Schließen",
     "cancel": "Abbrechen",
     "addCount": "{count, plural, =0 {Monitore hinzufügen} one {# Monitor hinzufügen} other {# Monitore hinzufügen}}"
+  },
+  "DisplayLayout": {
+    "empty": "Noch keine Gruppen.",
+    "emptyDescription": "Füge eine Gruppe hinzu und dann Monitore darin. Eine Gruppe ohne Namen zeigt ihre Monitore ohne Überschrift.",
+    "addGroup": "Gruppe hinzufügen",
+    "untitledGroup": "Gruppe {number}",
+    "groupName": "Name von Gruppe {number}",
+    "groupNamePlaceholder": "Gruppenname (optional)",
+    "moveGroup": "{name} verschieben",
+    "removeGroup": "{name} entfernen",
+    "emptyGroup": "Ziehe Monitore hierher oder füge sie unten hinzu.",
+    "addMonitors": "Monitore hinzufügen",
+    "moveMonitor": "{name} verschieben",
+    "displayName": "Anzeigename für {name}",
+    "displayNamePlaceholder": "Anzeigename (optional)",
+    "removeMonitor": "{name} vom Display entfernen",
+    "addTitle": "Monitore hinzufügen",
+    "addToGroupTitle": "Monitore zu {name} hinzufügen",
+    "addDescription": "Wähle die Monitore, die angezeigt werden. Ein Monitor kann einmal auf einem Display stehen.",
+    "search": "Monitore suchen",
+    "noMatch": "Keine passenden Monitore.",
+    "noMonitors": "Noch keine Monitore. <link>Füge zuerst einen hinzu</link>.",
+    "allOnPage": "Alle Monitore sind schon auf diesem Display.",
+    "close": "Schließen",
+    "cancel": "Abbrechen",
+    "addCount": "{count, plural, =0 {Monitore hinzufügen} one {# Monitor hinzufügen} other {# Monitore hinzufügen}}"
+  },
+  "DisplayEditor": {
+    "metaTitle": "Display bearbeiten",
+    "back": "Zurück zu den Displays",
+    "notFound": "Dieses Display gibt es nicht.",
+    "notFoundDescription": "Vielleicht wurde es gelöscht. Wähle ein anderes aus der Liste.",
+    "loadFailed": "Das Display konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "unsaved": "Ungespeicherte Änderungen",
+    "save": "Speichern",
+    "saved": "{name} ist gespeichert.",
+    "saveFailed": "Das Speichern des Displays hat nicht geklappt. Versuch es noch einmal.",
+    "tabs": {
+      "general": "Allgemein",
+      "appearance": "Darstellung",
+      "contents": "Inhalt"
+    },
+    "tabHasErrors": "Dieser Tab enthält einen Fehler",
+    "name": "Name",
+    "slug": "Adresse",
+    "slugDescription": "Kleinbuchstaben, Ziffern und Bindestriche. Wenn du sie änderst, funktioniert der alte Link des Displays nicht mehr.",
+    "access": "Zugang",
+    "accessOptions": {
+      "token": {
+        "name": "Mit einem Display-Token",
+        "description": "Nur Bildschirme mit einem Token für dieses Display können es öffnen. Am besten für Bildschirme in gemeinsam genutzten Räumen."
+      },
+      "public": {
+        "name": "Öffentlicher Link",
+        "description": "Jeder mit dem Link kann es öffnen und die Namen und den Status deiner Monitore sehen."
+      }
+    },
+    "template": "Vorlage",
+    "theme": "Farbschema",
+    "themes": {
+      "dark": "Dunkel",
+      "light": "Hell"
+    },
+    "screenCare": "Bildschirmschutz",
+    "lowPower": "Schwaches Gerät",
+    "lowPowerDescription": "Weniger Animationen und seltener neu zeichnen, für einen TV-Stick oder einen alten Computer.",
+    "pixelShift": "Pixelverschiebung",
+    "pixelShiftDescription": "Verschiebt ab und zu alles um ein paar Pixel, damit ein Bildschirm, der wochenlang dieselbe Seite zeigt, nicht einbrennt.",
+    "dim": "Nach Zeitplan dimmen",
+    "dimDescription": "Dimmt den Bildschirm nachts oder außerhalb der Bürozeiten. Ein Ende vor dem Beginn geht über Mitternacht hinaus.",
+    "dimStart": "Dimmen ab",
+    "dimEnd": "Bis",
+    "timeZone": "Zeitzone",
+    "monitors": "Monitore",
+    "monitorsDescription": "Gruppen von Monitoren, in der Reihenfolge, in der das Display sie zeigt.",
+    "servers": "Server",
+    "serversDescription": "Die Server, die das Display zeigt, in Reihenfolge.",
+    "noServers": "Noch keine Server auf diesem Display.",
+    "pickServer": "Hinzuzufügender Server",
+    "addServer": "Server hinzufügen",
+    "noAgents": "Noch keine Server. <link>Füge zuerst einen Agent hinzu</link>.",
+    "allServersAdded": "Alle Server sind schon auf diesem Display.",
+    "moveUp": "{name} nach oben",
+    "moveDown": "{name} nach unten",
+    "removeServer": "{name} vom Display entfernen"
+  },
+  "Displays": {
+    "title": "Displays",
+    "description": "Vollbildseiten für einen Fernseher oder Monitor im Büro. Lege für jedes fest, was es zeigt und wie es aussieht.",
+    "add": "Display hinzufügen",
+    "empty": "Noch keine Displays.",
+    "emptyDescription": "Füge ein Display hinzu, wähle eine Vorlage und was es zeigt.",
+    "loadFailed": "Die Displays konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "display": "Display",
+    "template": "Vorlage",
+    "access": "Zugang",
+    "accessToken": "Display-Token",
+    "accessPublic": "Öffentlicher Link",
+    "actions": "Aktionen",
+    "actionsFor": "Aktionen für {name}",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "cancel": "Abbrechen",
+    "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "deletedToast": "{name} ist gelöscht.",
+    "deleteTitle": "{name} löschen?",
+    "deleteDescription": "Bildschirme, die es zeigen, funktionieren nicht mehr. Die Monitore und Server bleiben. Das lässt sich nicht rückgängig machen.",
+    "newTitle": "Display hinzufügen",
+    "newDescription": "Gib dem Display einen Namen und eine Adresse und wähle eine Vorlage. Du kannst alles später ändern.",
+    "name": "Name",
+    "namePlaceholder": "Büro-TV",
+    "slug": "Adresse",
+    "slugDescription": "Kleinbuchstaben, Ziffern und Bindestriche. Der Link des Displays verwendet sie.",
+    "slugPlaceholder": "buero-tv",
+    "create": "Display hinzufügen",
+    "createdToast": "{name} ist hinzugefügt."
+  },
+  "DisplayTemplates": {
+    "overview": {
+      "name": "Übersicht",
+      "description": "Alle Monitore und Server auf einen Blick, in den Gruppen, die du anlegst."
+    },
+    "server_wall": {
+      "name": "Serverwand",
+      "description": "Eine Kachel pro Server mit der Auslastung von CPU, Arbeitsspeicher und Festplatte."
+    },
+    "incident_focus": {
+      "name": "Störungsfokus",
+      "description": "Bleibt ruhig, solange alles läuft, und stellt in den Vordergrund, was ausgefallen ist."
+    }
   },
   "Incidents": {
     "title": "Vorfälle",

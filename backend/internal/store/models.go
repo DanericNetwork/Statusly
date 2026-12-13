@@ -101,6 +101,43 @@ type CheckRollupBackfill struct {
 	Since time.Time
 }
 
+type Display struct {
+	ID          int64
+	Slug        string
+	Name        string
+	Template    string
+	Access      string
+	Theme       string
+	LowPower    bool
+	PixelShift  bool
+	DimStart    *string
+	DimEnd      *string
+	DimTimeZone *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type DisplayGroup struct {
+	ID        int64
+	DisplayID int64
+	Name      string
+	Position  int32
+}
+
+type DisplayMonitor struct {
+	GroupID     int64
+	DisplayID   int64
+	MonitorID   int64
+	DisplayName *string
+	Position    int32
+}
+
+type DisplayServer struct {
+	DisplayID int64
+	AgentID   int64
+	Position  int32
+}
+
 type HousekeepingRun struct {
 	Job        string
 	StartedAt  time.Time

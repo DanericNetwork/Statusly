@@ -412,6 +412,12 @@ func TestSilentFailureEndsMoveModeAtTheDeadline(t *testing.T) {
 	if !old.moving.Moving() {
 		t.Fatal("move mode ended before the deadline")
 	}
+	// The old server may still be writing the export into the closed
+	// connection's buffers; once done it sets a new deadline. Wait for it,
+	// so that deadline isn't the one moved below.
+	for deadline := time.Now().Add(5 * time.Second); old.state(t).State == sendSending && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	exec(t, old.pool, `UPDATE transfer_code SET deadline = now() - interval '1 second'`)
 	old.sender.Sweep(ctx)
 	if old.moving.Moving() {

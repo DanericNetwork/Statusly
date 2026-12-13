@@ -73,11 +73,14 @@ export function ScreenShell({
   live,
   checkedAt,
   bare = false,
+  note,
   children,
 }: {
   screen: AnyScreen;
   live: boolean;
   checkedAt: number;
+  // In the footer, such as where a rotation is.
+  note?: ReactNode;
   // Without the banner, for a template that shows the status and the clock
   // itself.
   bare?: boolean;
@@ -122,7 +125,7 @@ export function ScreenShell({
 
         <main className="screen-body flex min-h-0 flex-1 flex-col">{children}</main>
 
-        <Footer live={live} checkedAt={checkedAt} lowPower={lowPower} />
+        <Footer live={live} checkedAt={checkedAt} lowPower={lowPower} note={note} />
         {stale && now !== null && <StaleMarker checkedAt={checkedAt} now={now} />}
       </div>
       {/* Over everything, the edges pixel shift uncovers too. */}
@@ -147,7 +150,7 @@ function Clock() {
   );
 }
 
-function Footer({ live, checkedAt, lowPower }: { live: boolean; checkedAt: number; lowPower: boolean }) {
+function Footer({ live, checkedAt, lowPower, note }: { live: boolean; checkedAt: number; lowPower: boolean; note?: ReactNode }) {
   const t = useTranslations("Screen");
   const format = useFormatter();
   return (
@@ -155,6 +158,7 @@ function Footer({ live, checkedAt, lowPower }: { live: boolean; checkedAt: numbe
       <span className="tabular-nums" data-testid="last-updated">
         {t("lastUpdated", { time: format.dateTime(new Date(checkedAt), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) })}
       </span>
+      {note}
       <span className="flex items-center gap-[0.5em]">
         <span
           className={cn("size-[0.6em] rounded-full", live ? "bg-success" : "bg-warning")}

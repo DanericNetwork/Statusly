@@ -62,6 +62,11 @@ func (s *Service) screenRoutes() map[string]http.Handler {
 		"GET /api/public/displays/{slug}/events": s.limit(&s.streamByIP, s.servePublicStream),
 		"GET /api/display-token/{token}":         s.limit(&s.readByIP, s.serveTokenScreen),
 		"GET /api/display-token/{token}/events":  s.limit(&s.streamByIP, s.serveTokenStream),
+
+		"GET /api/public/rotations/{slug}":        s.limit(&s.readByIP, s.servePublicRotation),
+		"GET /api/public/rotations/{slug}/events": s.limit(&s.streamByIP, s.servePublicRotationStream),
+		"GET /api/rotation-token/{token}":         s.limit(&s.readByIP, s.serveTokenRotation),
+		"GET /api/rotation-token/{token}/events":  s.limit(&s.streamByIP, s.serveTokenRotationStream),
 	}
 }
 
@@ -127,15 +132,16 @@ func (s *Service) servePublicScreen(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) serveTokenScreen(w http.ResponseWriter, r *http.Request) {
 	o, err := s.openToken(r.Context(), r.PathValue("token"))
-	if err == nil && !s.allowToken(w, o.tokenID) {
+	if err == nil && !s.allowToken(w, strconv.FormatInt(o.tokenID, 10)) {
 		return
 	}
 	s.serveScreen(w, r, o, err)
 }
 
-// allowToken takes one read for a token, or answers 429 and returns false.
-func (s *Service) allowToken(w http.ResponseWriter, tokenID int64) bool {
-	if allowed, wait := s.readByToken.Allow(strconv.FormatInt(tokenID, 10)); !allowed {
+// allowToken takes one read for a token, by its key, or answers 429 and
+// returns false.
+func (s *Service) allowToken(w http.ResponseWriter, key string) bool {
+	if allowed, wait := s.readByToken.Allow(key); !allowed {
 		writeTooMany(w, wait)
 		return false
 	}
@@ -170,16 +176,64 @@ const versionHeader = "X-Statusly-Version"
 
 func (s *Service) servePublicStream(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
-	s.serveStream(w, r, func(ctx context.Context) (opened, error) { return s.openPublic(ctx, slug) })
+	s.serveStream(w, r, func(ctx context.Context) (streamTarget, error) {
+		o, err := s.openPublic(ctx, slug)
+		return s.displayTarget(o), err
+	})
 }
 
 func (s *Service) serveTokenStream(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
-	s.serveStream(w, r, func(ctx context.Context) (opened, error) { return s.openToken(ctx, token) })
+	s.serveStream(w, r, func(ctx context.Context) (streamTarget, error) {
+		o, err := s.openToken(ctx, token)
+		return s.displayTarget(o), err
+	})
 }
 
-// serveStream streams a display's events: the changes of its monitors and
-// servers, by their keys, with as much as its access allows (see filter).
+// streamTarget is what a stream serves: a display, or a rotation of them.
+type streamTarget struct {
+	// stamp changes with every change of what the screen shows: hello
+	// names it as updated_at.
+	stamp time.Time
+	// logKey and logID name it in the log.
+	logKey string
+	logID  int64
+	// filter makes the filter of its events, once, as the stream opens.
+	filter func(context.Context) (eventFilter, error)
+}
+
+// eventFilter turns the hub's notifications into a stream's events.
+type eventFilter interface {
+	// events returns the events a notification makes, perhaps none, and
+	// whether the stream ends after them.
+	events(n events.Notification) ([]streamEvent, bool)
+}
+
+type streamEvent struct {
+	name string
+	data []byte
+}
+
+// displayTarget is an opened display as a stream serves it.
+func (s *Service) displayTarget(o opened) streamTarget {
+	return streamTarget{
+		stamp: o.row.UpdatedAt, logKey: "display_id", logID: o.row.ID,
+		filter: func(ctx context.Context) (eventFilter, error) { return s.newFilter(ctx, o) },
+	}
+}
+
+// events makes a display's one event, if any, from a notification.
+func (f *filter) events(n events.Notification) ([]streamEvent, bool) {
+	name, data, end := f.apply(n)
+	if name == "" {
+		return nil, false
+	}
+	return []streamEvent{{name: name, data: data}}, end
+}
+
+// serveStream streams a display's events, or a rotation's: the changes of
+// its monitors and servers, by their keys, with as much as its access
+// allows (see filter).
 //
 // The first event, "hello", names the display's updated_at, so a screen
 // that read older data reads it again, and the backend's version, so a
@@ -189,14 +243,14 @@ func (s *Service) serveTokenStream(w http.ResponseWriter, r *http.Request) {
 // then finds its link gone. The display is opened again with every
 // keep-alive too, in case a notification was missed. The keep-alive is a
 // "ping" event, so a screen sees that its stream is alive.
-func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(context.Context) (opened, error)) {
+func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(context.Context) (streamTarget, error)) {
 	ctx := r.Context()
-	o, err := open(ctx)
+	target, err := open(ctx)
 	if err != nil {
 		s.writeOpenFailure(w, r, err)
 		return
 	}
-	f, err := s.newFilter(ctx, o)
+	f, err := target.filter(ctx)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -216,7 +270,7 @@ func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
-	hello, _ := json.Marshal(helloEvent{UpdatedAt: o.row.UpdatedAt, Version: s.version})
+	hello, _ := json.Marshal(helloEvent{UpdatedAt: target.stamp, Version: s.version})
 	if err := writeEvent(w, rc, "hello", hello); err != nil {
 		return
 	}
@@ -231,23 +285,25 @@ func (s *Service) serveStream(w http.ResponseWriter, r *http.Request, open func(
 			if !open {
 				return
 			}
-			name, data, end := f.apply(n)
-			if name == "" {
-				continue
+			evs, end := f.events(n)
+			for _, e := range evs {
+				if err := writeEvent(w, rc, e.name, e.data); err != nil {
+					return
+				}
 			}
-			if err := writeEvent(w, rc, name, data); err != nil || end {
+			if end {
 				return
 			}
 		case <-tick.C:
 			again, err := open(ctx)
 			switch {
-			case errors.Is(err, errNotFound), err == nil && !again.row.UpdatedAt.Equal(o.row.UpdatedAt):
+			case errors.Is(err, errNotFound), err == nil && !again.stamp.Equal(target.stamp):
 				_ = writeEvent(w, rc, "changed", []byte("{}"))
 				return
 			case err != nil:
 				// A failed lookup keeps the stream; only a display or
 				// token that is gone ends it.
-				s.log.WarnContext(ctx, "can't check a display stream", "display_id", o.row.ID, "error", err)
+				s.log.WarnContext(ctx, "can't check a display stream", target.logKey, target.logID, "error", err)
 			}
 			// An event rather than a comment, which a browser's
 			// EventSource never shows: a screen marks itself stale when

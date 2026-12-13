@@ -85,7 +85,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/monitor/    monitors: data model, the /api/monitors routes, the push route, the check engine,
                        uptime stats and the /api/servers routes of the server pages
   internal/statuspage/ status pages: data model, the /api/status-pages admin routes, layouts, logos, favicons and custom CSS
-  internal/display/    wall displays: data model, admin routes, display tokens, and the screens' routes and stream
+  internal/display/    wall displays and rotations: data model, admin routes, tokens, and the screens' routes and stream
   internal/incident/   incidents: data model and the /api/incidents routes, with their timeline of updates
   internal/maintenance/ maintenance windows: data model, the /api/maintenance routes and applying the windows
   internal/maintenance/schedule/ when a window is in effect, from its recurrence; no database code
@@ -1443,7 +1443,7 @@ A display is a page meant to run full screen on an office TV or monitor, for wee
 
 A display is `{"id", "slug", "name", "template", "access", "theme", "low_power", "pixel_shift", "dim_schedule", "created_at", "updated_at"}`. Invalid input answers `422` with `fields`, as the status pages do: `fields.dim_schedule.start` and so on for the schedule, and contents problems by their place, such as `groups.1.monitors.0.monitor_id` or `servers.2.agent_id` (a monitor or server that doesn't exist, or is there twice). Refused contents leave the old ones as they were. An unknown id is `404`.
 
-The tables are `displays` (a check keeps the dim schedule's three columns all set or all `NULL`), `display_groups`, `display_monitors`, `display_servers` and `display_tokens`. Deleting a display deletes its contents and tokens; deleting a monitor or an agent removes it from every display. Displays go with an [export](#export) and a [direct transfer](#direct-transfer), but not in the [config file](#config-file).
+The tables are `displays` (a check keeps the dim schedule's three columns all set or all `NULL`), `display_groups`, `display_monitors`, `display_servers` and `display_tokens`. Deleting a display deletes its contents and tokens and takes it out of every [rotation](#rotations); deleting a monitor or an agent removes it from every display. Displays go with an [export](#export) and a [direct transfer](#direct-transfer), but not in the [config file](#config-file).
 
 ### The displays pages
 
@@ -1489,6 +1489,27 @@ A token display's servers carry `latest`, `breaches`, `thresholds` (the server m
 ### Incident focus
 
 `components/display/incident-focus.tsx` is calm while no monitor is down or degraded and no incident is open: the overall status, the clock and the maintenance in progress or coming, without the banner. Otherwise each open incident and each down or degraded monitor gets a large card, incidents first (worst impact first), then down before degraded, the longest-lasting first; six fit, the rest are counted. A monitor's card says how long it has had its status, from `status_since`, which a public display's data carries too. On a token display it also shows the last error, by location for a monitor that runs from agents. Maintenance has its own strip and a monitor under it is never a problem. The rules are in `lib/incident-focus.ts`.
+
+### Rotations
+
+A rotation is one screen that shows several displays in turn, for example the overview, then the server wall, then incident focus (`internal/display/rotation.go`, `rotation_screen.go`). It is an ordered list of displays, each shown for 5 to 3600 seconds, at most 20 of them and each at most once, with its own address and access, by the displays' rules:
+
+* **Access.** A `public` rotation opens at `/rotation/{slug}` and may hold only public displays: saving one with a token display answers `422` with `fields["items.1.display_id"]`, and a display a public rotation shows can't be given token access (`422` with `fields.access`) until it leaves the rotation or the rotation gets token access. A `token` rotation opens with a rotation token at `/rotation/t/{token}` and may hold any display; each display shows what its own link would, so a public display in it shows only public data. Rotation tokens work as display tokens do (at most 50, label, last use, revoke). Rotation slugs are apart from display slugs, and `t` is taken.
+* **Stop on problem** (`stop_on_problem`, on by default): while a display shows a problem (its banner is degraded or worse, or a server on it is offline), the screen stays on it until the problem is resolved, then shows it for its full time and goes on. A problem on another display moves the screen there at once. The footer says which display is on, and when it is held.
+* **One stream for all.** The screen reads all of its displays' data at once and keeps it current with one stream, so switching only draws another display: it neither reads nor reconnects, and the screen keeps nothing that grows with time beyond the per-display histories a display keeps. Each event carries `screen`, the display's place in `screens`, beside what the display's own stream sends; `notices` comes once for all. The stream's `hello` names the newest change of the rotation or any of its displays; a change of either (or of a display's contents, its deletion, or the revocation of the stream's token) sends `changed`. A rotation never runs in low-power mode: its displays' own setting is ignored there.
+
+| Route | Who | What it does |
+| -- | -- | -- |
+| `GET /api/display-rotations` | admin | `{"rotations"}`, each a rotation with `displays`, how many it shows |
+| `POST /api/display-rotations` | admin, CSRF | `{"slug", "name", "access", "stop_on_problem", "items"}` → `201` `{"rotation"}`; `slug` and `name` are required, `access` defaults to `token` |
+| `GET /api/display-rotations/{id}` | admin | `{"rotation"}` with `items`, each `{"display_id", "seconds"}`, in order |
+| `PATCH /api/display-rotations/{id}` | admin, CSRF | Changes the fields sent; `items` replace the displays. `422` with `fields`, such as `items.0.seconds` |
+| `DELETE /api/display-rotations/{id}` | admin, CSRF | → `204`. Deleting a display takes it out of every rotation |
+| `GET`, `POST /api/display-rotations/{id}/tokens`, `DELETE …/tokens/{token_id}` | admin, CSRF on writes | Its tokens, as for a display |
+| `GET /api/public/rotations/{slug}`, `…/events` | anyone | A public rotation's data `{"rotation", "screens"}` (each screen `{"seconds", "screen"}`, the display's data) and its stream |
+| `GET /api/rotation-token/{token}`, `…/events` | anyone with the token | A token rotation's data and its stream |
+
+The tables are `display_rotations`, `display_rotation_items` and `display_rotation_tokens`; they go with an export. In the web app, the rotations are listed under the displays on `/admin/displays`, and `/admin/displays/rotations/[id]` edits one: name, address, its displays in order with their seconds, stop on problem, access and its screen links. The screen is `components/display/rotation-screen.tsx`.
 
 ## Incidents
 

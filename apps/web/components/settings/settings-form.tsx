@@ -10,8 +10,9 @@ import { applyFieldErrors, useErrorText } from "@/components/form-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Autocomplete } from "@/components/ui/autocomplete";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { LOCALE_NAMES, type Locale } from "@/i18n/config";
 import { errorCode, fieldErrors } from "@/lib/api";
@@ -237,21 +238,30 @@ function SettingField({ info, control, showSource }: SettingFieldProps) {
               {label} {badge}
             </FieldLabel>
             {info.options ? (
-              <NativeSelect
+              <Select name={field.name} value={String(field.value)} onValueChange={field.onChange} disabled={info.locked}>
+                <SelectTrigger {...common} className="w-full" ref={field.ref} onBlur={field.onBlur}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {info.options.map((option) => (
+                    <SelectItem key={String(option)} value={String(option)}>
+                      {text.option(info.key, option)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : list ? (
+              <Autocomplete
                 {...common}
-                className="w-full"
                 name={field.name}
                 value={String(field.value)}
-                onChange={field.onChange}
+                onValueChange={field.onChange}
                 onBlur={field.onBlur}
                 ref={field.ref}
-              >
-                {info.options.map((option) => (
-                  <NativeSelectOption key={String(option)} value={String(option)}>
-                    {text.option(info.key, option)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                suggestions={list}
+                placeholder={String(info.default)}
+                spellCheck={false}
+              />
             ) : (
               <Input
                 {...common}
@@ -262,15 +272,7 @@ function SettingField({ info, control, showSource }: SettingFieldProps) {
                 placeholder={
                   info.secret && info.value !== "" ? t("secretKept", { mask: String(info.value) }) : String(info.default)
                 }
-                list={list ? `${id}-list` : undefined}
               />
-            )}
-            {list && (
-              <datalist id={`${id}-list`}>
-                {list.map((item) => (
-                  <option key={item} value={item} />
-                ))}
-              </datalist>
             )}
             {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
             {message && <FieldError id={`${id}-error`}>{message}</FieldError>}

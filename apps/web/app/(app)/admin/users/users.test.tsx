@@ -7,6 +7,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { Users } from "./users";
+import { pickOption } from "@/test/select";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -111,7 +112,7 @@ describe("Users", () => {
     await user.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await user.type(within(dialog).getByLabelText("Email"), "grace@example.com");
-    await user.selectOptions(within(dialog).getByLabelText("Role"), "admin");
+    await pickOption(user, within(dialog).getByLabelText("Role"), "Admin");
     await user.click(within(dialog).getByRole("button", { name: "Add user" }));
 
     const shown = await screen.findByRole("dialog", { name: "Temporary password" });

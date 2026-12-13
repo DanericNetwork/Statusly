@@ -7,6 +7,7 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { renderWithProviders } from "@/test/render";
 
 import { Agents } from "./agents";
+import { pickOption } from "@/test/select";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -313,7 +314,7 @@ describe("Agents", () => {
     expect(within(dialog).queryByRole("checkbox", { name: "Amsterdam" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("checkbox", { name: "Cork" })).not.toBeInTheDocument();
 
-    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Check" }), "tcp");
+    await pickOption(user, within(dialog).getByRole("combobox", { name: "Check" }), "TCP port");
     await user.click(within(dialog).getByRole("checkbox", { name: "Berlin" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 

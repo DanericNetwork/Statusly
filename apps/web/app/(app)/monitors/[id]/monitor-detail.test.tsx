@@ -9,6 +9,7 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { renderWithProviders } from "@/test/render";
 
 import { MonitorDetail } from "./monitor-detail";
+import { optionNames, pickOption } from "@/test/select";
 
 const router = { push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -304,10 +305,9 @@ describe("MonitorDetail", () => {
     await waitFor(() => expect(screen.getByText("Page 2")).toBeInTheDocument());
 
     const filter = screen.getByRole("combobox", { name: "Filter by location" });
-    await within(filter).findByRole("option", { name: "Amsterdam" });
-    expect(within(filter).getAllByRole("option").map((o) => o.textContent)).toEqual(["All locations", "This server", "Amsterdam"]);
+    expect(await optionNames(user, filter, "Amsterdam")).toEqual(["All locations", "This server", "Amsterdam"]);
     data.results = [result(7, { source: "4", latency_ms: 77 })];
-    await user.selectOptions(filter, "Amsterdam");
+    await pickOption(user, filter, "Amsterdam");
 
     await waitFor(() => expect(within(table).getByText("77 ms")).toBeInTheDocument());
     expect(screen.getByText("Page 1")).toBeInTheDocument();

@@ -1920,5 +1920,9 @@
     "doneSameUrlBody": "Dieser Server bleibt im Umzugsmodus und nimmt also keine Änderungen an. Stelle den DNS auf den neuen Server um: Agents verbinden sich von selbst neu. Schalte diesen danach ab.",
     "failed": "Die Übertragung ist fehlgeschlagen. Dieser Server arbeitet wieder wie vorher, sobald der Umzugsmodus geendet hat.",
     "expired": "Der letzte Code ist abgelaufen, bevor er verwendet wurde."
+  },
+  "Combobox": {
+    "search": "Suchen…",
+    "empty": "Keine Treffer."
   }
 }

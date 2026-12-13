@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Combobox } from "@/components/ui/combobox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
@@ -64,6 +65,7 @@ type State =
 
 const STATUSES: readonly MonitorStatus[] = ["up", "down", "degraded", "pending", "maintenance", "paused"];
 const ALL = "";
+const ALL_ITEM = "*";
 
 // The newer of two checks. A load that started before a live event may
 // answer after it; the event's check is the newer one then.
@@ -76,6 +78,7 @@ function newer(a: LastCheck | null, b: LastCheck | null): LastCheck | null {
 // 24 hours, grouped by tag. Check results and status changes arrive live.
 export function Monitors() {
   const t = useTranslations("Monitors");
+  const tc = useTranslations("Combobox");
   const typeText = useTypeText();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [query, setQuery] = useState("");
@@ -310,22 +313,29 @@ export function Monitors() {
           />
         </div>
         <div className="grid grid-cols-2 gap-3 md:flex">
-          <NativeSelect className="w-full md:w-40" value={tag} onChange={(e) => setTag(e.target.value)} aria-label={t("tagFilter")}>
-            <NativeSelectOption value={ALL}>{t("allTags")}</NativeSelectOption>
-            {knownTags.map((x) => (
-              <NativeSelectOption key={x} value={x}>
-                {x}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <NativeSelect className="w-full md:w-40" value={type} onChange={(e) => setType(e.target.value)} aria-label={t("typeFilter")}>
-            <NativeSelectOption value={ALL}>{t("allTypes")}</NativeSelectOption>
-            {knownTypes.map((x) => (
-              <NativeSelectOption key={x} value={x}>
-                {typeText.name(x)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <Combobox
+            className="w-full md:w-40"
+            value={tag}
+            onValueChange={setTag}
+            options={[{ value: ALL, label: t("allTags") }, ...knownTags.map((x) => ({ value: x, label: x }))]}
+            searchPlaceholder={tc("search")}
+            emptyText={tc("empty")}
+            aria-label={t("tagFilter")}
+          />
+          {/* A select item can't have the empty value, so "all" gets its own. */}
+          <Select value={type === ALL ? ALL_ITEM : type} onValueChange={(v) => setType(v === ALL_ITEM ? ALL : v)}>
+            <SelectTrigger className="w-full md:w-40" aria-label={t("typeFilter")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_ITEM}>{t("allTypes")}</SelectItem>
+              {knownTypes.map((x) => (
+                <SelectItem key={x} value={x}>
+                  {typeText.name(x)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <Button className="md:ml-auto" onClick={() => openEditor(null)}>
           <PlusIcon />

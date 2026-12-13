@@ -6,6 +6,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { Channels } from "./channels";
+import { pickOption } from "@/test/select";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -199,7 +200,7 @@ describe("Channels", () => {
 
     await user.clear(within(dialog).getByLabelText("Webhook URL"));
     await user.type(within(dialog).getByLabelText("Webhook URL"), "https://discord.com/api/webhooks/123/tok-en");
-    await user.selectOptions(within(dialog).getByLabelText("Mention"), "role");
+    await pickOption(user, within(dialog).getByLabelText("Mention"), "A role");
     await user.type(within(dialog).getByLabelText("Role ID"), "987654321012345678");
     await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
 
@@ -228,7 +229,7 @@ describe("Channels", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit Chat" });
     expect(within(dialog).getByLabelText("Webhook URL")).toHaveValue("");
     expect(within(dialog).getByText("A webhook URL is saved (…abcd). Leave this empty to keep it.")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Mention")).toHaveValue("here");
+    expect(within(dialog).getByLabelText("Mention")).toHaveTextContent("@here");
 
     await user.type(within(dialog).getByLabelText("Sender name"), "Status bot");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -380,7 +381,7 @@ describe("Channels", () => {
 
     // A topic is required, and a token once the login asks for one.
     await user.type(within(dialog).getByLabelText("Topic"), "status/alerts");
-    await user.selectOptions(within(dialog).getByLabelText("Login"), "token");
+    await pickOption(user, within(dialog).getByLabelText("Login"), "Access token");
     await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
     expect(await within(dialog).findByText("Use at most 64 letters, digits, - and _.")).toBeInTheDocument();
     expect(within(dialog).getByText("Enter the token.")).toBeInTheDocument();
@@ -389,7 +390,7 @@ describe("Channels", () => {
     await user.clear(within(dialog).getByLabelText("Topic"));
     await user.type(within(dialog).getByLabelText("Topic"), "status-alerts");
     await user.type(within(dialog).getByLabelText("Access token"), "tk_abc123");
-    await user.selectOptions(within(dialog).getByLabelText("Priority when a monitor goes down"), "5");
+    await pickOption(user, within(dialog).getByLabelText("Priority when a monitor goes down"), "5 – Max");
     await user.type(within(dialog).getByLabelText("Tags"), "prod{Enter}");
     await user.click(within(dialog).getByRole("button", { name: "Add channel" }));
 
@@ -418,10 +419,10 @@ describe("Channels", () => {
     await user.click(screen.getByRole("button", { name: "Actions for Phones" }));
     await user.click(screen.getByRole("menuitem", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Phones" });
-    expect(within(dialog).getByLabelText("Login")).toHaveValue("token");
+    expect(within(dialog).getByLabelText("Login")).toHaveTextContent("Access token");
     expect(within(dialog).getByText("A token is saved (…abcd). Leave this empty to keep it.")).toBeInTheDocument();
 
-    await user.selectOptions(within(dialog).getByLabelText("Login"), "basic");
+    await pickOption(user, within(dialog).getByLabelText("Login"), "Username and password");
     await user.type(within(dialog).getByLabelText("Username"), "ops");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Enter the password.")).toBeInTheDocument();

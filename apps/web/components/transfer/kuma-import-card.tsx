@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAgentSummaries } from "@/hooks/use-agent-summaries";
 import { errorCode, fieldErrors } from "@/lib/api";
@@ -26,6 +26,10 @@ type State =
   | { kind: "preview"; file: File; report: KumaReport }
   | { kind: "importing"; file: File; report: KumaReport }
   | { kind: "done"; report: KumaReport };
+
+// The agent select's item for none; a select item can't be empty, and no
+// agent name holds a NUL.
+const NO_AGENT = "\u0000";
 
 const ACTIONS: ConfigAction[] = ["create", "update", "unchanged", "skip"];
 const KINDS: ConfigKind[] = ["channel", "monitor", "status_page", "maintenance_window"];
@@ -118,25 +122,27 @@ export function KumaImportCard() {
         {hasAgents ? (
           <Field>
             <FieldLabel htmlFor={`${id}-agent`}>{t("dockerAgent")}</FieldLabel>
-            <NativeSelect
-              id={`${id}-agent`}
-              className="w-full"
-              value={dockerAgent}
+            <Select
+              value={dockerAgent === "" ? NO_AGENT : dockerAgent}
               disabled={busy}
-              onChange={(e) => {
-                const agent = e.target.value;
+              onValueChange={(v) => {
+                const agent = v === NO_AGENT ? "" : v;
                 setDockerAgent(agent);
                 if (state.kind === "preview") void check(state.file, agent);
               }}
-              aria-describedby={`${id}-agent-hint`}
             >
-              <NativeSelectOption value="">{t("noDockerAgent")}</NativeSelectOption>
-              {agents?.map((a) => (
-                <NativeSelectOption key={a.id} value={a.name}>
-                  {a.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger id={`${id}-agent`} className="w-full" aria-describedby={`${id}-agent-hint`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_AGENT}>{t("noDockerAgent")}</SelectItem>
+                {agents?.map((a) => (
+                  <SelectItem key={a.id} value={a.name}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <FieldDescription id={`${id}-agent-hint`}>{t("dockerAgentHint")}</FieldDescription>
           </Field>
         ) : null}

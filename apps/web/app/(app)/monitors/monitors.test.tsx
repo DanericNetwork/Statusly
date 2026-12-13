@@ -7,6 +7,7 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { renderWithProviders } from "@/test/render";
 
 import { Monitors } from "./monitors";
+import { pickOption } from "@/test/select";
 
 const toastSuccess = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() } }));
@@ -281,15 +282,15 @@ describe("Monitors", () => {
     expect(names()).toEqual(["Blog"]);
     await user.clear(screen.getByRole("searchbox", { name: "Search monitors" }));
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by tag" }), "eu");
+    await pickOption(user, screen.getByRole("combobox", { name: "Filter by tag" }), "eu");
     expect(names()).toEqual(["API"]);
     expect(screen.queryByRole("region", { name: "prod" })).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by tag" }), "");
+    await pickOption(user, screen.getByRole("combobox", { name: "Filter by tag" }), "All tags");
 
     await user.click(within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /Down/ }));
     expect(names()).toEqual(["API"]);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by type" }), "http");
+    await pickOption(user, screen.getByRole("combobox", { name: "Filter by type" }), "HTTP(S) request");
     await user.type(screen.getByRole("searchbox", { name: "Search monitors" }), "nothing like it");
     expect(screen.getByText("No monitors match these filters.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));

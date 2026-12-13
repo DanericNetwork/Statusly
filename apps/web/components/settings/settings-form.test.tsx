@@ -6,6 +6,7 @@ import type { SettingInfo } from "@/lib/settings";
 import { renderWithProviders } from "@/test/render";
 
 import { SettingsForm } from "./settings-form";
+import { optionNames, pickOption } from "@/test/select";
 
 const toastError = vi.fn();
 vi.mock("sonner", () => ({ toast: { error: (...args: unknown[]) => toastError(...args) } }));
@@ -27,12 +28,13 @@ const invalid = (fields: Record<string, string>) =>
   new ApiError("Check the highlighted fields.", 422, { error: "Check the highlighted fields.", fields });
 
 describe("SettingsForm", () => {
-  it("shows each setting with its type, and .env settings read-only", () => {
-    renderWithProviders(<SettingsForm settings={SITE} save={vi.fn()} />);
+  it("shows each setting with its type, and .env settings read-only", async () => {
+    const { user } = renderWithProviders(<SettingsForm settings={SITE} save={vi.fn()} />);
 
     expect(screen.getByLabelText("Site name")).toHaveValue("Statusly");
-    expect(screen.getByRole("combobox", { name: "Default language" })).toHaveValue("nl");
-    expect(screen.getByRole("option", { name: "Deutsch" })).toBeInTheDocument();
+    const language = screen.getByRole("combobox", { name: "Default language" });
+    expect(language).toHaveTextContent("Nederlands");
+    expect(await optionNames(user, language)).toContain("Deutsch");
     const noindex = screen.getByRole("switch", { name: /Hide from search engines/ });
     expect(noindex).toBeChecked();
     expect(noindex).toBeDisabled();
@@ -75,7 +77,7 @@ describe("SettingsForm", () => {
       <SettingsForm settings={SITE} suggestions={{ public_url: "https://status.acme.test" }} save={save} onSaved={onSaved} />,
     );
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Default language" }), "en");
+    await pickOption(user, screen.getByRole("combobox", { name: "Default language" }), "English");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -105,7 +107,7 @@ describe("SettingsForm", () => {
     const { user } = renderWithProviders(<SettingsForm settings={settings} save={save} tests={["email"]} test={test} />);
 
     await user.type(screen.getByLabelText("SMTP server"), "mail.acme.test");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Encryption" }), "TLS (port 465)");
+    await pickOption(user, screen.getByRole("combobox", { name: "Encryption" }), "TLS (port 465)");
     await user.click(screen.getByRole("button", { name: "Send a test mail to yourself" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("It didn't work: connection refused");

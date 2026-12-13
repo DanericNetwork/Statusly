@@ -6,6 +6,7 @@ import { resetCsrfToken } from "@/lib/session";
 import { renderWithProviders } from "@/test/render";
 
 import { Incidents } from "./incidents";
+import { pickOption } from "@/test/select";
 
 const router = { push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -104,7 +105,7 @@ describe("Incidents", () => {
     await user.click(await screen.findByRole("button", { name: "Create incident" }));
     const dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Title"), "Mail is down");
-    await user.selectOptions(within(dialog).getByLabelText("Impact"), "major");
+    await pickOption(user, within(dialog).getByLabelText("Impact"), "Major");
     await user.type(within(dialog).getByLabelText("First message"), "We are looking into it.");
     await user.click(await within(dialog).findByRole("checkbox", { name: "Mail" }));
     await user.click(within(dialog).getByRole("checkbox", { name: "Acme Cloud" }));

@@ -7,12 +7,15 @@ import { useEffect, useState } from "react";
 import { MaintenanceBadge } from "@/components/monitors/maintenance-badge";
 import { StatusDot } from "@/components/monitors/status-dot";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useLocationName } from "@/hooks/use-agent-summaries";
 import type { AgentSummary } from "@/lib/agents";
 import { monitorResults, type ResultsPage } from "@/lib/monitors";
+
+// The filter's item for every location; a select item can't be empty.
+const ALL_LOCATIONS = "*";
 
 // The monitor's latest checks, a page at a time, newest first, each with
 // the place it was checked from. `cursors` holds the `before` of every page
@@ -61,22 +64,25 @@ export function Results({
   }, [monitorId, before, location, reloadKey]);
 
   const filter = locations.length > 1 && (
-    <NativeSelect
-      className="w-full sm:w-56"
-      value={location ?? ""}
-      onChange={(e) => {
-        setLocation(e.target.value || null);
+    <Select
+      value={location ?? ALL_LOCATIONS}
+      onValueChange={(v) => {
+        setLocation(v === ALL_LOCATIONS ? null : v);
         setCursors([null]);
       }}
-      aria-label={t("locationFilter")}
     >
-      <NativeSelectOption value="">{t("allLocations")}</NativeSelectOption>
-      {locations.map((l) => (
-        <NativeSelectOption key={l} value={l}>
-          {locationName(l)}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+      <SelectTrigger className="w-full sm:w-56" aria-label={t("locationFilter")}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL_LOCATIONS}>{t("allLocations")}</SelectItem>
+        {locations.map((l) => (
+          <SelectItem key={l} value={l}>
+            {locationName(l)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 
   if (!page) {

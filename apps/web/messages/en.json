@@ -1920,5 +1920,9 @@
     "doneSameUrlBody": "This server stays in move mode, so it takes no changes. Switch the DNS to the new server: agents reconnect by themselves. Then switch this one off.",
     "failed": "The transfer failed. This server works as before once move mode has ended.",
     "expired": "The last code expired before it was used."
+  },
+  "Combobox": {
+    "search": "Search…",
+    "empty": "No matches."
   }
 }

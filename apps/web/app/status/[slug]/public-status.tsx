@@ -9,6 +9,8 @@ import { StatusPageView } from "@/components/public-status/status-page-view";
 import { ApiError } from "@/lib/api";
 import { fetchPublishedStatusPage, type PublishedStatusPage } from "@/lib/public-status";
 
+import { EditLink } from "./edit-link";
+
 // How often the page reads its data again. The backend lets browsers keep
 // an answer as long.
 const REFRESH_MS = 30_000;
@@ -68,6 +70,7 @@ export function PublicStatus({ slug, initial, fetchedAt }: { slug: string; initi
         historyHref={`/status/${encodeURIComponent(slug)}/history`}
         toolbar={
           <>
+            <EditLink slug={slug} />
             <p className="font-mono text-xs text-muted-foreground">
               {t("updated", { time: format.dateTime(new Date(data.at), { timeStyle: "short" }) })}
             </p>

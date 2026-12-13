@@ -1799,7 +1799,8 @@
     "historyPages": "History pages",
     "historyNewer": "Newer",
     "historyOlder": "Older",
-    "historyPage": "Page {page} of {pages}"
+    "historyPage": "Page {page} of {pages}",
+    "editPage": "Edit status page"
   },
   "Maintenance": {
     "title": "Maintenance",

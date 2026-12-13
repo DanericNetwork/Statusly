@@ -64,9 +64,11 @@ const PAGE: PublishedStatusPage = {
 
 const FETCHED_AT = "2026-12-11T09:00:00Z";
 
-function mockBackend(answer: () => Response) {
-  const fetchMock = vi.fn(async () => answer());
-  vi.stubGlobal("fetch", fetchMock);
+// The mock it returns sees only the public requests. The signed-in list that
+// the edit link reads has its own answer, a visitor's by default.
+function mockBackend(answer: () => Response, list: () => Response = () => json(401, {})) {
+  const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => answer());
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (url === "/api/status-pages" ? list() : fetchMock(url, init)));
   return fetchMock;
 }
 
@@ -126,6 +128,15 @@ describe("PublicStatus", () => {
     expect(screen.getByRole("button", { name: "Language" })).toBeInTheDocument();
     expect(screen.getByText(/^Updated /)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Past incidents and maintenance" })).toHaveAttribute("href", "/status/acme/history");
+  });
+
+  it("links to the editor when signed in", async () => {
+    mockBackend(
+      () => json(200, { status_page: PAGE }),
+      () => json(200, { status_pages: [{ id: 7, slug: "acme" }] }),
+    );
+    renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
+    expect(await screen.findByRole("link", { name: "Edit status page" })).toHaveAttribute("href", "/status-pages/7");
   });
 
   it("shows a day's checks and incidents while pointing at it", () => {

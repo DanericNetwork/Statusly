@@ -1799,7 +1799,8 @@
     "historyPages": "Seiten des Verlaufs",
     "historyNewer": "Neuer",
     "historyOlder": "Älter",
-    "historyPage": "Seite {page} von {pages}"
+    "historyPage": "Seite {page} von {pages}",
+    "editPage": "Statusseite bearbeiten"
   },
   "Maintenance": {
     "title": "Wartung",

@@ -1799,7 +1799,8 @@
     "historyPages": "Pagina's van de geschiedenis",
     "historyNewer": "Nieuwer",
     "historyOlder": "Ouder",
-    "historyPage": "Pagina {page} van {pages}"
+    "historyPage": "Pagina {page} van {pages}",
+    "editPage": "Statuspagina bewerken"
   },
   "Maintenance": {
     "title": "Onderhoud",

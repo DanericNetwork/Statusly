@@ -93,6 +93,16 @@ describe("StatusHistory", () => {
     expectDocumentedHooks([full, empty], "history");
   });
 
+  it("links to the editor when signed in", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ status_pages: [{ id: 7, slug: "acme" }] })));
+    try {
+      renderWithProviders(<StatusHistory slug="acme" page={PAGE} history={HISTORY} />);
+      expect(await screen.findByRole("link", { name: "Edit status page" })).toHaveAttribute("href", "/status-pages/7");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("links to the newer and older pages", () => {
     renderWithProviders(<StatusHistory slug="acme" page={PAGE} history={HISTORY} />);
     const nav = screen.getByRole("navigation", { name: "History pages" });

@@ -9,6 +9,8 @@ import { IncidentCard, MaintenanceCard } from "@/components/public-status/notice
 import { StatusPageFrame } from "@/components/public-status/status-page-view";
 import type { PublicHistory, PublishedStatusPage } from "@/lib/public-status";
 
+import { EditLink } from "../edit-link";
+
 const LINK = "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline";
 
 // A page of the history in the status page's own looks: what ended in the
@@ -20,7 +22,14 @@ export function StatusHistory({ slug, page, history }: { slug: string; page: Pub
 
   return (
     <main className="flex flex-1 flex-col">
-      <StatusPageFrame page={page} className="sl-history-page flex-1" toolbar={<LanguageSwitcher />}>
+      <StatusPageFrame page={page} className="sl-history-page flex-1"
+        toolbar={
+          <>
+            <EditLink slug={slug} />
+            <LanguageSwitcher />
+          </>
+        }
+      >
         <div className="sl-history-header flex flex-col gap-2">
           <Link href={base} className={`sl-history-back inline-flex items-center gap-1.5 self-start ${LINK}`}>
             <ArrowLeftIcon className="size-3.5" aria-hidden />

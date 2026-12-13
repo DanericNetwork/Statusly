@@ -39,6 +39,13 @@ var (
 	SignupOpen = define(spec[bool]{Name: "signup_open", Env: "SIGNUP_OPEN"})
 )
 
+// Updates.
+var (
+	// UpdateCheck lets the master ask GitHub for the newest release, to
+	// show admins when an update is out (see package updates).
+	UpdateCheck = define(spec[bool]{Name: "update_check", Env: "UPDATE_CHECK", Default: true})
+)
+
 // Email, sent over SMTP. Email counts as set up once smtp_host and
 // smtp_from are filled in.
 var (

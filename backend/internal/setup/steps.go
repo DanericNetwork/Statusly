@@ -56,6 +56,7 @@ var siteStep = Step{
 		settings.TimeZone.Name(),
 		settings.SignupOpen.Name(),
 		settings.NoIndex.Name(),
+		settings.UpdateCheck.Name(),
 	},
 	Done: func(cfg *settings.Store) bool { return settings.Get(cfg, settings.PublicURL) != "" },
 }

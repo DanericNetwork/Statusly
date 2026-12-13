@@ -83,7 +83,7 @@ When a release breaks the data itself, restore a dump as the README's [Restoring
 
 ## 4. Update the agents
 
-Update the master first, then the agents.
+Update the master first, then the agents. **Admin → Updates** lists every agent's version, marks the ones behind, and has these commands ready to copy.
 
 * **Linux service:** run the install command again, without `--master` and `--token`. It installs the newest full release and restarts the agent:
 

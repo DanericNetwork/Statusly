@@ -29,7 +29,10 @@
     "maintenance": "Wartung",
     "incidents": "Vorfälle",
     "agents": "Agenten",
-    "transfer": "Umzug"
+    "transfer": "Umzug",
+    "updates": "Updates",
+    "needsAttention": "Braucht Aufmerksamkeit",
+    "updateAvailable": "Update verfügbar"
   },
   "UserMenu": {
     "label": "Dein Konto",
@@ -1262,6 +1265,10 @@
       "label": "Vor Suchmaschinen verbergen",
       "description": "Bittet Suchmaschinen, diese Website nicht aufzunehmen."
     },
+    "update_check": {
+      "label": "Nach Updates suchen",
+      "description": "GitHub nach neuen Statusly-Releases fragen und sie Admins unter Updates zeigen. Aus: Dieser Server ruft GitHub nie auf."
+    },
     "smtp_host": {
       "label": "SMTP-Server",
       "description": "Der Hostname des Mailservers, etwa smtp.example.com."
@@ -1925,5 +1932,51 @@
   "Combobox": {
     "search": "Suchen…",
     "empty": "Keine Treffer."
+  },
+  "Updates": {
+    "title": "Updates",
+    "description": "Die Version, die dieser Server ausführt, was sich seitdem geändert hat und welche Agents zurückliegen.",
+    "loadFailed": "Der Update-Status konnte nicht geladen werden. Versuche es erneut.",
+    "versionTitle": "Version",
+    "versionDescription": "Noch nicht geprüft.",
+    "checkedAt": "Geprüft am {when}.",
+    "checkNow": "Jetzt prüfen",
+    "checkFailed": "GitHub war für die Update-Prüfung nicht erreichbar. Versuche es später erneut.",
+    "checkOff": "Die Update-Prüfung ist aus, daher fragt dieser Server GitHub nicht nach neuen Releases. Schalte sie in den <link>Einstellungen</link> ein.",
+    "running": "Läuft",
+    "latest": "Neuestes Release",
+    "updateAvailable": "{version} ist erschienen",
+    "updateAvailableBody": "{count, plural, one {Ein Release} other {# Releases}} seit der Version, die dieser Server ausführt. Lies unten, was sich geändert hat, und aktualisiere zuerst den Master, danach die Agents.",
+    "upToDate": "Dieser Server führt das neueste Release aus.",
+    "devBuild": "Dieser Server führt einen Build aus, der kein Release ist, daher lässt er sich nicht vergleichen.",
+    "changelogTitle": "Was ist neu",
+    "changelogDescription": "Jedes Release seit {version}, das neueste zuerst.",
+    "changelogLatest": "Das neueste Release.",
+    "allReleases": "Alle Releases",
+    "noNotes": "Dieses Release hat keine Notizen.",
+    "agentsTitle": "Agents",
+    "agentsBehind": "{count, plural, one {# liegt zurück} other {# liegen zurück}}",
+    "agentsDescription": "Agents sollten {version} ausführen. Die Version ist die, die jeder Agent bei seinem letzten Kontakt gemeldet hat.",
+    "agentsDescriptionNoTarget": "Die Version, die jeder Agent bei seinem letzten Kontakt gemeldet hat.",
+    "noAgents": "Noch keine Agents. Füge einen unter <link>Agents</link> hinzu.",
+    "agentName": "Agent",
+    "agentVersion": "Version",
+    "agentState": "Status",
+    "builtin": "integriert",
+    "outdated": "Aktualisieren",
+    "current": "Aktuell",
+    "notEnrolled": "Nicht angemeldet",
+    "commandsTitle": "Update-Befehle",
+    "commandsDescription": "Aktualisiere zuerst den Master, danach die Agents. Der integrierte Agent wird mit dem Master aktualisiert.",
+    "masterTab": "Master",
+    "linuxTab": "Agent (Linux)",
+    "dockerTab": "Agent (Docker)",
+    "masterHint": "Auf dem Server, als deploy. Das Backend führt die Migrationen beim Start aus.",
+    "linuxHint": "Auf dem Host jedes Agents. Es installiert das neueste vollständige Release und startet den Agent neu.",
+    "dockerHint": "Im Verzeichnis des Agents, neben seiner compose.yml.",
+    "pinHint": "Für ein bestimmtes Release endest du stattdessen mit <code>{flag}</code>.",
+    "copy": "Kopieren",
+    "copied": "Kopiert.",
+    "copyFailed": "Kopieren fehlgeschlagen. Markiere den Text und kopiere ihn selbst."
   }
 }

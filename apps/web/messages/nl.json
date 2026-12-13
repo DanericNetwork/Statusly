@@ -29,7 +29,10 @@
     "maintenance": "Onderhoud",
     "incidents": "Incidenten",
     "agents": "Agenten",
-    "transfer": "Verhuizen"
+    "transfer": "Verhuizen",
+    "updates": "Bijwerken",
+    "needsAttention": "Vraagt aandacht",
+    "updateAvailable": "Update beschikbaar"
   },
   "UserMenu": {
     "label": "Je account",
@@ -1262,6 +1265,10 @@
       "label": "Verbergen voor zoekmachines",
       "description": "Vraag zoekmachines deze site niet op te nemen."
     },
+    "update_check": {
+      "label": "Op updates controleren",
+      "description": "Vraag GitHub naar nieuwe Statusly-releases en toon ze beheerders bij Bijwerken. Uit: deze server neemt nooit contact op met GitHub."
+    },
     "smtp_host": {
       "label": "SMTP-server",
       "description": "De hostnaam van de mailserver, zoals smtp.example.com."
@@ -1925,5 +1932,51 @@
   "Combobox": {
     "search": "Zoeken…",
     "empty": "Geen resultaten."
+  },
+  "Updates": {
+    "title": "Bijwerken",
+    "description": "De versie die deze server draait, wat er sindsdien veranderd is en welke agenten achterlopen.",
+    "loadFailed": "De updatestatus kon niet worden geladen. Probeer het opnieuw.",
+    "versionTitle": "Versie",
+    "versionDescription": "Nog niet gecontroleerd.",
+    "checkedAt": "Gecontroleerd op {when}.",
+    "checkNow": "Nu controleren",
+    "checkFailed": "GitHub was niet bereikbaar om op updates te controleren. Probeer het later opnieuw.",
+    "checkOff": "De updatecontrole staat uit, dus deze server vraagt GitHub niet naar nieuwe releases. Zet hem aan bij <link>Instellingen</link>.",
+    "running": "Draait",
+    "latest": "Nieuwste release",
+    "updateAvailable": "{version} is uit",
+    "updateAvailableBody": "{count, plural, one {Eén release} other {# releases}} sinds de versie die deze server draait. Lees hieronder wat er veranderd is en werk eerst deze server bij, daarna de agenten.",
+    "upToDate": "Deze server draait de nieuwste release.",
+    "devBuild": "Deze server draait een build die geen release is, dus hij kan niet worden vergeleken.",
+    "changelogTitle": "Wat is er nieuw",
+    "changelogDescription": "Elke release sinds {version}, nieuwste eerst.",
+    "changelogLatest": "De nieuwste release.",
+    "allReleases": "Alle releases",
+    "noNotes": "Deze release heeft geen notities.",
+    "agentsTitle": "Agenten",
+    "agentsBehind": "{count, plural, one {# loopt achter} other {# lopen achter}}",
+    "agentsDescription": "Agenten horen {version} te draaien. De versie is wat elke agent meldde bij zijn laatste contact.",
+    "agentsDescriptionNoTarget": "De versie die elke agent meldde bij zijn laatste contact.",
+    "noAgents": "Nog geen agenten. Voeg er een toe bij <link>Agenten</link>.",
+    "agentName": "Naam",
+    "agentVersion": "Versie",
+    "agentState": "Status",
+    "builtin": "ingebouwd",
+    "outdated": "Bijwerken",
+    "current": "Actueel",
+    "notEnrolled": "Niet aangemeld",
+    "commandsTitle": "Updatecommando's",
+    "commandsDescription": "Werk eerst deze server bij, daarna de agenten. De ingebouwde agent wordt met deze server mee bijgewerkt.",
+    "masterTab": "Deze server",
+    "linuxTab": "Agent op Linux",
+    "dockerTab": "Agent in Docker",
+    "masterHint": "Op de server, als deploy. De backend voert de migraties uit bij het starten.",
+    "linuxHint": "Op de host van elke agent. Het installeert de nieuwste volledige release en herstart de agent.",
+    "dockerHint": "In de map van de agent, naast zijn compose.yml.",
+    "pinHint": "Voor een bepaalde release eindig je in plaats daarvan met <code>{flag}</code>.",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd.",
+    "copyFailed": "Kopiëren lukte niet. Selecteer de tekst en kopieer hem zelf."
   }
 }

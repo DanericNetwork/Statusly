@@ -29,7 +29,10 @@
     "maintenance": "Maintenance",
     "incidents": "Incidents",
     "agents": "Agents",
-    "transfer": "Transfer"
+    "transfer": "Transfer",
+    "updates": "Updates",
+    "needsAttention": "Needs attention",
+    "updateAvailable": "Update available"
   },
   "UserMenu": {
     "label": "Your account",
@@ -1262,6 +1265,10 @@
       "label": "Hide from search engines",
       "description": "Ask search engines not to list this site."
     },
+    "update_check": {
+      "label": "Check for updates",
+      "description": "Ask GitHub for new Statusly releases and show them to admins on Updates. Off, this server never calls GitHub."
+    },
     "smtp_host": {
       "label": "SMTP server",
       "description": "The mail server's host name, such as smtp.example.com."
@@ -1925,5 +1932,51 @@
   "Combobox": {
     "search": "Search…",
     "empty": "No matches."
+  },
+  "Updates": {
+    "title": "Updates",
+    "description": "The version this server runs, what changed since, and which agents are behind.",
+    "loadFailed": "Couldn't load the update status. Try again.",
+    "versionTitle": "Version",
+    "versionDescription": "Not checked yet.",
+    "checkedAt": "Checked {when}.",
+    "checkNow": "Check now",
+    "checkFailed": "Couldn't reach GitHub to check for updates. Try again later.",
+    "checkOff": "The update check is off, so this server doesn't ask GitHub for new releases. Turn it on in <link>Settings</link>.",
+    "running": "Running",
+    "latest": "Latest release",
+    "updateAvailable": "{version} is out",
+    "updateAvailableBody": "{count, plural, one {One release} other {# releases}} since the version this server runs. Read what changed below, then update the master first and the agents after it.",
+    "upToDate": "This server runs the latest release.",
+    "devBuild": "This server runs a build that isn't a release, so it can't be compared.",
+    "changelogTitle": "What's new",
+    "changelogDescription": "Every release since {version}, newest first.",
+    "changelogLatest": "The latest release.",
+    "allReleases": "All releases",
+    "noNotes": "This release has no notes.",
+    "agentsTitle": "Agents",
+    "agentsBehind": "{count, plural, one {# behind} other {# behind}}",
+    "agentsDescription": "Agents should run {version}. The version is what each agent reported when it last called in.",
+    "agentsDescriptionNoTarget": "The version each agent reported when it last called in.",
+    "noAgents": "No agents yet. Add one on <link>Agents</link>.",
+    "agentName": "Agent",
+    "agentVersion": "Version",
+    "agentState": "State",
+    "builtin": "built-in",
+    "outdated": "Update",
+    "current": "Up to date",
+    "notEnrolled": "Not enrolled",
+    "commandsTitle": "Update commands",
+    "commandsDescription": "Update the master first, then the agents. The built-in agent updates with the master.",
+    "masterTab": "Master",
+    "linuxTab": "Agent (Linux)",
+    "dockerTab": "Agent (Docker)",
+    "masterHint": "On the server, as deploy. The backend applies migrations when it starts.",
+    "linuxHint": "On each agent's host. It installs the newest full release and restarts the agent.",
+    "dockerHint": "In the agent's directory, next to its compose.yml.",
+    "pinHint": "For a given release, end with <code>{flag}</code> instead.",
+    "copy": "Copy",
+    "copied": "Copied.",
+    "copyFailed": "Couldn't copy. Select the text and copy it yourself."
   }
 }

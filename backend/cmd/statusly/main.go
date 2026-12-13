@@ -58,7 +58,9 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
 	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
 	"github.com/DanericNetwork/statusly/backend/internal/transfer"
+	"github.com/DanericNetwork/statusly/backend/internal/updates"
 )
 
 // version is set at build time with -ldflags "-X main.version=${VERSION}".
@@ -326,6 +328,13 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:  logger,
 	})
 
+	updateCheck := updates.New(updates.Config{
+		Version: version,
+		Enabled: func() bool { return settings.Get(cfg, settings.UpdateCheck) },
+		Agents:  store.New(pool).ListAgents,
+		Logger:  logger,
+	})
+
 	// Background work stops with ctx; serve waits for it before closing
 	// the pool.
 	var background sync.WaitGroup
@@ -389,7 +398,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	}, mergeRoutes(a.Routes(), a.AdminRoutes(), su.Routes(), su.AdminRoutes(), monitors.Routes(a), alerts.Routes(a), pushes.Routes(a),
 		hub.Routes(a), pages.Routes(a), incidents.Routes(a), windows.Routes(a), registry.AdminRoutes(a), registry.UserRoutes(a),
 		registry.Routes(), transfers.AdminRoutes(a), restores.Routes(su.Wizard), moving.Routes(a),
-		sender.AdminRoutes(a), sender.Routes(), ident.Routes(), configs.AdminRoutes(a), kumas.AdminRoutes(a)))
+		sender.AdminRoutes(a), sender.Routes(), ident.Routes(), configs.AdminRoutes(a), kumas.AdminRoutes(a), updateCheck.AdminRoutes(a)))
 	err = srv.Run(ctx)
 	stop() // if the server failed on its own, stop the background work too
 	return err

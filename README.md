@@ -58,6 +58,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   internal/kuma/       the Uptime Kuma import: a kuma.db or JSON backup turned into a config file
   internal/move/       move mode: freezes the old master during a move, and tells agents the new URL
   internal/identity/   the instance identity: the Ed25519 key agents check a move with
+  internal/updates/    the update check: the newest release on GitHub, its changelog, and the agents behind
   internal/settings/   the settings catalog: env, database or default, live reload
   internal/crypt/      AES-256-GCM for secrets stored in Postgres
   internal/auth/       accounts, sessions, CSRF, roles and login throttling
@@ -400,6 +401,19 @@ Nothing deploys by itself, and GitHub never connects to the server. [`docs/deplo
 * **Deploy.** On the server, in `~/statusly`: `git pull && docker compose pull && docker compose up -d`. The backend applies the migrations on start. Afterwards: `docker compose ps` and `docker image prune -f`.
 * **Rollback.** Set `IMAGE_TAG=v1.2.2` in `.env`, then pull and up again; delete the line to follow `latest` again. Migrations are forward only: when the old backend can't run on the new schema, fix forward with a new release.
 
+### Updates
+
+**Admin → Updates** (`/admin/updates`) shows the version this server runs next to the newest full release on GitHub, the release notes of every release since, each agent's version, and the commands that update the master and the agents (the same as in [`docs/deploy.md`](docs/deploy.md)). The sidebar marks Updates with a dot when a release is out or an agent is behind. The code lives in `backend/internal/updates`.
+
+* **When it asks GitHub.** Only when an admin opens a page: the backend calls `api.github.com/repos/DanericNetwork/Statusly/releases` without a token, keeps the answer for 6 hours (a failure for 15 minutes), and **Check now** asks again at most every 30 seconds. With `update_check` off it never calls GitHub.
+* **Latest** is the newest full release, as `releases/latest` picks it: pre-releases and drafts are left out. A build that isn't a release (`dev`) can't be compared, so it shows the latest release without calling it an update.
+* **Agents.** Each agent reports its version on every call (its `User-Agent`). An agent is behind when it runs an older release than the newest of the latest release and the master's own version, so agents are still compared with the master when the check is off.
+
+| Route | Access | |
+| -- | -- | -- |
+| `GET /api/admin/updates` | admin | `{"current", "current_release", "check_enabled", "latest", "update_available", "checked_at", "check_error", "changelog", "target", "agents", "outdated_agents", "repo_url"}`. A release is `{"tag", "name", "notes", "url", "published_at", "prerelease"}`; `changelog` is every full release newer than `current`, newest first; an agent is `{"id", "name", "status", "builtin", "version", "outdated"}` |
+| `POST /api/admin/updates/check` | admin, CSRF | Asks GitHub now (at most every 30 seconds) → the same as `GET` |
+
 ## Moving to a new server
 
 [`docs/move.md`](docs/move.md) moves a running master to a new server, step by step: by file or by direct transfer, keeping the domain or changing it. Everything comes along, history and secrets included, and the agents keep working without enrolling again. It also records how long each step took in the rehearsal.
@@ -587,6 +601,7 @@ name := settings.Get(cfg, settings.SiteName) // typed: string
 | `time_zone` | `TIME_ZONE` | `Europe/Amsterdam` |
 | `noindex` | `NOINDEX` | `false` |
 | `signup_open` | `SIGNUP_OPEN` | `false`: one instance is shared |
+| `update_check` | `UPDATE_CHECK` | `true`: ask GitHub for new releases (see [Updates](#updates)) |
 | `smtp_host` | `SMTP_HOST` | none (see [Email](#email)) |
 | `smtp_port` | `SMTP_PORT` | `587` |
 | `smtp_tls` | `SMTP_TLS` | `starttls` (`starttls`, `tls` or `none`) |

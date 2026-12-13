@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { getRedirectUrl, getRewrittenUrl, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { config, proxy, resetSetupFinished, statusPageCsp } from "./proxy";
+import { config, displayApiPath, proxy, resetSetupFinished, statusPageCsp } from "./proxy";
 
 function backend(answer: { completed: boolean } | Error) {
   const fetchMock = vi.fn(async () => {
@@ -63,6 +63,41 @@ describe("proxy", () => {
       "http://localhost:8080/api/public/status/acme",
       expect.objectContaining({ method: "HEAD", headers: { "X-Forwarded-For": "198.51.100.7" } }),
     );
+  });
+
+  it("answers 404 for a display the backend can't open, and keeps its address private", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/api/setup/status")) return new Response(JSON.stringify({ completed: true }), { status: 200 });
+      // Only the public display "lobby" and the token GOODTOKEN open.
+      const opens = url.endsWith("/api/public/displays/lobby") || url.endsWith("/api/display-token/GOODTOKEN");
+      return new Response(null, { status: opens ? 200 : 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(getRewrittenUrl(await proxy(page("/display/noc")))).toBe("http://localhost/_display-not-found");
+    expect(getRewrittenUrl(await proxy(page("/display/t/REVOKED")))).toBe("http://localhost/_display-not-found");
+    for (const path of ["/display/lobby", "/display/t/GOODTOKEN"]) {
+      const res = await proxy(page(path));
+      expect(getRewrittenUrl(res)).toBeNull();
+      // Never a sign-in redirect.
+      expect(getRedirectUrl(res)).toBeNull();
+      expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    }
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://localhost:8080/api/display-token/GOODTOKEN",
+      expect.objectContaining({ method: "HEAD" }),
+    );
+  });
+
+  it("maps display pages to the backend's paths", () => {
+    expect(displayApiPath("/display/lobby")).toBe("/api/public/displays/lobby");
+    expect(displayApiPath("/display/lobby/")).toBe("/api/public/displays/lobby");
+    expect(displayApiPath("/display/t/ABC")).toBe("/api/display-token/ABC");
+    expect(displayApiPath("/display/t")).toBeUndefined();
+    expect(displayApiPath("/display")).toBeUndefined();
+    expect(displayApiPath("/display/lobby/more")).toBeUndefined();
+    expect(displayApiPath("/displays")).toBeUndefined();
   });
 
   it("lets a status page load while the backend can't say", async () => {

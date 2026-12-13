@@ -57,6 +57,7 @@ function mockBackend(contents: { groups: PageGroup[]; servers: DisplayServer[] }
       if (url === "/api/monitors/summary") return json(200, { monitors: [summary(1, "Website"), summary(2, "API")] });
       if (url === "/api/admin/agents") return json(200, { agents: AGENTS, builtin: { available: false, removed: false } });
       if (url === "/api/displays/1" && method === "GET") return json(200, { display: TV, ...contents });
+      if (url === "/api/displays/1/tokens" && method === "GET") return json(200, { tokens: [] });
       if (method === "PATCH") {
         if (body.dim_schedule?.time_zone === "Mars/Olympus") {
           return json(422, { error: "Check the highlighted fields.", fields: { "dim_schedule.time_zone": "Choose a time zone such as Europe/Amsterdam." } });

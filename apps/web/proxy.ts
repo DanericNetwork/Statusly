@@ -14,6 +14,12 @@ import { publicStatusUrl } from "@/lib/public-status";
 //
 // A public status page also gets its Content-Security-Policy here, as it
 // depends on the page: see statusPageCsp.
+//
+// A display (/display/<slug>, or /display/t/<token> with a display token)
+// answers 404 the same way when the backend can't open it: a display that
+// isn't public, or a token that is unknown or revoked. Its pages send no
+// Referer, so a token in the address never leaves the site, and ask not to
+// be indexed.
 
 const STATUS_TIMEOUT_MS = 2000;
 
@@ -82,6 +88,46 @@ async function statusPagePublished(slug: string, request: NextRequest): Promise<
   }
 }
 
+// Whether the backend can open the display at path (its API path, still
+// URL-encoded), or undefined when it can't say. HEAD reads only the
+// display, not its monitors.
+async function displayOpens(apiPath: string, request: NextRequest): Promise<boolean | undefined> {
+  try {
+    const res = await fetch(`${BACKEND_URL}${apiPath}`, {
+      method: "HEAD",
+      headers: forwardedFor(request.headers),
+      cache: "no-store",
+      signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+    });
+    if (res.status === 404) return false;
+    return res.ok ? true : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The backend path that opens the display page at pathname, or undefined
+// when pathname is no display page. Segments stay URL-encoded.
+export function displayApiPath(pathname: string): string | undefined {
+  const token = /^\/display\/t\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (token !== undefined) return `/api/display-token/${token}`;
+  const slug = /^\/display\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (slug !== undefined && slug !== "t") return `/api/public/displays/${slug}`;
+  return undefined;
+}
+
+async function displayProxy(apiPath: string, request: NextRequest): Promise<NextResponse> {
+  const opens = await displayOpens(apiPath, request);
+  const res =
+    opens === false
+      ? // As with /setup: no page lives at the rewritten path.
+        NextResponse.rewrite(new URL("/_display-not-found", request.url))
+      : NextResponse.next();
+  res.headers.set("Referrer-Policy", "no-referrer");
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
+}
+
 export async function proxy(request: NextRequest) {
   const done = await setupFinished();
   const { pathname } = request.nextUrl;
@@ -93,6 +139,8 @@ export async function proxy(request: NextRequest) {
   if (done === false && !isSetupPath(pathname)) {
     return NextResponse.redirect(new URL("/setup", request.url));
   }
+  const displayPath = displayApiPath(pathname);
+  if (displayPath !== undefined) return displayProxy(displayPath, request);
   const slug = /^\/status\/([^/]+)(?:\/history)?\/?$/.exec(pathname)?.[1];
   if (slug === undefined) return NextResponse.next();
   const { published, allowExternal } = await statusPagePublished(slug, request);

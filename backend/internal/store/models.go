@@ -138,6 +138,15 @@ type DisplayServer struct {
 	Position  int32
 }
 
+type DisplayToken struct {
+	ID         int64
+	DisplayID  int64
+	Label      string
+	TokenHash  []byte
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
 type HousekeepingRun struct {
 	Job        string
 	StartedAt  time.Time

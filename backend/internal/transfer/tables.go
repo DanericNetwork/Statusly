@@ -43,6 +43,7 @@ var Tables = []Table{
 	{Name: "display_groups"},
 	{Name: "display_monitors"},
 	{Name: "display_servers"},
+	{Name: "display_tokens"},
 	{Name: "incidents"},
 	{Name: "incident_updates"},
 	{Name: "incident_monitors"},

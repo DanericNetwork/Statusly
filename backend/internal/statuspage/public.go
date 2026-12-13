@@ -92,6 +92,12 @@ func overall(statuses []string) Overall {
 	}
 }
 
+// OverallOf is the overall state of monitors with these statuses, by the
+// rule of a page without incidents. Displays use it.
+func OverallOf(statuses []string) Overall {
+	return overall(statuses)
+}
+
 // impactOverall is the overall state an open incident with impact calls
 // for, whatever its monitors say: an incident is what people know before
 // the checks do. An incident without impact changes nothing.

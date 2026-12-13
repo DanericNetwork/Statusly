@@ -287,7 +287,7 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 	})
 	hub := events.New(pool, logger)
 	pages := statuspage.New(pool, logger)
-	displays := display.New(pool, logger)
+	displays := display.New(pool, logger).UseLive(hub).UseServers(monitors)
 	incidents := incident.New(pool, logger)
 	windows := maintenance.New(pool, maintenance.Config{
 		TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },

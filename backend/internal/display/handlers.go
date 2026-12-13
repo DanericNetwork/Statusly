@@ -16,8 +16,8 @@ import (
 // within it.
 const maxBody = 256 << 10
 
-// Routes returns the /api/displays routes: admins only, with CSRF on
-// writes.
+// Routes returns the /api/displays routes, admins only with CSRF on
+// writes, and the screens' routes, which need no session.
 func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 	admin := func(h http.HandlerFunc) http.Handler {
 		return a.RequireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -25,14 +25,21 @@ func (s *Service) Routes(a *auth.Auth) map[string]http.Handler {
 			a.RequireCSRF(h).ServeHTTP(w, r)
 		})
 	}
-	return map[string]http.Handler{
-		"GET /api/displays":               admin(s.serveList),
-		"POST /api/displays":              admin(s.serveCreate),
-		"GET /api/displays/{id}":          admin(s.serveGet),
-		"PATCH /api/displays/{id}":        admin(s.serveUpdate),
-		"DELETE /api/displays/{id}":       admin(s.serveDelete),
-		"PUT /api/displays/{id}/contents": admin(s.serveContents),
+	routes := map[string]http.Handler{
+		"GET /api/displays":                        admin(s.serveList),
+		"POST /api/displays":                       admin(s.serveCreate),
+		"GET /api/displays/{id}":                   admin(s.serveGet),
+		"PATCH /api/displays/{id}":                 admin(s.serveUpdate),
+		"DELETE /api/displays/{id}":                admin(s.serveDelete),
+		"PUT /api/displays/{id}/contents":          admin(s.serveContents),
+		"GET /api/displays/{id}/tokens":            admin(s.serveTokens),
+		"POST /api/displays/{id}/tokens":           admin(s.serveCreateToken),
+		"DELETE /api/displays/{id}/tokens/{token}": admin(s.serveRevokeToken),
 	}
+	for pattern, h := range s.screenRoutes() {
+		routes[pattern] = h
+	}
+	return routes
 }
 
 func (s *Service) serveList(w http.ResponseWriter, r *http.Request) {

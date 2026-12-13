@@ -39,6 +39,7 @@ import { LayoutMessagesContext } from "../../../status-pages/[id]/layout-message
 import { sameLayout, toLayout, toLayoutInput, type Layout } from "../../../status-pages/[id]/layout-state";
 import { ChoiceField, TemplateField } from "../choice-field";
 
+import { ScreenLinks } from "./screen-links";
 import { ServersEditor } from "./servers-editor";
 
 type Loaded = { display: Display; groups: PageGroup[]; servers: DisplayServer[]; monitors: MonitorSummary[]; agents: Agent[] };
@@ -260,7 +261,7 @@ function EditorForm({ display: initialDisplay, groups: initialGroups, servers: i
               ))}
             </TabsList>
             <TabsContent value="general" forceMount className="data-[state=inactive]:hidden">
-              <GeneralTab />
+              <GeneralTab display={display} />
             </TabsContent>
             <TabsContent value="appearance" forceMount className="data-[state=inactive]:hidden">
               <AppearanceTab />
@@ -292,7 +293,9 @@ function EditorForm({ display: initialDisplay, groups: initialGroups, servers: i
   );
 }
 
-function GeneralTab() {
+// The general settings, and the links screens open the display by. The
+// links follow the saved access, not the form's.
+function GeneralTab({ display }: { display: Display }) {
   const t = useTranslations("DisplayEditor");
 
   return (
@@ -310,6 +313,7 @@ function GeneralTab() {
           description: t(`accessOptions.${access}.description`),
         }))}
       />
+      <ScreenLinks display={display} />
     </div>
   );
 }

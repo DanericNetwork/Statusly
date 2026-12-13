@@ -173,6 +173,9 @@ func (s *Service) replaceContents(ctx context.Context, id int64, groups []groupI
 		if _, err := q.TouchDisplay(ctx, store.TouchDisplayParams{ID: id, Now: s.now()}); err != nil {
 			return err
 		}
+		if err := notifyChanged(ctx, q, id, 0); err != nil {
+			return err
+		}
 		contents, err = readContents(ctx, q, id)
 		return err
 	})

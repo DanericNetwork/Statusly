@@ -2,7 +2,8 @@
 // an office TV or monitor. Each has its own address (slug), a template, how
 // a screen gets in, settings that keep a screen healthy over weeks, and
 // contents: groups of monitors and a list of servers. It serves the admin
-// routes under /api/displays.
+// routes under /api/displays, and the routes a screen opens a display by:
+// its public link, or a display token (access.go).
 //
 // Displays show servers, which only admins manage, so only admins manage
 // displays.
@@ -26,6 +27,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/events"
+	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -79,6 +82,10 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 // checks the same.
 var clockPattern = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
+// reservedSlug is the start of the token links' path, /display/t/{token},
+// so no display can have it as its address.
+const reservedSlug = "t"
+
 // slugConstraint is the unique constraint on displays.slug.
 const slugConstraint = "displays_slug_key"
 
@@ -88,6 +95,13 @@ type Service struct {
 	q    *store.Queries
 	log  *slog.Logger
 	now  func() time.Time
+	// hub and servers are set by UseLive and UseServers.
+	hub     *events.Hub
+	servers ServerReader
+	// The limits of the screens' routes (access.go).
+	readByIP    *ratelimit.Limiter
+	readByToken *ratelimit.Limiter
+	streamByIP  *ratelimit.Limiter
 }
 
 // New returns a Service backed by pool. logger defaults to slog.Default().
@@ -95,7 +109,12 @@ func New(pool *pgxpool.Pool, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{pool: pool, q: store.New(pool), log: logger, now: time.Now}
+	return &Service{
+		pool: pool, q: store.New(pool), log: logger, now: time.Now,
+		readByIP:    ratelimit.New(readEveryIP, readBurstIP),
+		readByToken: ratelimit.New(readEveryToken, readBurstToken),
+		streamByIP:  ratelimit.New(streamEveryIP, streamBurstIP),
+	}
 }
 
 // DimSchedule is when a display dims its screen: from Start to End, times
@@ -239,6 +258,8 @@ func validate(v values) map[string]string {
 		fields["slug"] = "Use at most " + strconv.Itoa(MaxSlugLength) + " characters."
 	case !slugPattern.MatchString(v.slug):
 		fields["slug"] = "Use lower-case letters, digits and hyphens, and start and end with a letter or digit."
+	case v.slug == reservedSlug:
+		fields["slug"] = "This address is taken by the token links. Use another one."
 	}
 	switch n := utf8.RuneCountInString(v.name); {
 	case n == 0:
@@ -374,19 +395,24 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Display
 			ID: id, Slug: v.slug, Name: v.name, Template: string(v.template), Access: v.access, Theme: v.theme,
 			LowPower: v.lowPower, PixelShift: v.pixelShift, DimStart: start, DimEnd: end, DimTimeZone: zone, Now: s.now(),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return notifyChanged(ctx, q, id, 0)
 	})
 	return row, slugTaken(err)
 }
 
-// remove deletes a display with its contents.
+// remove deletes a display with its contents and tokens.
 func (s *Service) remove(ctx context.Context, id int64) error {
-	n, err := s.q.DeleteDisplay(ctx, id)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errNotFound
-	}
-	return nil
+	return s.inTx(ctx, func(q *store.Queries) error {
+		n, err := q.DeleteDisplay(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		return notifyChanged(ctx, q, id, 0)
+	})
 }

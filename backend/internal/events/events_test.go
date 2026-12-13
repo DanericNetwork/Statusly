@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -341,7 +342,7 @@ func TestSlowStreamEnded(t *testing.T) {
 	slow, _ := h.subscribe()
 	fast, _ := h.subscribe()
 	for range backlog + 1 {
-		h.publish([]byte("x"))
+		h.publish(Notification{Channel: "check_result", Payload: "x"})
 		<-fast
 	}
 	for range backlog {
@@ -366,5 +367,43 @@ func TestFormat(t *testing.T) {
 		if got := string(format(tt.name, tt.data)); got != tt.want {
 			t.Errorf("format(%q, %q) = %q, want %q", tt.name, tt.data, got, tt.want)
 		}
+	}
+}
+
+// A subscription gets every notification, the extra channels included,
+// while the session streams get only theirs.
+func TestSubscription(t *testing.T) {
+	h := New(nil, discard)
+	h.AlsoListen("display_changed", "check_result")
+	if got := h.listened(); !slices.Equal(got, append(slices.Clone(channels), "display_changed")) {
+		t.Fatalf("listened = %v", got)
+	}
+	if _, ok := h.Subscribe(); ok {
+		t.Fatal("subscribed while not listening")
+	}
+	h.start()
+	stream, _ := h.subscribe()
+	sub, ok := h.Subscribe()
+	if !ok {
+		t.Fatal("can't subscribe while listening")
+	}
+	h.publish(Notification{Channel: "display_changed", Payload: `{"display_id":1}`})
+	h.publish(Notification{Channel: "monitor_state", Payload: "{}"})
+	if n := <-sub.C; n.Channel != "display_changed" || n.Payload != `{"display_id":1}` {
+		t.Fatalf("first notification = %+v", n)
+	}
+	if n := <-sub.C; n.Channel != "monitor_state" {
+		t.Fatalf("second notification = %+v", n)
+	}
+	if msg := string(<-stream); !strings.HasPrefix(msg, "event: monitor_state\n") {
+		t.Fatalf("the stream got %q first, want only monitor_state", msg)
+	}
+	h.stop()
+	if _, open := <-sub.C; open {
+		t.Fatal("the subscription is still open after the listener stopped")
+	}
+	sub.Close() // a no-op after the hub closed it
+	if n := h.open(); n != 0 {
+		t.Fatalf("%d open, want 0", n)
 	}
 }

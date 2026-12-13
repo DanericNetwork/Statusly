@@ -69,7 +69,19 @@ export type PrivateScreenServer = PublicScreenServer & {
   arch: string;
   // Null without a server monitor or before its first sample.
   latest: ServerSample | null;
-  breaches: unknown[];
+  breaches: { metric: "cpu" | "memory" | "load" | "disk"; mount?: string }[];
+  // The server monitor's; null without one.
+  thresholds: ScreenServerThresholds | null;
+  // The monitors that run on the server and the one that checks its host.
+  monitors: { name: string; status: MonitorStatus }[];
+};
+
+// A null threshold is off; a mount's null percent ignores the mount.
+export type ScreenServerThresholds = {
+  cpu_percent: number | null;
+  memory_percent: number | null;
+  disk_percent: number | null;
+  disks: { mount: string; percent: number | null }[];
 };
 
 // An open incident that affects a monitor on the display: monitors are

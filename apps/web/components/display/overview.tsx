@@ -3,7 +3,6 @@
 import { cn } from "cn";
 import { ServerIcon, TriangleAlertIcon, WrenchIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
 
 import { IncidentMarkdown } from "@/components/incidents/markdown";
 import { StatusDot } from "@/components/monitors/status-dot";
@@ -19,6 +18,7 @@ import {
 
 import { useNow } from "./screen-shell";
 import { Sparkline } from "./sparkline";
+import { useSize } from "./use-size";
 
 // The overview template: every monitor and server as a colour-coded tile,
 // problems first and bigger, with the open incidents and maintenance
@@ -88,33 +88,6 @@ export function Overview({
       )}
     </div>
   );
-}
-
-// The size of an element, kept current. One observer, gone with the
-// element.
-function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => {
-      const width = el.clientWidth;
-      const height = el.clientHeight;
-      setSize((s) =>
-        s.width === width && s.height === height ? s : { width, height },
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, size] as const;
 }
 
 function TileGrid({

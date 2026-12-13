@@ -4,11 +4,13 @@ import { retryDelay } from "@/hooks/use-live-events";
 import { pushHistory } from "@/lib/screen-layout";
 import {
   applyEvent,
+  isPrivate,
   readScreen,
   screenEventsUrl,
   type AnyScreen,
   type ScreenEvents,
   type ScreenRead,
+  type ServerSample,
   type ScreenSource,
 } from "@/lib/screens";
 
@@ -25,6 +27,16 @@ const WATCH_MS = 15_000;
 // A streaming screen reads its data again this often all the same: the
 // next occurrence of a maintenance window shows only in the data.
 export const RESYNC_MS = 10 * 60_000;
+// Server events read the data again at most this often: a wall of many
+// servers hears a sample every few seconds.
+export const SERVER_READ_MS = 10_000;
+
+// The newest sample of each server that has one, by key. A low-power
+// screen draws no trend, so it keeps none.
+function samplesOf(screen: AnyScreen): [number, ServerSample][] {
+  if (!isPrivate(screen) || screen.display.low_power) return [];
+  return screen.servers.flatMap((s): [number, ServerSample][] => (s.latest ? [[s.key, s.latest]] : []));
+}
 
 export type ScreenState = {
   // The display's data: what the server rendered, then what the stream
@@ -41,6 +53,8 @@ export type ScreenState = {
   // The newest response times of each monitor by key, oldest first, from
   // the stream's check results (token displays). Bounded.
   latencies: ReadonlyMap<number, readonly number[]>;
+  // Each server's recent CPU use, by key (token displays).
+  cpuHistory: ReadonlyMap<number, readonly number[]>;
 };
 
 export type ScreenOptions = {
@@ -62,13 +76,18 @@ export type ScreenOptions = {
 // it. When the backend's version changes the page loads again, so a
 // screen runs the code of the latest deploy. Every timer, request and
 // stream ends with the effect, and the only state that grows with time,
-// the response times, is bounded.
+// the response times and CPU use, is bounded.
 export function useScreen(source: ScreenSource, initial: AnyScreen, options: ScreenOptions = {}): ScreenState {
   const [screen, setScreen] = useState(initial);
   const [gone, setGone] = useState(false);
   const [live, setLive] = useState(false);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const [latencies, setLatencies] = useState<ReadonlyMap<number, readonly number[]>>(() => new Map());
+  const [cpuHistory, setCpuHistory] = useState<ReadonlyMap<number, readonly number[]>>(() =>
+    samplesOf(initial).reduce((h, [key, sample]) => pushHistory(h, key, sample.cpu_percent), new Map()),
+  );
+  // When each server's newest sample in cpuHistory was taken.
+  const sampled = useRef(new Map(samplesOf(initial).map(([key, sample]) => [key, sample.checked_at])));
   const current = useRef(initial);
   const version = useRef<string | null>(null);
   const key = source.kind === "public" ? `p:${source.slug}` : `t:${source.token}`;
@@ -76,7 +95,16 @@ export function useScreen(source: ScreenSource, initial: AnyScreen, options: Scr
 
   const update = useEffectEvent((next: AnyScreen) => {
     // New contents give the keys new meanings: start the history afresh.
-    if (next.display.updated_at !== current.current.display.updated_at) setLatencies(new Map());
+    if (next.display.updated_at !== current.current.display.updated_at) {
+      setLatencies(new Map());
+      setCpuHistory(new Map());
+      sampled.current.clear();
+    }
+    for (const [key, sample] of samplesOf(next)) {
+      if (sampled.current.get(key) === sample.checked_at) continue;
+      sampled.current.set(key, sample.checked_at);
+      setCpuHistory((h) => pushHistory(h, key, sample.cpu_percent));
+    }
     current.current = next;
     setScreen(next);
   });
@@ -173,6 +201,22 @@ export function useScreen(source: ScreenSource, initial: AnyScreen, options: Scr
       return reading;
     };
 
+    // Reads the data again for what a server event doesn't carry, such as
+    // its metrics and when it was last seen.
+    let lastServerRead = 0;
+    let serverTimer: number | undefined;
+    const readServers = () => {
+      if (serverTimer !== undefined) return;
+      serverTimer = window.setTimeout(
+        () => {
+          serverTimer = undefined;
+          lastServerRead = Date.now();
+          void reload();
+        },
+        Math.max(0, lastServerRead + SERVER_READ_MS - Date.now()),
+      );
+    };
+
     const close = () => {
       if (!es) return;
       es.close();
@@ -229,6 +273,7 @@ export function useScreen(source: ScreenSource, initial: AnyScreen, options: Scr
         stream.addEventListener(name, (e) => {
           heard();
           received(name, (e as MessageEvent<string>).data);
+          if (name === "server" || name === "server_sample") readServers();
         });
       }
       stream.addEventListener("notices", () => {
@@ -270,6 +315,7 @@ export function useScreen(source: ScreenSource, initial: AnyScreen, options: Scr
       stopped = true;
       window.clearTimeout(retryTimer);
       window.clearTimeout(pollTimer);
+      window.clearTimeout(serverTimer);
       window.clearInterval(watchTimer);
       window.clearInterval(resyncTimer);
       for (const abort of aborts) abort.abort();
@@ -278,5 +324,5 @@ export function useScreen(source: ScreenSource, initial: AnyScreen, options: Scr
     };
   }, [key, lowPower]);
 
-  return { screen, gone, live, checkedAt, latencies };
+  return { screen, gone, live, checkedAt, latencies, cpuHistory };
 }

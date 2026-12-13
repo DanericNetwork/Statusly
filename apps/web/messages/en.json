@@ -197,7 +197,8 @@
     "displayNameTooLong": "Use at most 100 characters.",
     "dimTimeInvalid": "Use a time such as 22:00.",
     "dimSameTime": "End at another time than the start.",
-    "slugReserved": "This address is taken by the screen links. Use another one."
+    "slugReserved": "This address is taken by the screen links. Use another one.",
+    "templateNeedsToken": "The server wall shows internal metrics, so it needs a display with token access."
   },
   "LinkRequest": {
     "email": "Email",
@@ -1800,7 +1801,8 @@
     },
     "server_wall": {
       "name": "Server wall",
-      "description": "One tile per server with its CPU, memory and disk use."
+      "description": "One tile per server with its CPU, memory and disk use.",
+      "tokenOnly": "Only for displays with token access: server metrics are internal."
     },
     "incident_focus": {
       "name": "Incident focus",
@@ -2140,7 +2142,13 @@
     "since": "for {duration}",
     "more": "{count, plural, one {# more} other {# more}}",
     "maintenanceUntil": "In progress until {time}",
-    "maintenanceFrom": "Scheduled {from} – {to}"
+    "maintenanceFrom": "Scheduled {from} – {to}",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "disk": "Disk",
+    "lastSeen": "last seen {duration} ago",
+    "noMetrics": "No metrics",
+    "load": "Load {load}"
   },
   "ScreenLinks": {
     "publicLink": "Public link",

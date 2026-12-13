@@ -197,7 +197,8 @@
     "displayNameTooLong": "Gebruik maximaal 100 tekens.",
     "dimTimeInvalid": "Gebruik een tijd zoals 22:00.",
     "dimSameTime": "Kies een eindtijd die anders is dan de begintijd.",
-    "slugReserved": "Dit adres is gereserveerd voor de schermlinks. Gebruik een ander."
+    "slugReserved": "Dit adres is gereserveerd voor de schermlinks. Gebruik een ander.",
+    "templateNeedsToken": "De serverwand toont interne meetgegevens en heeft daarom een scherm met tokentoegang nodig."
   },
   "LinkRequest": {
     "email": "E-mail",
@@ -1800,7 +1801,8 @@
     },
     "server_wall": {
       "name": "Serverwand",
-      "description": "Een tegel per server met het gebruik van CPU, geheugen en schijf."
+      "description": "Een tegel per server met het gebruik van CPU, geheugen en schijf.",
+      "tokenOnly": "Alleen voor schermen met tokentoegang: servergegevens zijn intern."
     },
     "incident_focus": {
       "name": "Storingsfocus",
@@ -2140,7 +2142,13 @@
     "since": "al {duration}",
     "more": "{count, plural, one {nog #} other {nog #}}",
     "maintenanceUntil": "Bezig tot {time}",
-    "maintenanceFrom": "Gepland {from} – {to}"
+    "maintenanceFrom": "Gepland {from} – {to}",
+    "cpu": "Processor",
+    "memory": "Geheugen",
+    "disk": "Schijf",
+    "lastSeen": "{duration} geleden voor het laatst gezien",
+    "noMetrics": "Geen meetgegevens",
+    "load": "Belasting {load}"
   },
   "ScreenLinks": {
     "publicLink": "Openbare link",

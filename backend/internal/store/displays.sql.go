@@ -525,6 +525,56 @@ func (q *Queries) ListDisplayMonitorStates(ctx context.Context, displayID int64)
 	return items, nil
 }
 
+const listDisplayServerMonitors = `-- name: ListDisplayServerMonitors :many
+SELECT ds.agent_id, m.id AS monitor_id, m.name, m.status
+FROM display_servers ds
+JOIN monitors m ON m.host_of_agent = ds.agent_id
+    OR (m.type <> $1
+        AND EXISTS (SELECT 1 FROM monitor_locations l WHERE l.monitor_id = m.id AND l.location = ds.agent_id::text))
+WHERE ds.display_id = $2
+ORDER BY ds.agent_id, lower(m.name), m.id
+`
+
+type ListDisplayServerMonitorsParams struct {
+	ServerType string
+	DisplayID  int64
+}
+
+type ListDisplayServerMonitorsRow struct {
+	AgentID   int64
+	MonitorID int64
+	Name      string
+	Status    string
+}
+
+// The monitors of each server on a display: those that run on its agent,
+// and the one that checks its host from outside. The server monitor itself
+// is left out: the server's metrics stand for it.
+func (q *Queries) ListDisplayServerMonitors(ctx context.Context, arg ListDisplayServerMonitorsParams) ([]ListDisplayServerMonitorsRow, error) {
+	rows, err := q.db.Query(ctx, listDisplayServerMonitors, arg.ServerType, arg.DisplayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDisplayServerMonitorsRow
+	for rows.Next() {
+		var i ListDisplayServerMonitorsRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.MonitorID,
+			&i.Name,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDisplayServerStates = `-- name: ListDisplayServerStates :many
 SELECT ds.agent_id, a.name AS agent_name, a.status AS agent_status
 FROM display_servers ds

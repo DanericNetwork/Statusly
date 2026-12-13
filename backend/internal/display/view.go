@@ -153,6 +153,17 @@ type PrivateScreenServer struct {
 	Arch       string                `json:"arch"`
 	Latest     *monitor.ServerSample `json:"latest"`
 	Breaches   []servercheck.Breach  `json:"breaches"`
+	// Thresholds are the server monitor's, null without one.
+	Thresholds *monitor.ServerThresholds `json:"thresholds"`
+	// Monitors are those of the server: the ones that run on its agent and
+	// the one that checks its host.
+	Monitors []ScreenServerMonitor `json:"monitors"`
+}
+
+// ScreenServerMonitor is a monitor of a server.
+type ScreenServerMonitor struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 // internal reports whether a display's data may show internal details.
@@ -263,8 +274,22 @@ func (s *Service) privateScreen(ctx context.Context, row store.Display) (Private
 	if err != nil {
 		return PrivateScreen{}, err
 	}
+	monitorRows, err := s.q.ListDisplayServerMonitors(ctx, store.ListDisplayServerMonitorsParams{
+		DisplayID: row.ID, ServerType: servercheck.Type,
+	})
+	if err != nil {
+		return PrivateScreen{}, fmt.Errorf("list display server monitors: %w", err)
+	}
+	monitors := map[int64][]ScreenServerMonitor{}
+	for _, m := range monitorRows {
+		monitors[m.AgentID] = append(monitors[m.AgentID], ScreenServerMonitor{Name: m.Name, Status: m.Status})
+	}
 	for i, srv := range servers {
-		out.Servers = append(out.Servers, privateServer(i, srv, details))
+		server := privateServer(i, srv, details)
+		if of := monitors[srv.AgentID]; of != nil {
+			server.Monitors = of
+		}
+		out.Servers = append(out.Servers, server)
 	}
 	return out, nil
 }
@@ -272,12 +297,14 @@ func (s *Service) privateScreen(ctx context.Context, row store.Display) (Private
 // privateServer is a server of a token display: its name and status, and
 // its host and metrics when details has them.
 func privateServer(key int, srv store.ListDisplayServerStatesRow, details map[int64]monitor.Server) PrivateScreenServer {
-	out := PrivateScreenServer{Key: key, Name: srv.AgentName, Status: srv.AgentStatus, Breaches: []servercheck.Breach{}}
+	out := PrivateScreenServer{Key: key, Name: srv.AgentName, Status: srv.AgentStatus,
+		Breaches: []servercheck.Breach{}, Monitors: []ScreenServerMonitor{}}
 	d, ok := details[srv.AgentID]
 	if !ok {
 		return out
 	}
 	out.LastSeenAt, out.Hostname, out.OS, out.Arch, out.Latest = d.LastSeenAt, d.Hostname, d.OS, d.Arch, d.Latest
+	out.Thresholds = d.Thresholds
 	if d.Breaches != nil {
 		out.Breaches = d.Breaches
 	}

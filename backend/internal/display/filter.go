@@ -9,6 +9,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/events"
+	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
 // The events of a display's stream, after "hello":
@@ -20,8 +21,9 @@ import (
 //   - check (token displays only): a check result of a monitor at one
 //     location. {key, location, checked_at, status, latency_ms, message,
 //     maintenance, monitor_down}.
-//   - server_sample (token displays only): a server sent new metrics; the
-//     screen reads them with the data. {key, checked_at}.
+//   - server_sample (token displays only): a server sent new metrics, or,
+//     on a server wall, a monitor of it changed status; the screen reads
+//     the data again. {key, checked_at}.
 //   - notices: an incident or a maintenance window changed; the screen
 //     reads the data again for its incidents and maintenance. {}.
 //   - changed: the display changed or the token was revoked; the stream
@@ -49,6 +51,9 @@ type filter struct {
 	// serverMonitors gives the server key of each server monitor, for
 	// token displays.
 	serverMonitors map[int64]int
+	// onServers gives a server key of each monitor of a server, for a
+	// server wall, which shows them.
+	onServers map[int64]int
 }
 
 // newFilter reads the keys of an opened display's monitors and servers,
@@ -57,6 +62,7 @@ func (s *Service) newFilter(ctx context.Context, o opened) (*filter, error) {
 	f := &filter{
 		displayID: o.row.ID, tokenID: o.tokenID, internal: internal(o.row),
 		monitors: map[int64]int{}, agents: map[int64]int{}, serverMonitors: map[int64]int{},
+		onServers: map[int64]int{},
 	}
 	groups, err := s.q.ListDisplayGroups(ctx, o.row.ID)
 	if err != nil {
@@ -76,6 +82,17 @@ func (s *Service) newFilter(ctx context.Context, o opened) (*filter, error) {
 	}
 	if !f.internal || len(servers) == 0 {
 		return f, nil
+	}
+	if Template(o.row.Template) == TemplateServerWall {
+		rows, err := s.q.ListDisplayServerMonitors(ctx, store.ListDisplayServerMonitorsParams{
+			DisplayID: o.row.ID, ServerType: servercheck.Type,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list display server monitors: %w", err)
+		}
+		for _, r := range rows {
+			f.onServers[r.MonitorID] = f.agents[r.AgentID]
+		}
 	}
 	monitors, err := s.q.ListServerMonitorsOnAgents(ctx, servercheck.Type)
 	if err != nil {
@@ -183,6 +200,12 @@ func (f *filter) apply(n events.Notification) (name string, data []byte, end boo
 		var m monitorNotice
 		if json.Unmarshal([]byte(n.Payload), &m) != nil {
 			return "", nil, false
+		}
+		// A server wall shows a server's monitors, not the display's: the
+		// screen reads the server's data again.
+		if key, ok := f.onServers[m.MonitorID]; ok {
+			name, v = "server_sample", sampleEvent{Key: key, CheckedAt: m.At}
+			break
 		}
 		key, ok := f.monitors[m.MonitorID]
 		if !ok {

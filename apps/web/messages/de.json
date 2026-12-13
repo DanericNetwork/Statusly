@@ -197,7 +197,8 @@
     "displayNameTooLong": "Verwende höchstens 100 Zeichen.",
     "dimTimeInvalid": "Verwende eine Uhrzeit wie 22:00.",
     "dimSameTime": "Wähle ein anderes Ende als den Beginn.",
-    "slugReserved": "Diese Adresse ist für die Bildschirm-Links reserviert. Verwende eine andere."
+    "slugReserved": "Diese Adresse ist für die Bildschirm-Links reserviert. Verwende eine andere.",
+    "templateNeedsToken": "Die Serverwand zeigt interne Messwerte und braucht deshalb eine Anzeige mit Token-Zugang."
   },
   "LinkRequest": {
     "email": "E-Mail",
@@ -1800,7 +1801,8 @@
     },
     "server_wall": {
       "name": "Serverwand",
-      "description": "Eine Kachel pro Server mit der Auslastung von CPU, Arbeitsspeicher und Festplatte."
+      "description": "Eine Kachel pro Server mit der Auslastung von CPU, Arbeitsspeicher und Festplatte.",
+      "tokenOnly": "Nur für Anzeigen mit Token-Zugang: Serverwerte sind intern."
     },
     "incident_focus": {
       "name": "Störungsfokus",
@@ -2140,7 +2142,13 @@
     "since": "seit {duration}",
     "more": "{count, plural, one {# weiterer} other {# weitere}}",
     "maintenanceUntil": "Läuft bis {time}",
-    "maintenanceFrom": "Geplant {from} – {to}"
+    "maintenanceFrom": "Geplant {from} – {to}",
+    "cpu": "CPU",
+    "memory": "Speicher",
+    "disk": "Platte",
+    "lastSeen": "zuletzt vor {duration} gesehen",
+    "noMetrics": "Keine Messwerte",
+    "load": "Last {load}"
   },
   "ScreenLinks": {
     "publicLink": "Öffentlicher Link",

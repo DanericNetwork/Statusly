@@ -206,3 +206,15 @@ SELECT DISTINCT ON (incident_id) incident_id, status, message, created_at
 FROM incident_updates
 WHERE incident_id = ANY(sqlc.arg(incident_ids)::bigint[])
 ORDER BY incident_id, created_at DESC, id DESC;
+
+-- name: ListDisplayServerMonitors :many
+-- The monitors of each server on a display: those that run on its agent,
+-- and the one that checks its host from outside. The server monitor itself
+-- is left out: the server's metrics stand for it.
+SELECT ds.agent_id, m.id AS monitor_id, m.name, m.status
+FROM display_servers ds
+JOIN monitors m ON m.host_of_agent = ds.agent_id
+    OR (m.type <> sqlc.arg(server_type)
+        AND EXISTS (SELECT 1 FROM monitor_locations l WHERE l.monitor_id = m.id AND l.location = ds.agent_id::text))
+WHERE ds.display_id = sqlc.arg(display_id)
+ORDER BY ds.agent_id, lower(m.name), m.id;

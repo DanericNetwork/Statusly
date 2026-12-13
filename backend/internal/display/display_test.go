@@ -211,12 +211,12 @@ func TestCreateUpdateDelete(t *testing.T) {
 	}
 
 	got = b.do(http.MethodPatch, path(d.ID, ""), map[string]any{
-		"template": "server_wall", "access": "public", "theme": "light", "low_power": true, "pixel_shift": false,
+		"template": "incident_focus", "access": "public", "theme": "light", "low_power": true, "pixel_shift": false,
 		"dim_schedule": map[string]string{"start": "22:00", "end": "07:00", "time_zone": "Europe/Amsterdam"},
 	})
 	want(t, got, http.StatusOK)
 	d = displayOf(t, got)
-	if d.Template != "server_wall" || d.Access != "public" || d.Theme != "light" || !d.LowPower || d.PixelShift {
+	if d.Template != "incident_focus" || d.Access != "public" || d.Theme != "light" || !d.LowPower || d.PixelShift {
 		t.Errorf("updated = %+v", d)
 	}
 	if d.DimSchedule == nil || *d.DimSchedule != (DimSchedule{Start: "22:00", End: "07:00", TimeZone: "Europe/Amsterdam"}) {
@@ -226,7 +226,7 @@ func TestCreateUpdateDelete(t *testing.T) {
 	// A field left out keeps its value; the schedule too.
 	got = b.do(http.MethodPatch, path(d.ID, ""), map[string]any{"name": "Hall"})
 	want(t, got, http.StatusOK)
-	if d = displayOf(t, got); d.Name != "Hall" || d.DimSchedule == nil || d.Template != "server_wall" {
+	if d = displayOf(t, got); d.Name != "Hall" || d.DimSchedule == nil || d.Template != "incident_focus" {
 		t.Errorf("after rename = %+v", d)
 	}
 

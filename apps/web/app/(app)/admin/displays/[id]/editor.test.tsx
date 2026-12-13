@@ -150,6 +150,22 @@ describe("DisplayEditor", () => {
     expect(screen.getByText("core")).toBeInTheDocument();
   });
 
+  it("does not offer a public display the server wall, and refuses one made public", async () => {
+    const calls = mockBackend();
+    const { user } = renderWithProviders(<DisplayEditor id="1" />);
+
+    await user.click(await screen.findByRole("tab", { name: "Appearance" }));
+    await user.click(screen.getByRole("radio", { name: /Server wall/ }));
+    await user.click(screen.getByRole("tab", { name: "General" }));
+    await user.click(screen.getByRole("radio", { name: /Public/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/needs a display with token access\./)).toBeVisible();
+    expect(screen.getByRole("radio", { name: /Server wall/ })).toBeDisabled();
+    expect(screen.getByText(/server metrics are internal/)).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+  });
+
   it("says when the display doesn't exist", async () => {
     mockBackend();
     renderWithProviders(<DisplayEditor id="abc" />);

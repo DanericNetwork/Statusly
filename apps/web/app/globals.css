@@ -311,6 +311,11 @@
   font-size: 1em;
   font-size: clamp(10px, min(16cqh, 6.5cqw), 140px);
 }
+/* A server wall's tile holds more lines than an overview's. */
+.wall-tile-body {
+  font-size: 1em;
+  font-size: clamp(8px, min(7.5cqh, 6cqw), 80px);
+}
 /* Data older than it should be: dimmed and grey, so a frozen screen is
    obvious from across the room. */
 .screen[data-stale] .screen-body {

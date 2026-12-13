@@ -7,19 +7,26 @@ import type { ComponentType } from "react";
 
 import { useScreen, type ScreenOptions } from "@/hooks/use-screen";
 import type { DisplayTemplate } from "@/lib/displays";
-import type { AnyScreen, ScreenSource } from "@/lib/screens";
+import { isPrivate, type AnyScreen, type ScreenSource } from "@/lib/screens";
+import { wallStatus } from "@/lib/server-wall";
 
 import { Overview } from "./overview";
+import { ServerWall } from "./server-wall";
 import { ScreenShell } from "./screen-shell";
 
 // What a template renders inside the shell.
-export type TemplateProps = { screen: AnyScreen; latencies: ReadonlyMap<number, readonly number[]> };
+export type TemplateProps = {
+  screen: AnyScreen;
+  latencies: ReadonlyMap<number, readonly number[]>;
+  // Each server's recent CPU use, by key.
+  cpuHistory: ReadonlyMap<number, readonly number[]>;
+};
 
-// The body of each template. Server wall and incident focus show the
-// overview until they have their own.
+// The body of each template. Incident focus shows the overview until it
+// has its own.
 const TEMPLATES: Record<DisplayTemplate, ComponentType<TemplateProps>> = {
   overview: Overview,
-  server_wall: Overview,
+  server_wall: ServerWall,
   incident_focus: Overview,
 };
 
@@ -27,17 +34,21 @@ const TEMPLATES: Record<DisplayTemplate, ComponentType<TemplateProps>> = {
 // its stream, for weeks on end: the shell (status banner, clock, last
 // update, stale marker) around the display's template.
 export function DisplayScreen({ source, initial, options }: { source: ScreenSource; initial: AnyScreen; options?: ScreenOptions }) {
-  const { screen, gone, live, checkedAt, latencies } = useScreen(source, initial, options);
+  const { screen, gone, live, checkedAt, latencies, cpuHistory } = useScreen(source, initial, options);
   const theme = screen.display.theme;
-  const Template = TEMPLATES[screen.display.template as DisplayTemplate] ?? Overview;
+  // A server wall shows internal metrics, so a public display has none to
+  // show and gets the overview.
+  const wall = screen.display.template === "server_wall" && isPrivate(screen) ? screen : null;
+  const Template =
+    screen.display.template === "server_wall" && !wall ? Overview : (TEMPLATES[screen.display.template as DisplayTemplate] ?? Overview);
 
   return (
     <div className={cn(theme, "screen-root bg-background text-foreground")} data-theme={theme}>
       {gone ? (
         <Gone />
       ) : (
-        <ScreenShell screen={screen} live={live} checkedAt={checkedAt}>
-          <Template screen={screen} latencies={latencies} />
+        <ScreenShell screen={wall ? { ...wall, status: wallStatus(wall) } : screen} live={live} checkedAt={checkedAt}>
+          <Template screen={screen} latencies={latencies} cpuHistory={cpuHistory} />
         </ScreenShell>
       )}
     </div>

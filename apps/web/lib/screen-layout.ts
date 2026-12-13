@@ -80,15 +80,15 @@ export type Grid = { columns: number; rows: number };
 // cells in a box of width × height with the biggest tiles: every tile on
 // the screen, none scrolled away. Big tiles need two columns, so a screen
 // with any has at least two.
-export function fitGrid(small: number, big: number, width: number, height: number): Grid {
+export function fitGrid(small: number, big: number, width: number, height: number, aspect = TILE_ASPECT): Grid {
   const cells = small + 4 * big;
   if (cells === 0 || width <= 0 || height <= 0) return { columns: 1, rows: 1 };
   let best: Grid = { columns: Math.max(1, big > 0 ? 2 : 1), rows: 1 };
   let bestSize = -1;
   for (let columns = big > 0 ? 2 : 1; columns <= Math.max(cells, 2); columns++) {
     const rows = rowsFor(small, big, columns);
-    // The tile's height, as wide as TILE_ASPECT allows.
-    const size = Math.min(width / columns / TILE_ASPECT, height / rows);
+    // The tile's height, as wide as its aspect allows.
+    const size = Math.min(width / columns / aspect, height / rows);
     if (size > bestSize) {
       bestSize = size;
       best = { columns, rows };

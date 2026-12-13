@@ -113,6 +113,10 @@ export const displaySchema = z
     dim_time_zone: z.string(),
   })
   .superRefine((v, ctx) => {
+    // The server wall shows internal metrics.
+    if (v.template === "server_wall" && v.access === "public") {
+      ctx.addIssue({ code: "custom", path: ["template"], message: "templateNeedsToken" });
+    }
     if (!v.dim) return;
     if (!CLOCK_PATTERN.test(v.dim_start)) ctx.addIssue({ code: "custom", path: ["dim_start"], message: "dimTimeInvalid" });
     if (!CLOCK_PATTERN.test(v.dim_end)) ctx.addIssue({ code: "custom", path: ["dim_end"], message: "dimTimeInvalid" });

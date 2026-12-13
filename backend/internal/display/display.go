@@ -48,7 +48,8 @@ type Template string
 const (
 	// TemplateOverview shows every monitor and server at a glance.
 	TemplateOverview Template = "overview"
-	// TemplateServerWall shows the servers with their resource use.
+	// TemplateServerWall shows the servers with their resource use. Those
+	// are internal, so only a display that asks for a token may use it.
 	TemplateServerWall Template = "server_wall"
 	// TemplateIncidentFocus stays calm while all is well and puts what is
 	// down front and centre.
@@ -271,6 +272,9 @@ func validate(v values) map[string]string {
 	}
 	if !slices.Contains(Templates, v.template) {
 		fields["template"] = "Choose one of: " + join(Templates) + "."
+	}
+	if v.template == TemplateServerWall && v.access == accessPublic {
+		fields["template"] = "The server wall shows internal metrics, so it needs a display with token access."
 	}
 	if !slices.Contains(Access, v.access) {
 		fields["access"] = "Choose one of: " + join(Access) + "."

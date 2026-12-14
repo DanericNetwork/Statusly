@@ -44,7 +44,15 @@ function mockBackend(answer: "ok" | "invalid" = "ok") {
       const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
       if (url === "/api/auth/csrf") return json(200, { csrf_token: "csrf" });
       if (url === "/api/agents") return json(200, { agents: [{ id: 3, name: "Frankfurt", status: "online", last_seen_at: null }] });
-      if (url === "/api/monitors") return json(200, { monitors: [{ id: 1, name: "Website" }, { id: 2, name: "API" }] });
+      if (url === "/api/monitors") {
+        return json(200, {
+          monitors: [
+            { id: 1, name: "Website", type: "http", config: { url: "https://acme.example" }, tags: ["web"] },
+            { id: 2, name: "API", type: "http", config: { url: "https://api.acme.example" }, tags: ["backend"] },
+            { id: 3, name: "Database", type: "tcp", config: { host: "db.internal", port: 5432 }, tags: ["backend"] },
+          ],
+        });
+      }
       if (answer === "invalid") {
         return json(422, { error: "Check the fields.", fields: { starts_at: "Pick a start in the future.", locations: "Unknown agent." } });
       }
@@ -137,6 +145,36 @@ describe("WindowDialog", () => {
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(writes(calls)[0].body).toMatchObject({ locations: ["3"] });
+  });
+
+  it("finds monitors and agents by search, and keeps a ticked one the search hides", async () => {
+    const calls = mockBackend();
+    const { user, onSaved } = open(null);
+
+    await user.type(screen.getByLabelText("Title"), "Backend upgrade");
+    const search = await screen.findByRole("textbox", { name: "Search monitors" });
+    // By tag.
+    await user.type(search, "backend");
+    expect(screen.queryByLabelText("Website")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("API"));
+    // By target.
+    await user.clear(search);
+    await user.type(search, "db.internal{Enter}");
+    expect(screen.queryByLabelText("API")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Database"));
+    await user.clear(search);
+    await user.type(search, "nothing like it");
+    expect(screen.getByText("No monitors match.")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Search agents" }), "frank");
+    expect(screen.queryByLabelText(/This server/)).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Frankfurt/));
+
+    // Enter in a search didn't submit the window.
+    expect(writes(calls)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Add window" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({ monitor_ids: [2, 3], locations: ["3"] });
   });
 
   it("puts the backend's field errors on the fields shown", async () => {

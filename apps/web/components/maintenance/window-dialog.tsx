@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { SearchIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, FormProvider, useForm, useFormContext, useWatch } from "react-hook-form";
@@ -8,10 +9,12 @@ import { toast } from "sonner";
 
 import { useErrorText } from "@/components/form-field";
 import { NumberField, SelectField, SwitchField, TextareaField, TextInputField } from "@/components/monitors/fields";
+import { monitorType } from "@/components/monitors/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAgentSummaries, useLocationName } from "@/hooks/use-agent-summaries";
@@ -150,13 +153,25 @@ export function WindowForm({ window, locations, onSaved }: Pick<Props, "window" 
             loading={monitors === null}
             failed={monitors === "failed"}
             empty={t("noMonitors")}
-            options={Array.isArray(monitors) ? monitors.map((m) => ({ value: m.id, label: m.name })) : []}
+            search={t("searchMonitors")}
+            noMatch={t("noMonitorsMatch")}
+            options={
+              Array.isArray(monitors)
+                ? monitors.map((m) => ({
+                    value: m.id,
+                    label: m.name,
+                    keywords: [monitorType(m.type)?.target(m.config) ?? "", ...m.tags],
+                  }))
+                : []
+            }
           />
           <PickerField
             name="locations"
             legend={t("agents")}
             description={t("agentsDescription")}
             empty={t("noAgents")}
+            search={t("searchAgents")}
+            noMatch={t("noAgentsMatch")}
             options={locations.map((l) => ({
               value: l.location,
               label: locationName(l.location),
@@ -221,14 +236,19 @@ function WeekdaysField() {
   );
 }
 
-type Option<V> = { value: V; label: string; hint?: string };
+// What a picker shows per monitor or agent. The search matches the label
+// and the keywords (a monitor's target and tags), not the hint.
+type Option<V> = { value: V; label: string; hint?: string; keywords?: string[] };
 
-// A checkbox per monitor or agent.
+// A checkbox per monitor or agent, with a search above them. A ticked one
+// the search hides stays ticked.
 function PickerField<V extends number | string>({
   name,
   legend,
   description,
   empty,
+  search,
+  noMatch,
   options,
   loading = false,
   failed = false,
@@ -237,6 +257,8 @@ function PickerField<V extends number | string>({
   legend: string;
   description: string;
   empty: string;
+  search: string;
+  noMatch: string;
   options: Option<V>[];
   loading?: boolean;
   failed?: boolean;
@@ -244,6 +266,12 @@ function PickerField<V extends number | string>({
   const t = useTranslations("MaintenanceDialog");
   const errorText = useErrorText();
   const { control } = useFormContext<MaintenanceValues>();
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const shown =
+    needle === ""
+      ? options
+      : options.filter((o) => [o.label, ...(o.keywords ?? [])].some((text) => text.toLowerCase().includes(needle)));
 
   return (
     <FieldSet>
@@ -261,8 +289,23 @@ function PickerField<V extends number | string>({
               {failed && <p className="text-sm text-muted-foreground">{t("monitorsFailed")}</p>}
               {!loading && !failed && options.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
               {options.length > 0 && (
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    // Enter in a text field would submit the whole window.
+                    onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                    placeholder={search}
+                    aria-label={search}
+                    className="pl-8"
+                  />
+                </div>
+              )}
+              {options.length > 0 && shown.length === 0 && <p className="text-sm text-muted-foreground">{noMatch}</p>}
+              {shown.length > 0 && (
                 <FieldGroup data-slot="checkbox-group" className="max-h-48 gap-3 overflow-y-auto">
-                  {options.map((o) => {
+                  {shown.map((o) => {
                     const id = `${name}-${o.value}`;
                     return (
                       <Field key={o.value} orientation="horizontal">

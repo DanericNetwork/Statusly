@@ -66,6 +66,9 @@ export type UptimeHour = { at: string; checks: number; up: number };
 export type MonitorSummary = {
   id: number;
   name: string;
+  // The address an http monitor checks, without sign-in details, query and
+  // fragment: what a status page shows. null for other types.
+  url: string | null;
   status: MonitorStatus;
   status_since: string;
   uptime_24h: number | null;

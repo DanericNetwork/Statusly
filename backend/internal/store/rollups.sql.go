@@ -321,6 +321,8 @@ const monitorSummary = `-- name: MonitorSummary :many
 SELECT
     m.id,
     m.name,
+    m.type,
+    m.config,
     m.status,
     m.status_since,
     coalesce(h.checks, 0)::bigint AS hour_checks,
@@ -363,6 +365,8 @@ type MonitorSummaryParams struct {
 type MonitorSummaryRow struct {
 	ID            int64
 	Name          string
+	Type          string
+	Config        []byte
 	Status        string
 	StatusSince   time.Time
 	HourChecks    int64
@@ -393,6 +397,8 @@ func (q *Queries) MonitorSummary(ctx context.Context, arg MonitorSummaryParams) 
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Type,
+			&i.Config,
 			&i.Status,
 			&i.StatusSince,
 			&i.HourChecks,

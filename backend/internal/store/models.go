@@ -485,6 +485,7 @@ type StatusPageMonitor struct {
 	MonitorID    int64
 	DisplayName  *string
 	Position     int32
+	ShowUrl      bool
 }
 
 type TransferCode struct {

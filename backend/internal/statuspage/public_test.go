@@ -154,7 +154,7 @@ func TestPublicPage(t *testing.T) {
 	for _, g := range groups {
 		wantKeys(t, "a group", g, "name", "monitors")
 		for _, m := range g.(map[string]any)["monitors"].([]any) {
-			wantKeys(t, "a monitor", m, "name", "status", "incident_impact", "uptime", "latency_ms", "days")
+			wantKeys(t, "a monitor", m, "name", "url", "status", "incident_impact", "uptime", "latency_ms", "days")
 			for _, d := range m.(map[string]any)["days"].([]any) {
 				wantKeys(t, "a day", d, "at", "checks", "up", "latency_ms", "incidents")
 			}

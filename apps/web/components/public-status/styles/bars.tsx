@@ -10,7 +10,7 @@ import type { PublicDay, PublicMonitor } from "@/lib/public-status";
 
 import type { StyleProps } from ".";
 import { IMPACT_TONES } from "../impact";
-import { Groups, IncidentMark, MaintenanceMark, useUptimeFormat } from "./shared";
+import { Groups, IncidentMark, MaintenanceMark, useUptimeFormat, MonitorName } from "./shared";
 
 // The default style: the groups one under the other, each monitor a row
 // with its status, uptime and a bar per day of history.
@@ -53,7 +53,7 @@ function MonitorRow({
     <li className="sl-monitor flex flex-col gap-3 p-4" data-status={monitor.status}>
       <div className="flex items-center gap-3">
         <StatusDot className="sl-status-dot" status={monitor.status} label={t(`monitor.${monitor.status}`)} />
-        <span className="sl-monitor-name min-w-0 truncate font-medium">{monitor.name}</span>
+        <MonitorName monitor={monitor} className="sl-monitor-name min-w-0 truncate font-medium" />
         <IncidentMark monitor={monitor} />
         <MaintenanceMark monitor={monitor} />
         <span className="flex-1" />

@@ -561,7 +561,9 @@ func (im *importer) pages(ctx context.Context, doc Document) error {
 							fmt.Sprintf("No monitor has the ref %q, so the page leaves it out.", pm.Monitor))
 						continue
 					}
-					groups[gi].Monitors = append(groups[gi].Monitors, statuspage.LayoutMonitor{MonitorID: id, DisplayName: pm.DisplayName})
+					groups[gi].Monitors = append(groups[gi].Monitors, statuspage.LayoutMonitor{
+						MonitorID: id, DisplayName: pm.DisplayName, ShowURL: pm.ShowURL,
+					})
 					index[gi] = append(index[gi], mi)
 				}
 			}
@@ -624,10 +626,11 @@ func (im *importer) pageState(ctx context.Context, q *store.Queries, id int64) (
 		Group   string
 		Monitor *int64
 		Display *string
+		ShowURL *bool
 	}
 	entries := make([]entry, len(layout))
 	for i, l := range layout {
-		entries[i] = entry{l.GroupName, l.MonitorID, l.DisplayName}
+		entries[i] = entry{l.GroupName, l.MonitorID, l.DisplayName, l.ShowUrl}
 	}
 	return canonical([]any{
 		row.Slug, row.Title, row.Description, row.Style, row.AccentColor, row.Theme, row.ShowUptime,

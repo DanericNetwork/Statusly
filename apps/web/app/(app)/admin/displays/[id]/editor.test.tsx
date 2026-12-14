@@ -30,7 +30,7 @@ const TV: Display = {
 };
 
 function summary(id: number, name: string): MonitorSummary {
-  return { id, name, status: "up", status_since: "2026-12-01T10:00:00Z", uptime_24h: 100, uptime_30d: 100, last_check: null, uptime_bar: [] };
+  return { id, name, status: "up", url: null, status_since: "2026-12-01T10:00:00Z", uptime_24h: 100, uptime_30d: 100, last_check: null, uptime_bar: [] };
 }
 
 const AGENTS = [

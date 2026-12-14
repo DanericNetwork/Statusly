@@ -137,7 +137,8 @@
                   "required": ["monitor"],
                   "properties": {
                     "monitor": { "type": "string", "description": "The monitor's ref." },
-                    "display_name": { "type": "string", "minLength": 1, "description": "Replaces the monitor's name on this page." }
+                    "display_name": { "type": "string", "minLength": 1, "description": "Replaces the monitor's name on this page." },
+                    "show_url": { "type": "boolean", "description": "Shows the URL an http monitor checks, without sign-in details, query and fragment. Off when left out." }
                   }
                 }
               }

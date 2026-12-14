@@ -44,7 +44,7 @@ function summary(m: Monitor, latency: number | null): MonitorSummary {
     id: m.id,
     name: m.name,
     status: m.status,
-    status_since: m.status_since,
+    url: null, status_since: m.status_since,
     uptime_24h: 100,
     uptime_30d: 100,
     last_check: latency === null ? null : { checked_at: new Date().toISOString(), status: "up", latency_ms: latency, message: "status 200" },

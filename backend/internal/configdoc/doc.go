@@ -95,10 +95,11 @@ type Group struct {
 }
 
 // PageMonitor is a monitor on a page, by ref. DisplayName replaces its
-// name there.
+// name there, and ShowURL shows the address it checks.
 type PageMonitor struct {
 	Monitor     string  `json:"monitor"`
 	DisplayName *string `json:"display_name,omitempty"`
+	ShowURL     bool    `json:"show_url,omitempty"`
 }
 
 // Channel is a notification channel.

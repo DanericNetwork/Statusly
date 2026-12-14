@@ -1,10 +1,10 @@
 // The layout as the editor holds it: groups with a key of their own, for
 // React and drag and drop, and each monitor's display name as typed ("" for
-// the monitor's own name). Every change returns a new layout.
+// the monitor's own name) and whether its URL shows. Every change returns a new layout.
 
 import type { LayoutInput, PageGroup } from "@/lib/status-pages";
 
-export type LayoutMonitor = { monitor_id: number; display_name: string; monitor_name: string };
+export type LayoutMonitor = { monitor_id: number; display_name: string; show_url: boolean; monitor_name: string };
 export type LayoutGroup = { key: string; name: string; monitors: LayoutMonitor[] };
 export type Layout = LayoutGroup[];
 
@@ -24,16 +24,23 @@ export function toLayout(groups: PageGroup[], keys: readonly string[] = []): Lay
     monitors: g.monitors.map((m) => ({
       monitor_id: m.monitor_id,
       display_name: m.display_name ?? "",
+      show_url: m.show_url ?? false,
       monitor_name: m.monitor_name,
     })),
   }));
 }
 
 // The body of PUT …/layout. An empty display name uses the monitor's own.
+// show_url is sent only when on: a display's contents, edited with the same
+// layout, have no such setting.
 export function toLayoutInput(layout: Layout): LayoutInput {
   return layout.map((g) => ({
     name: g.name.trim(),
-    monitors: g.monitors.map((m) => ({ monitor_id: m.monitor_id, display_name: m.display_name.trim() || null })),
+    monitors: g.monitors.map((m) => ({
+      monitor_id: m.monitor_id,
+      display_name: m.display_name.trim() || null,
+      ...(m.show_url && { show_url: true }),
+    })),
   }));
 }
 
@@ -82,7 +89,7 @@ export function addMonitors(layout: Layout, key: string, monitors: readonly { id
   const onPage = monitorIds(layout);
   const added = monitors
     .filter((m) => !onPage.has(m.id))
-    .map((m) => ({ monitor_id: m.id, display_name: "", monitor_name: m.name }));
+    .map((m) => ({ monitor_id: m.id, display_name: "", show_url: false, monitor_name: m.name }));
   return updateGroupMonitors(layout, key, (list) => [...list, ...added]);
 }
 
@@ -90,6 +97,15 @@ export function updateMonitor(layout: Layout, monitorId: number, displayName: st
   return layout.map((g) =>
     g.monitors.some((m) => m.monitor_id === monitorId)
       ? { ...g, monitors: g.monitors.map((m) => (m.monitor_id === monitorId ? { ...m, display_name: displayName } : m)) }
+      : g,
+  );
+}
+
+// Turns a monitor's URL on the page on or off.
+export function setShowURL(layout: Layout, monitorId: number, showURL: boolean): Layout {
+  return layout.map((g) =>
+    g.monitors.some((m) => m.monitor_id === monitorId)
+      ? { ...g, monitors: g.monitors.map((m) => (m.monitor_id === monitorId ? { ...m, show_url: showURL } : m)) }
       : g,
   );
 }

@@ -48,11 +48,11 @@ const PAGE: PublishedStatusPage = {
     {
       name: "Websites",
       monitors: [
-        { name: "Customer portal", status: "up", incident_impact: null, uptime: 83.333, latency_ms: null, days: days() },
+        { name: "Customer portal", status: "up", url: null, incident_impact: null, uptime: 83.333, latency_ms: null, days: days() },
         {
           name: "Docs",
           status: "up",
-          incident_impact: null,
+          url: null, incident_impact: null,
           uptime: null,
           latency_ms: null,
           days: days().map((d) => ({ ...d, checks: 0, up: 0, incidents: [] })),

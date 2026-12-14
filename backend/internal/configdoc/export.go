@@ -266,7 +266,8 @@ func (c *catalog) layout(ctx context.Context, q *store.Queries, pageID int64) ([
 			continue
 		}
 		g := &groups[len(groups)-1]
-		g.Monitors = append(g.Monitors, PageMonitor{Monitor: c.monitorRef[*row.MonitorID], DisplayName: row.DisplayName})
+		g.Monitors = append(g.Monitors, PageMonitor{Monitor: c.monitorRef[*row.MonitorID], DisplayName: row.DisplayName,
+			ShowURL: row.ShowUrl != nil && *row.ShowUrl})
 	}
 	return groups, nil
 }

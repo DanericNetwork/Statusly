@@ -25,6 +25,8 @@ export type PublicDay = { at: string; checks: number; up: number; latency_ms: nu
 export type PublicMonitor = {
   // The page's display name, or the monitor's name when none is set.
   name: string;
+  // The address the monitor checks; null unless the page shows it.
+  url: string | null;
   status: MonitorStatus;
   // The worst impact of the page's open incidents that affect the monitor,
   // or null.

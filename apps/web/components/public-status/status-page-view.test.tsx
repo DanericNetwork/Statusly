@@ -62,7 +62,7 @@ const PAGE: PublicStatusPage = {
           // response times on day 85.
           name: "Customer portal",
           status: "up",
-          incident_impact: null,
+          url: null, incident_impact: null,
           uptime: 97.5,
           latency_ms: 120,
           days: history((i) =>
@@ -72,7 +72,7 @@ const PAGE: PublicStatusPage = {
         {
           name: "API",
           status: "down",
-          incident_impact: "major",
+          url: null, incident_impact: "major",
           uptime: 50,
           latency_ms: 300,
           days: history((i) => (i < 88 ? none : { checks: 4, up: i === 89 ? 0 : 4, latency_ms: 300 })),
@@ -81,7 +81,7 @@ const PAGE: PublicStatusPage = {
     },
     {
       name: "",
-      monitors: [{ name: "Legacy", status: "maintenance", incident_impact: null, uptime: null, latency_ms: null, days: history(() => none) }],
+      monitors: [{ name: "Legacy", status: "maintenance", url: null, incident_impact: null, uptime: null, latency_ms: null, days: history(() => none) }],
     },
   ],
 };
@@ -101,6 +101,12 @@ describe("StatusPageView", () => {
       expect(screen.getByText("Customer portal")).toBeInTheDocument();
       expect(screen.queryByText(/uptime|in 30 days/)).not.toBeInTheDocument();
       expect(screen.queryByText(/avg\./)).not.toBeInTheDocument();
+    });
+
+    it("links a monitor's URL under its name when the page shows it", () => {
+      const groups = [{ name: "", monitors: [{ ...PAGE.groups[0].monitors[0], url: "https://example.com/health" }] }];
+      renderWithProviders(<StatusPageView page={{ ...PAGE, style, groups }} />);
+      expect(screen.getByRole("link", { name: "https://example.com/health" })).toHaveAttribute("href", "https://example.com/health");
     });
 
     it("puts the header and footer HTML in their wrappers as it is", () => {
@@ -212,13 +218,13 @@ describe("StatusPageView", () => {
             {
               name: "Portal",
               status: "up",
-              incident_impact: null,
+              url: null, incident_impact: null,
               uptime: 50,
               latency_ms: null,
               // All down for 60 days, then all up.
               days: history((i) => ({ checks: 10, up: i < 60 ? 0 : 10, latency_ms: null })),
             },
-            { name: "Legacy", status: "paused", incident_impact: null, uptime: null, latency_ms: null, days: history(() => none) },
+            { name: "Legacy", status: "paused", url: null, incident_impact: null, uptime: null, latency_ms: null, days: history(() => none) },
           ],
         },
       ],

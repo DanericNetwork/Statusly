@@ -41,6 +41,7 @@ type LayoutGroup struct {
 type LayoutMonitor struct {
 	MonitorID   int64
 	DisplayName *string
+	ShowURL     bool
 }
 
 // DefaultSettings are the settings of a new page the file says nothing

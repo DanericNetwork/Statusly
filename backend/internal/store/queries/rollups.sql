@@ -124,6 +124,8 @@ ORDER BY checked_at;
 SELECT
     m.id,
     m.name,
+    m.type,
+    m.config,
     m.status,
     m.status_since,
     coalesce(h.checks, 0)::bigint AS hour_checks,

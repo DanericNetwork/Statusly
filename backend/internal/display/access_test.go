@@ -148,7 +148,7 @@ func TestPublicScreenShape(t *testing.T) {
 		want(t, got, http.StatusOK)
 		wantKeys(t, p, got.body, "display", "status", "groups", "servers", "incidents", "maintenance")
 		wantKeys(t, p+" display", got.body["display"], "slug", "name", "template", "access", "theme",
-			"low_power", "pixel_shift", "dim_schedule", "updated_at")
+			"low_power", "pixel_shift", "dim_schedule", "alert", "alert_repeat_minutes", "updated_at")
 		group := first(t, got.body["groups"])
 		wantKeys(t, p+" group", group, "name", "monitors")
 		if name := group.(map[string]any)["name"]; name != "Core" {

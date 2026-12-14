@@ -48,13 +48,17 @@ type ScreenSettings struct {
 	LowPower    bool         `json:"low_power"`
 	PixelShift  bool         `json:"pixel_shift"`
 	DimSchedule *DimSchedule `json:"dim_schedule"`
-	UpdatedAt   time.Time    `json:"updated_at"`
+	// Alert and AlertRepeatMinutes are Display's.
+	Alert              string    `json:"alert"`
+	AlertRepeatMinutes int32     `json:"alert_repeat_minutes"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 func settingsFrom(row store.Display) ScreenSettings {
 	return ScreenSettings{
 		Slug: row.Slug, Name: row.Name, Template: row.Template, Access: row.Access, Theme: row.Theme,
 		LowPower: row.LowPower, PixelShift: row.PixelShift, DimSchedule: scheduleFrom(row), UpdatedAt: row.UpdatedAt,
+		Alert: row.Alert, AlertRepeatMinutes: row.AlertRepeatMinutes,
 	}
 }
 

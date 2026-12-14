@@ -67,12 +67,20 @@ var Access = []string{"public", "token"}
 // unattended on one screen, so there is no "follow the system".
 var Themes = []string{"dark", "light"}
 
+// Alerts are how a display draws attention to a monitor that goes down or a
+// server that goes offline.
+var Alerts = []string{"off", "pulse", "banner"}
+
+// maxAlertRepeat is the longest an alert waits to play again, in minutes.
+const maxAlertRepeat = 1440
+
 // Defaults: a new display asks for a token, so it isn't public before it is
 // meant to be, is dark, as most office screens look best that way, and
 // shifts its pixels to spare the screen.
 const (
 	defaultAccess = "token"
 	defaultTheme  = "dark"
+	defaultAlert  = "off"
 )
 
 // slugPattern is lower-case letters, digits and hyphens, starting and
@@ -131,23 +139,28 @@ type DimSchedule struct {
 // Display is a display as the API returns it. DimSchedule is nil when the
 // display never dims.
 type Display struct {
-	ID          int64        `json:"id"`
-	Slug        string       `json:"slug"`
-	Name        string       `json:"name"`
-	Template    string       `json:"template"`
-	Access      string       `json:"access"`
-	Theme       string       `json:"theme"`
-	LowPower    bool         `json:"low_power"`
-	PixelShift  bool         `json:"pixel_shift"`
-	DimSchedule *DimSchedule `json:"dim_schedule"`
-	CreatedAt   time.Time    `json:"created_at"`
-	UpdatedAt   time.Time    `json:"updated_at"`
+	ID         int64  `json:"id"`
+	Slug       string `json:"slug"`
+	Name       string `json:"name"`
+	Template   string `json:"template"`
+	Access     string `json:"access"`
+	Theme      string `json:"theme"`
+	LowPower   bool   `json:"low_power"`
+	PixelShift bool   `json:"pixel_shift"`
+	Alert      string `json:"alert"`
+	// AlertRepeatMinutes is how often an alert plays again while its
+	// problem lasts; 0 never.
+	AlertRepeatMinutes int32        `json:"alert_repeat_minutes"`
+	DimSchedule        *DimSchedule `json:"dim_schedule"`
+	CreatedAt          time.Time    `json:"created_at"`
+	UpdatedAt          time.Time    `json:"updated_at"`
 }
 
 func displayFrom(row store.Display) Display {
 	return Display{
 		ID: row.ID, Slug: row.Slug, Name: row.Name, Template: row.Template, Access: row.Access, Theme: row.Theme,
 		LowPower: row.LowPower, PixelShift: row.PixelShift, DimSchedule: scheduleFrom(row),
+		Alert: row.Alert, AlertRepeatMinutes: row.AlertRepeatMinutes,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -179,14 +192,16 @@ func (o *optionalSchedule) UnmarshalJSON(b []byte) error {
 // input is a POST or PATCH body. A missing field keeps its current value
 // (PATCH) or gets its default (POST).
 type input struct {
-	Slug        *string          `json:"slug"`
-	Name        *string          `json:"name"`
-	Template    *string          `json:"template"`
-	Access      *string          `json:"access"`
-	Theme       *string          `json:"theme"`
-	LowPower    *bool            `json:"low_power"`
-	PixelShift  *bool            `json:"pixel_shift"`
-	DimSchedule optionalSchedule `json:"dim_schedule"`
+	Slug               *string          `json:"slug"`
+	Name               *string          `json:"name"`
+	Template           *string          `json:"template"`
+	Access             *string          `json:"access"`
+	Theme              *string          `json:"theme"`
+	LowPower           *bool            `json:"low_power"`
+	PixelShift         *bool            `json:"pixel_shift"`
+	Alert              *string          `json:"alert"`
+	AlertRepeatMinutes *int32           `json:"alert_repeat_minutes"`
+	DimSchedule        optionalSchedule `json:"dim_schedule"`
 }
 
 // empty reports whether in changes nothing.
@@ -196,24 +211,27 @@ func (in input) empty() bool {
 
 // values are a display's editable settings. dim is nil when it never dims.
 type values struct {
-	slug       string
-	name       string
-	template   Template
-	access     string
-	theme      string
-	lowPower   bool
-	pixelShift bool
-	dim        *DimSchedule
+	slug        string
+	name        string
+	template    Template
+	access      string
+	theme       string
+	lowPower    bool
+	pixelShift  bool
+	alert       string
+	alertRepeat int32
+	dim         *DimSchedule
 }
 
 func defaults() values {
-	return values{template: Templates[0], access: defaultAccess, theme: defaultTheme, pixelShift: true}
+	return values{template: Templates[0], access: defaultAccess, theme: defaultTheme, pixelShift: true, alert: defaultAlert}
 }
 
 func valuesFrom(row store.Display) values {
 	return values{
 		slug: row.Slug, name: row.Name, template: Template(row.Template), access: row.Access, theme: row.Theme,
 		lowPower: row.LowPower, pixelShift: row.PixelShift, dim: scheduleFrom(row),
+		alert: row.Alert, alertRepeat: row.AlertRepeatMinutes,
 	}
 }
 
@@ -240,6 +258,10 @@ func (v *values) apply(in input) {
 	setString(&v.theme, in.Theme)
 	setBool(&v.lowPower, in.LowPower)
 	setBool(&v.pixelShift, in.PixelShift)
+	setString(&v.alert, in.Alert)
+	if in.AlertRepeatMinutes != nil {
+		v.alertRepeat = *in.AlertRepeatMinutes
+	}
 	if in.DimSchedule.set {
 		v.dim = nil
 		if s := in.DimSchedule.value; s != nil {
@@ -267,6 +289,12 @@ func validate(v values) map[string]string {
 	}
 	if !slices.Contains(Themes, v.theme) {
 		fields["theme"] = "Choose one of: " + join(Themes) + "."
+	}
+	if !slices.Contains(Alerts, v.alert) {
+		fields["alert"] = "Choose one of: " + join(Alerts) + "."
+	}
+	if v.alertRepeat < 0 || v.alertRepeat > maxAlertRepeat {
+		fields["alert_repeat_minutes"] = "Use a number of minutes from 0 to " + strconv.Itoa(maxAlertRepeat) + "."
 	}
 	if v.dim != nil {
 		checkSchedule(fields, *v.dim)
@@ -389,7 +417,7 @@ func (s *Service) create(ctx context.Context, v values) (store.Display, error) {
 	start, end, zone := schedule(v)
 	row, err := s.q.CreateDisplay(ctx, store.CreateDisplayParams{
 		Slug: v.slug, Name: v.name, Template: string(v.template), Access: v.access, Theme: v.theme,
-		LowPower: v.lowPower, PixelShift: v.pixelShift, DimStart: start, DimEnd: end, DimTimeZone: zone, Now: s.now(),
+		LowPower: v.lowPower, PixelShift: v.pixelShift, Alert: v.alert, AlertRepeatMinutes: v.alertRepeat, DimStart: start, DimEnd: end, DimTimeZone: zone, Now: s.now(),
 	})
 	return row, slugTaken(err)
 }
@@ -416,7 +444,7 @@ func (s *Service) update(ctx context.Context, id int64, in input) (store.Display
 		start, end, zone := schedule(v)
 		row, err = q.UpdateDisplay(ctx, store.UpdateDisplayParams{
 			ID: id, Slug: v.slug, Name: v.name, Template: string(v.template), Access: v.access, Theme: v.theme,
-			LowPower: v.lowPower, PixelShift: v.pixelShift, DimStart: start, DimEnd: end, DimTimeZone: zone, Now: s.now(),
+			LowPower: v.lowPower, PixelShift: v.pixelShift, Alert: v.alert, AlertRepeatMinutes: v.alertRepeat, DimStart: start, DimEnd: end, DimTimeZone: zone, Now: s.now(),
 		})
 		if err != nil {
 			return err

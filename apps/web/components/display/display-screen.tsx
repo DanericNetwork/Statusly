@@ -13,6 +13,7 @@ import { wallStatus } from "@/lib/server-wall";
 
 import { IncidentFocus } from "./incident-focus";
 import { Overview } from "./overview";
+import { ScreenAlert } from "./screen-alert";
 import { ServerWall } from "./server-wall";
 import { ScreenShell } from "./screen-shell";
 
@@ -43,6 +44,7 @@ export function DisplayScreen({ source, initial, options }: { source: ScreenSour
   ) : (
     <ScreenRoot theme={screen.display.theme}>
       <DisplayView screen={screen} live={live} checkedAt={checkedAt} latencies={latencies} cpuHistory={cpuHistory} />
+      <ScreenAlert screens={[screen]} memory={`display.${screen.display.slug}`} />
     </ScreenRoot>
   );
 }

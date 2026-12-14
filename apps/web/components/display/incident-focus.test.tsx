@@ -45,7 +45,7 @@ function focus(monitors: PrivateScreenMonitor[], over: Partial<PrivateScreen> = 
       access: "token",
       theme: "dark",
       low_power: false,
-      pixel_shift: false,
+      pixel_shift: false, alert: "off", alert_repeat_minutes: 0,
       dim_schedule: null,
       updated_at: ago(600),
     },

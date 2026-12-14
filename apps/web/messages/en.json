@@ -1760,7 +1760,17 @@
     "allServersAdded": "Every server is on this display already.",
     "moveUp": "Move {name} up",
     "moveDown": "Move {name} down",
-    "removeServer": "Remove {name} from the display"
+    "removeServer": "Remove {name} from the display",
+    "alert": "Outage alert",
+    "alertDescription": "Draws attention when a monitor goes down or a server goes offline. There is no sound.",
+    "alerts": {
+      "off": "Off",
+      "pulse": "Red pulse around the edge",
+      "banner": "Full-screen banner for a few seconds"
+    },
+    "alertRepeat": "Repeat while it lasts",
+    "alertRepeatNever": "Never",
+    "alertRepeatEvery": "Every {count, plural, one {minute} other {# minutes}}"
   },
   "Displays": {
     "title": "Displays",
@@ -2162,7 +2172,10 @@
     },
     "rotationAt": "Display {at} of {count}",
     "rotationHeld": "Held on display {at} of {count}: a problem",
-    "rotationEmpty": "This rotation has no displays to show yet."
+    "rotationEmpty": "This rotation has no displays to show yet.",
+    "alertMonitor": "{name} is down",
+    "alertServer": "{name} is offline",
+    "alertMore": "and {count} more"
   },
   "ScreenLinks": {
     "publicLink": "Public link",

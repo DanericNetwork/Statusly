@@ -19,7 +19,7 @@ function display(slug: string, name: string, template = "overview"): PublicScree
       access: "public",
       theme: "dark",
       low_power: false,
-      pixel_shift: false,
+      pixel_shift: false, alert: "off", alert_repeat_minutes: 0,
       dim_schedule: null,
       updated_at: UPDATED,
     },

@@ -11,7 +11,7 @@ const SCREEN: PublicScreen = {
     access: "public",
     theme: "dark",
     low_power: false,
-    pixel_shift: false,
+    pixel_shift: false, alert: "off", alert_repeat_minutes: 0,
     dim_schedule: null,
     updated_at: "2026-12-13T10:00:00Z",
   },

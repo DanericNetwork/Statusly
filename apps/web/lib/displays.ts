@@ -29,6 +29,11 @@ export const ACCESS = ["token", "public"] as const;
 export type DisplayAccess = (typeof ACCESS)[number];
 
 export const DISPLAY_THEMES = ["dark", "light"] as const;
+// How a display draws attention to a new outage.
+export const DISPLAY_ALERTS = ["off", "pulse", "banner"] as const;
+export type DisplayAlert = (typeof DISPLAY_ALERTS)[number];
+// The repeat intervals the editor offers, in minutes; 0 never repeats.
+export const ALERT_REPEATS = [0, 1, 5, 15, 30, 60];
 export type DisplayTheme = (typeof DISPLAY_THEMES)[number];
 
 // Matches the backend's limits in internal/display.
@@ -49,6 +54,9 @@ export type Display = {
   theme: DisplayTheme;
   low_power: boolean;
   pixel_shift: boolean;
+  alert: DisplayAlert;
+  // 0 never repeats.
+  alert_repeat_minutes: number;
   /** null when the display never dims. */
   dim_schedule: DimSchedule | null;
   created_at: string;
@@ -70,6 +78,9 @@ export type DisplayInput = Partial<{
   theme: DisplayTheme;
   low_power: boolean;
   pixel_shift: boolean;
+  alert: DisplayAlert;
+  // 0 never repeats.
+  alert_repeat_minutes: number;
   dim_schedule: DimSchedule | null;
 }>;
 
@@ -110,6 +121,9 @@ export const displaySchema = z
     theme: z.enum(DISPLAY_THEMES),
     low_power: z.boolean(),
     pixel_shift: z.boolean(),
+    alert: z.enum(DISPLAY_ALERTS),
+    // A number of minutes, as the select holds it.
+    alert_repeat_minutes: z.string(),
     dim: z.boolean(),
     dim_start: z.string(),
     dim_end: z.string(),
@@ -139,6 +153,8 @@ export const SERVER_FIELDS: Record<string, keyof DisplayValues> = {
   theme: "theme",
   low_power: "low_power",
   pixel_shift: "pixel_shift",
+  alert: "alert",
+  alert_repeat_minutes: "alert_repeat_minutes",
   "dim_schedule.start": "dim_start",
   "dim_schedule.end": "dim_end",
   "dim_schedule.time_zone": "dim_time_zone",
@@ -159,6 +175,8 @@ export function valuesFrom(display: Display): DisplayValues {
     theme: display.theme,
     low_power: display.low_power,
     pixel_shift: display.pixel_shift,
+    alert: display.alert,
+    alert_repeat_minutes: String(display.alert_repeat_minutes),
     dim: dim !== null,
     dim_start: dim?.start ?? "22:00",
     dim_end: dim?.end ?? "07:00",
@@ -176,6 +194,8 @@ export function inputFrom(v: DisplayValues): DisplayInput {
     theme: v.theme,
     low_power: v.low_power,
     pixel_shift: v.pixel_shift,
+    alert: v.alert,
+    alert_repeat_minutes: Number(v.alert_repeat_minutes),
     dim_schedule: v.dim ? { start: v.dim_start, end: v.dim_end, time_zone: v.dim_time_zone } : null,
   };
 }

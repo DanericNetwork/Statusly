@@ -244,7 +244,7 @@ func (q *Queries) GetRotationForUpdate(ctx context.Context, id int64) (DisplayRo
 }
 
 const listRotationItems = `-- name: ListRotationItems :many
-SELECT i.seconds, displays.id, displays.slug, displays.name, displays.template, displays.access, displays.theme, displays.low_power, displays.pixel_shift, displays.dim_start, displays.dim_end, displays.dim_time_zone, displays.created_at, displays.updated_at
+SELECT i.seconds, displays.id, displays.slug, displays.name, displays.template, displays.access, displays.theme, displays.low_power, displays.pixel_shift, displays.dim_start, displays.dim_end, displays.dim_time_zone, displays.created_at, displays.updated_at, displays.alert, displays.alert_repeat_minutes
 FROM display_rotation_items i
 JOIN displays ON displays.id = i.display_id
 WHERE i.rotation_id = $1
@@ -281,6 +281,8 @@ func (q *Queries) ListRotationItems(ctx context.Context, rotationID int64) ([]Li
 			&i.Display.DimTimeZone,
 			&i.Display.CreatedAt,
 			&i.Display.UpdatedAt,
+			&i.Display.Alert,
+			&i.Display.AlertRepeatMinutes,
 		); err != nil {
 			return nil, err
 		}

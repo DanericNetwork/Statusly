@@ -1760,7 +1760,17 @@
     "allServersAdded": "Alle Server sind schon auf diesem Display.",
     "moveUp": "{name} nach oben",
     "moveDown": "{name} nach unten",
-    "removeServer": "{name} vom Display entfernen"
+    "removeServer": "{name} vom Display entfernen",
+    "alert": "Ausfallalarm",
+    "alertDescription": "Macht aufmerksam, wenn ein Monitor ausfällt oder ein Server offline geht. Ohne Ton.",
+    "alerts": {
+      "off": "Aus",
+      "pulse": "Rotes Pulsieren am Rand",
+      "banner": "Bildschirmfüllendes Banner für einige Sekunden"
+    },
+    "alertRepeat": "Wiederholen, solange er andauert",
+    "alertRepeatNever": "Nie",
+    "alertRepeatEvery": "{count, plural, one {Jede Minute} other {Alle # Minuten}}"
   },
   "Displays": {
     "title": "Displays",
@@ -2162,7 +2172,10 @@
     },
     "rotationAt": "Anzeige {at} von {count}",
     "rotationHeld": "Bleibt auf Anzeige {at} von {count}: ein Problem",
-    "rotationEmpty": "Diese Rotation hat noch keine Anzeigen."
+    "rotationEmpty": "Diese Rotation hat noch keine Anzeigen.",
+    "alertMonitor": "{name} ist ausgefallen",
+    "alertServer": "{name} ist offline",
+    "alertMore": "und {count} weitere"
   },
   "ScreenLinks": {
     "publicLink": "Öffentlicher Link",

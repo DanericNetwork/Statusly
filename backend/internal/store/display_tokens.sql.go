@@ -78,7 +78,7 @@ func (q *Queries) DeleteDisplayToken(ctx context.Context, arg DeleteDisplayToken
 }
 
 const getDisplayByToken = `-- name: GetDisplayByToken :one
-SELECT displays.id, displays.slug, displays.name, displays.template, displays.access, displays.theme, displays.low_power, displays.pixel_shift, displays.dim_start, displays.dim_end, displays.dim_time_zone, displays.created_at, displays.updated_at, t.id AS token_id
+SELECT displays.id, displays.slug, displays.name, displays.template, displays.access, displays.theme, displays.low_power, displays.pixel_shift, displays.dim_start, displays.dim_end, displays.dim_time_zone, displays.created_at, displays.updated_at, displays.alert, displays.alert_repeat_minutes, t.id AS token_id
 FROM display_tokens t
 JOIN displays ON displays.id = t.display_id
 WHERE t.token_hash = $1
@@ -107,6 +107,8 @@ func (q *Queries) GetDisplayByToken(ctx context.Context, tokenHash []byte) (GetD
 		&i.Display.DimTimeZone,
 		&i.Display.CreatedAt,
 		&i.Display.UpdatedAt,
+		&i.Display.Alert,
+		&i.Display.AlertRepeatMinutes,
 		&i.TokenID,
 	)
 	return i, err

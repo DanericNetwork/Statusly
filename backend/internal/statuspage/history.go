@@ -70,12 +70,15 @@ func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.unlocked(w, r, row) {
+		return
+	}
 	h, err := s.publicHistory(r.Context(), row, num)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", publicCacheControl)
+	w.Header().Set("Cache-Control", dataCacheControl(row))
 	writeJSON(w, http.StatusOK, map[string]PublicHistory{"history": h})
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
+	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
 )
 
 var (
@@ -663,7 +664,10 @@ func reseal(ctx context.Context, tx pgx.Tx, src Source, c *Contents) error {
 	if err := resealMonitors(ctx, tx, src, c.Secrets.Monitors); err != nil {
 		return err
 	}
-	return resealChannels(ctx, tx, src, c.Secrets.Channels)
+	if err := resealChannels(ctx, tx, src, c.Secrets.Channels); err != nil {
+		return err
+	}
+	return resealStatusPagePasswords(ctx, tx, src, c.Secrets.StatusPagePasswords)
 }
 
 func sortedKeys(m map[string]json.RawMessage) []string {
@@ -782,6 +786,39 @@ func resealChannels(ctx context.Context, tx pgx.Tx, src Source, secrets []Channe
 	}
 	if len(byID) > 0 {
 		return damaged("secrets for %d notification channels that aren't in the file", len(byID))
+	}
+	return nil
+}
+
+func resealStatusPagePasswords(ctx context.Context, tx pgx.Tx, src Source, secrets []StatusPagePasswordSecret) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM status_page_passwords ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("read status page passwords: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return fmt.Errorf("read status page passwords: %w", err)
+	}
+	byID := make(map[int64]string, len(secrets))
+	for _, s := range secrets {
+		byID[s.ID] = s.Password
+	}
+	for _, id := range ids {
+		plain, ok := byID[id]
+		delete(byID, id)
+		if !ok || plain == "" {
+			return damaged("status page password %d: no value for it", id)
+		}
+		ct, err := src.Box.Encrypt([]byte(plain), statuspage.PasswordContext)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE status_page_passwords SET password = $2 WHERE id = $1`, id, ct); err != nil {
+			return fmt.Errorf("status page password %d: %w", id, err)
+		}
+	}
+	if len(byID) > 0 {
+		return damaged("secrets for %d status page passwords that aren't in the file", len(byID))
 	}
 	return nil
 }

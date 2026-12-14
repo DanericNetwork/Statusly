@@ -105,9 +105,37 @@ export function publicStatusUrl(slug: string): string {
 }
 
 // Reads a published page in the browser; 404 (an ApiError) for a draft
-// or an unknown slug.
+// or an unknown slug, 401 for a protected page the visitor hasn't unlocked.
 export async function fetchPublishedStatusPage(slug: string): Promise<PublishedStatusPage> {
   return (await request<{ status_page: PublishedStatusPage }>("GET", publicStatusUrl(slug))).status_page;
+}
+
+// What a visitor sees of a password-protected page before unlocking it:
+// enough to recognise it, nothing of its status.
+export type LockedStatusPage = Pick<PublishedStatusPage, "title" | "theme" | "accent_color" | "logo_url" | "favicon_url">;
+
+// The backend's error code for a protected page without access.
+export const PASSWORD_REQUIRED = "password_required";
+
+// Unlocks a protected page in the browser: the backend sets an access
+// cookie. A wrong password is a 422 (code "wrong_password"), too many
+// tries a 429.
+export async function unlockStatusPage(slug: string, password: string): Promise<void> {
+  await request<null>("POST", `${publicStatusUrl(slug)}/unlock`, {}, { password });
+}
+
+// The cookies that give access to protected pages, one per page.
+const ACCESS_COOKIE = /^(__Host-)?statusly_status_\d+$/;
+
+// The visitor's access cookies of a Cookie header, as a Cookie header of
+// their own, or undefined without any. The server passes only these on to
+// the backend, never another cookie such as the session.
+export function accessCookies(cookie: string | null): string | undefined {
+  const kept = (cookie ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => ACCESS_COOKIE.test(part.slice(0, part.indexOf("="))));
+  return kept.length > 0 ? kept.join("; ") : undefined;
 }
 
 // One entry of a page's history: a resolved incident or a finished

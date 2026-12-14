@@ -26,6 +26,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
+	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
 )
 
 // Options holds what the checks need besides the database.
@@ -109,7 +110,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) (Report, error) 
 
 	c := checker{tx: tx, opts: opts}
 	for _, f := range []func(context.Context) (Result, error){
-		c.keyCheck, c.settings, c.channels, c.monitors, c.setupToken,
+		c.keyCheck, c.settings, c.channels, c.monitors, c.statusPagePasswords, c.setupToken,
 	} {
 		res, err := f(ctx)
 		if err != nil {
@@ -278,6 +279,30 @@ func (c checker) monitors(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("read monitors: %w", err)
 	}
 	res.Summary = count(n, "monitor checked", "monitors checked")
+	return res, nil
+}
+
+func (c checker) statusPagePasswords(ctx context.Context) (Result, error) {
+	res := Result{Name: "status page passwords"}
+	rows, err := c.tx.Query(ctx, `SELECT pw.id, pw.label, p.slug, pw.password
+		FROM status_page_passwords pw JOIN status_pages p ON p.id = pw.status_page_id ORDER BY pw.id`)
+	if err != nil {
+		return Result{}, fmt.Errorf("read status page passwords: %w", err)
+	}
+	n := 0
+	var id int64
+	var label, slug, sealed string
+	_, err = pgx.ForEachRow(rows, []any{&id, &label, &slug, &sealed}, func() error {
+		n++
+		if _, err := c.opts.Box.Decrypt(sealed, statuspage.PasswordContext); err != nil {
+			res.Problems = append(res.Problems, fmt.Sprintf("status page %s, password %d (%s): %v", slug, id, label, err))
+		}
+		return nil
+	})
+	if err != nil {
+		return Result{}, fmt.Errorf("read status page passwords: %w", err)
+	}
+	res.Summary = count(n, "password checked", "passwords checked")
 	return res, nil
 }
 

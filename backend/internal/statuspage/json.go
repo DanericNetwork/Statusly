@@ -11,9 +11,10 @@ import (
 const maxBody = 256 << 10
 
 // apiError is the API error format: {"error": "message"}, plus "fields" for
-// validation errors per field.
+// validation errors per field and "code" where a client tells cases apart.
 type apiError struct {
 	Error  string            `json:"error"`
+	Code   string            `json:"code,omitempty"`
 	Fields map[string]string `json:"fields,omitempty"`
 }
 

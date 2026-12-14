@@ -77,16 +77,24 @@ func externalResources(allow bool) string {
 }
 
 // serveCustomCSS answers with a published page's custom CSS; an empty
-// stylesheet when it has none, so a stale link does no harm.
+// stylesheet when it has none, so a stale link does no harm. A protected
+// page's needs access, and isn't kept by a shared cache.
 func (s *Service) serveCustomCSS(w http.ResponseWriter, r *http.Request) {
 	row, ok := s.published(w, r)
 	if !ok {
 		return
 	}
+	if !s.unlocked(w, r, row) {
+		return
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/css; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(row.CustomCss)))
-	h.Set("Cache-Control", customCSSCacheControl)
+	if row.PasswordProtected {
+		h.Set("Cache-Control", "private, no-store")
+	} else {
+		h.Set("Cache-Control", customCSSCacheControl)
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {

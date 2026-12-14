@@ -18,7 +18,9 @@ const REFRESH_MS = 30_000;
 // A published page as the server rendered it, kept up to date in the
 // browser. A hidden tab doesn't refresh, and catches up once shown. A
 // failed refresh keeps what the page shows; a page taken down meanwhile
-// (404) is rendered again by the server, which then shows it as not found.
+// (404) is rendered again by the server, which then shows it as not found,
+// and so is a page that now needs a password (401), which then shows its
+// lock screen.
 export function PublicStatus({ slug, initial, fetchedAt }: { slug: string; initial: PublishedStatusPage; fetchedAt: string }) {
   const t = useTranslations("PublicStatus");
   const format = useFormatter();
@@ -47,7 +49,7 @@ export function PublicStatus({ slug, initial, fetchedAt }: { slug: string; initi
         const page = await fetchPublishedStatusPage(slug);
         if (active) setData({ page, at: new Date().toISOString() });
       } catch (err) {
-        if (active && err instanceof ApiError && err.status === 404) router.refresh();
+        if (active && err instanceof ApiError && (err.status === 404 || err.status === 401)) router.refresh();
       }
     }
     function onVisible() {

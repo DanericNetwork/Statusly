@@ -50,12 +50,13 @@ import { CustomHtmlTab } from "./custom-html-tab";
 import { ImageField } from "./image-field";
 import { LayoutEditor } from "./layout-editor";
 import { sameLayout, toLayout, toLayoutInput, type Layout } from "./layout-state";
+import { PagePasswords } from "./passwords";
 import { Preview } from "./preview";
 
 type Loaded = { page: StatusPage; groups: PageGroup[]; monitors: MonitorSummary[] };
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "failed" } | ({ kind: "ready" } & Loaded);
 
-type Tab = "general" | "appearance" | "html" | "css" | "layout";
+type Tab = "general" | "access" | "appearance" | "html" | "css" | "layout";
 
 // The tab each form field is on, to open the one with a problem.
 const FIELD_TABS: Record<keyof StatusPageValues, Tab> = {
@@ -64,6 +65,7 @@ const FIELD_TABS: Record<keyof StatusPageValues, Tab> = {
   description: "general",
   published: "general",
   noindex: "general",
+  password_protected: "access",
   style: "appearance",
   theme: "appearance",
   accent_color: "appearance",
@@ -253,8 +255,9 @@ function EditorForm({ initialPage, initialGroups, monitors }: { initialPage: Sta
         <FormProvider {...form}>
           <form id={formId} onSubmit={form.handleSubmit(submit, showFirstError)} noValidate className="min-w-0">
             <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-6">
-              <TabsList>
-                {(["general", "appearance", "html", "css", "layout"] as const).map((name) => (
+              {/* Six tabs don't fit beside the preview on every screen, so they wrap. */}
+              <TabsList className="flex-wrap">
+                {(["general", "access", "appearance", "html", "css", "layout"] as const).map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {t(`tabs.${name}`)}
                     {errorTabs.has(name) && (
@@ -265,6 +268,9 @@ function EditorForm({ initialPage, initialGroups, monitors }: { initialPage: Sta
               </TabsList>
               <TabsContent value="general" forceMount className="data-[state=inactive]:hidden">
                 <GeneralTab page={page} onPageChange={setPage} slug={values.slug} />
+              </TabsContent>
+              <TabsContent value="access" forceMount className="data-[state=inactive]:hidden">
+                <AccessTab page={page} />
               </TabsContent>
               <TabsContent value="appearance" forceMount className="data-[state=inactive]:hidden">
                 <AppearanceTab />
@@ -313,6 +319,22 @@ function GeneralTab({ page, onPageChange, slug }: { page: StatusPage; onPageChan
           <SwitchField name="noindex" label={t("noindex")} description={t("noindexDescription")} />
         </FieldGroup>
       </FieldSet>
+    </div>
+  );
+}
+
+// Who may open the page: anyone, or (with password protection on) only
+// visitors with one of its passwords. The switch is saved with the other
+// settings; the passwords save on their own.
+function AccessTab({ page }: { page: StatusPage }) {
+  const t = useTranslations("StatusPageEditor");
+
+  return (
+    <div className="flex flex-col gap-8">
+      <FieldGroup>
+        <SwitchField name="password_protected" label={t("passwordProtected")} description={t("passwordProtectedDescription")} />
+      </FieldGroup>
+      <PagePasswords page={page} />
     </div>
   );
 }

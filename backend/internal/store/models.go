@@ -463,6 +463,7 @@ type StatusPage struct {
 	AllowExternalResources bool
 	HeaderHtml             string
 	FooterHtml             string
+	PasswordProtected      bool
 }
 
 type StatusPageGroup struct {
@@ -487,6 +488,15 @@ type StatusPageMonitor struct {
 	DisplayName  *string
 	Position     int32
 	ShowUrl      bool
+}
+
+type StatusPagePassword struct {
+	ID           int64
+	StatusPageID int64
+	Label        string
+	Password     string
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
 }
 
 type TransferCode struct {

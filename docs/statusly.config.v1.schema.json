@@ -126,6 +126,10 @@
           "default": false,
           "description": "Let the custom CSS load images and fonts from other sites."
         },
+        "password_protected": {
+          "type": "boolean",
+          "description": "Show the page only to visitors with one of its passwords. The file holds no passwords: add them in the editor. Left out: a matched page keeps its protection, a new one has none."
+        },
         "groups": {
           "type": "array",
           "description": "The sections of the page, in order. Left out: a matched page keeps its layout.",

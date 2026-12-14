@@ -189,8 +189,8 @@ type PublicDayIncident struct {
 }
 
 // publicRoutes are the routes anyone may call: a published page's data,
-// its history and its images. They need no session or CSRF token, and are
-// limited per client IP.
+// its history and its images, and the unlock of a protected page. They
+// need no session or CSRF token, and are limited per client IP.
 func (s *Service) publicRoutes() map[string]http.Handler {
 	return map[string]http.Handler{
 		"GET /api/public/status/{slug}":            s.limited(s.servePublic),
@@ -198,6 +198,7 @@ func (s *Service) publicRoutes() map[string]http.Handler {
 		"GET /api/public/status/{slug}/logo":       s.limited(s.servePublicImage(kindLogo)),
 		"GET /api/public/status/{slug}/favicon":    s.limited(s.servePublicImage(kindFavicon)),
 		"GET /api/public/status/{slug}/custom.css": s.limited(s.serveCustomCSS),
+		"POST /api/public/status/{slug}/unlock":    s.limited(s.serveUnlock),
 	}
 }
 
@@ -234,7 +235,8 @@ func (s *Service) published(w http.ResponseWriter, r *http.Request) (store.Statu
 	return row, true
 }
 
-// servePublic answers with a published page's public data. HEAD only says
+// servePublic answers with a published page's public data, or with what
+// its password prompt shows to a visitor without access. HEAD only says
 // whether the page is there, without reading its monitors, for the web
 // app's check before it renders the page.
 func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
@@ -248,12 +250,15 @@ func (s *Service) servePublic(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	if !s.unlocked(w, r, row) {
+		return
+	}
 	page, err := s.publicPage(r, row)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", publicCacheControl)
+	w.Header().Set("Cache-Control", dataCacheControl(row))
 	writeJSON(w, http.StatusOK, map[string]PublicPage{"status_page": page})
 }
 
@@ -309,21 +314,13 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 		ShowUptime:        row.ShowUptime,
 		ShowResponseTimes: row.ShowResponseTimes,
 		HistoryDays:       days,
-		Noindex:           row.Noindex,
+		Noindex:           row.Noindex || row.PasswordProtected,
 		CustomCSSURL:      customCSSURL(row.Slug, row.CustomCss),
 		Incidents:         []PublicIncident{},
 		Maintenance:       []PublicMaintenance{},
 		Groups:            []PublicGroup{},
 	}
-	for _, img := range images {
-		url := fmt.Sprintf("/api/public/status/%s/%s?v=%d", row.Slug, img.Kind, img.UpdatedAt.UnixMilli())
-		switch imageKind(img.Kind) {
-		case kindLogo:
-			p.LogoURL = &url
-		case kindFavicon:
-			p.FaviconURL = &url
-		}
-	}
+	p.LogoURL, p.FaviconURL = publicImageURLs(row.Slug, images)
 
 	// What the open incidents and the maintenance in effect say about
 	// each monitor, and the incidents of each monitor's days.
@@ -464,6 +461,21 @@ func publicMonitor(m store.ListPublicStatusPageMonitorsRow, rollups []store.List
 		pm.LatencyMs = &avg
 	}
 	return pm
+}
+
+// publicImageURLs are the public addresses of a page's logo and favicon,
+// with ?v= the upload's time, or nil for one it doesn't have.
+func publicImageURLs(slug string, images []store.ListStatusPageImageInfoRow) (logo, favicon *string) {
+	for _, img := range images {
+		url := fmt.Sprintf("/api/public/status/%s/%s?v=%d", slug, img.Kind, img.UpdatedAt.UnixMilli())
+		switch imageKind(img.Kind) {
+		case kindLogo:
+			logo = &url
+		case kindFavicon:
+			favicon = &url
+		}
+	}
+	return logo, favicon
 }
 
 // servePublicImage answers with a published page's logo or favicon.

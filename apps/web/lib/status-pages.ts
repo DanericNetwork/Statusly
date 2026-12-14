@@ -29,6 +29,10 @@ export const MAX_DISPLAY_NAME_LENGTH = 100;
 export const MAX_IMAGE_SIZE = 512 * 1024;
 export const MAX_CUSTOM_CSS_BYTES = 64 * 1024;
 export const MAX_CUSTOM_HTML_BYTES = 16 * 1024;
+export const MAX_PASSWORDS = 50;
+export const MIN_PAGE_PASSWORD_LENGTH = 6;
+export const MAX_PAGE_PASSWORD_LENGTH = 128;
+export const MAX_PASSWORD_LABEL_LENGTH = 100;
 
 // The image types the backend accepts, for the file picker.
 export const IMAGE_TYPES = "image/png,image/svg+xml,image/webp";
@@ -55,6 +59,8 @@ export type StatusPage = {
   footer_html: string;
   published: boolean;
   noindex: boolean;
+  /** Whether visitors need one of the page's passwords to open it. */
+  password_protected: boolean;
   custom_css: string;
   /** Whether the custom CSS may load images and fonts from other sites. */
   allow_external_resources: boolean;
@@ -89,6 +95,7 @@ export type StatusPageInput = Partial<{
   footer_html: string;
   published: boolean;
   noindex: boolean;
+  password_protected: boolean;
   custom_css: string;
   allow_external_resources: boolean;
 }>;
@@ -157,6 +164,7 @@ export const statusPageSchema = z.object({
   history_days: z.number().refine((n) => (HISTORY_DAYS as readonly number[]).includes(n)),
   published: z.boolean(),
   noindex: z.boolean(),
+  password_protected: z.boolean(),
   custom_css: customCss,
   allow_external_resources: z.boolean(),
   header_html: customHtml,
@@ -178,6 +186,7 @@ export function valuesFrom(page: StatusPage): StatusPageValues {
     history_days: page.history_days,
     published: page.published,
     noindex: page.noindex,
+    password_protected: page.password_protected,
     custom_css: page.custom_css,
     allow_external_resources: page.allow_external_resources,
     header_html: page.header_html,
@@ -245,4 +254,59 @@ export async function setStatusPageImage(id: number, kind: ImageKind, file: Blob
 
 export async function removeStatusPageImage(id: number, kind: ImageKind): Promise<StatusPage> {
   return (await change<{ status_page: StatusPage }>("DELETE", `/api/status-pages/${id}/${kind}`)).status_page;
+}
+
+// A password visitors open a protected page with. The backend keeps it
+// encrypted rather than hashed, so members can see it and share it again.
+export type StatusPagePassword = {
+  id: number;
+  label: string;
+  password: string;
+  created_at: string;
+  last_used_at: string | null;
+};
+
+// The page's passwords, the oldest first.
+export async function listStatusPagePasswords(id: number): Promise<StatusPagePassword[]> {
+  return (await request<{ passwords: StatusPagePassword[] }>("GET", `/api/status-pages/${id}/passwords`)).passwords;
+}
+
+// A 422 has fields.label or fields.password; a 409 (code
+// "too_many_passwords") means the page has MAX_PASSWORDS already.
+export async function createStatusPagePassword(id: number, input: { label: string; password: string }): Promise<StatusPagePassword> {
+  return (await change<{ password: StatusPagePassword }>("POST", `/api/status-pages/${id}/passwords`, input)).password;
+}
+
+// Deletes a password: everyone who opened the page with it is locked out.
+export async function deleteStatusPagePassword(id: number, passwordId: number): Promise<void> {
+  await change<null>("DELETE", `/api/status-pages/${id}/passwords/${passwordId}`);
+}
+
+// The link that opens a protected page with a password: the web app's
+// proxy unlocks the page and drops the password from the address.
+export function statusPagePasswordPath(slugValue: string, password: string): string {
+  return `${publicPath(slugValue)}?password=${encodeURIComponent(password)}`;
+}
+
+export function statusPageShareLink(origin: string, slugValue: string, password: string): string {
+  return `${origin}${statusPagePasswordPath(slugValue, password)}`;
+}
+
+// Letters and digits that can't be mistaken for each other when read
+// aloud or typed over: no 0/o/O, 1/i/l/I.
+const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const GENERATED_PASSWORD_LENGTH = 16;
+
+// A random password from PASSWORD_ALPHABET. Bytes past the last whole
+// multiple of the alphabet's size are skipped, so every character is as
+// likely.
+export function generatePassword(): string {
+  const limit = 256 - (256 % PASSWORD_ALPHABET.length);
+  let out = "";
+  while (out.length < GENERATED_PASSWORD_LENGTH) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(GENERATED_PASSWORD_LENGTH * 2))) {
+      if (byte < limit && out.length < GENERATED_PASSWORD_LENGTH) out += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length];
+    }
+  }
+  return out;
 }

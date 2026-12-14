@@ -1571,7 +1571,8 @@
     "slugDescription": "Die Seite liegt dann unter {path}. Kleinbuchstaben, Ziffern und Bindestriche.",
     "slugPlaceholder": "mein-dienst",
     "create": "Statusseite hinzufügen",
-    "createdToast": "{title} ist als Entwurf hinzugefügt."
+    "createdToast": "{title} ist als Entwurf hinzugefügt.",
+    "passwordProtected": "Passwort"
   },
   "StatusPageEditor": {
     "metaTitle": "Statusseite bearbeiten",
@@ -1589,6 +1590,7 @@
     "saveFailed": "Das Speichern der Statusseite hat nicht geklappt. Versuch es noch einmal.",
     "tabs": {
       "general": "Allgemein",
+      "access": "Zugang",
       "appearance": "Darstellung",
       "html": "Eigenes HTML",
       "css": "Eigenes CSS",
@@ -1616,6 +1618,8 @@
     "publishedDescription": "Jeder mit der Adresse kann die Seite sehen. Ein Entwurf ist nicht öffentlich.",
     "noindex": "Vor Suchmaschinen verbergen",
     "noindexDescription": "Bittet Suchmaschinen, die Seite nicht aufzunehmen. Besucher mit der Adresse sehen sie trotzdem.",
+    "passwordProtected": "Passwortschutz",
+    "passwordProtectedDescription": "Besucher brauchen eines der Passwörter unten, um die Seite und ihren Verlauf zu öffnen. Auch angemeldete Mitglieder brauchen eines. Suchmaschinen nehmen eine geschützte Seite nie auf.",
     "customHtmlAllowed": "Erlaubt: a, p, br, strong, em, span, div, ul, ol, li, h2–h4 und img (https oder diese Seite), mit class, href, src, alt und title. Alles andere, etwa style, Skripte und Event-Handler, wird beim Speichern entfernt. Die Vorschau zeigt, was bleibt. Links zu anderen Seiten öffnen sich in einem neuen Tab.",
     "headerHtml": "HTML oben",
     "headerHtmlDescription": "Steht über Logo und Titel, zum Beispiel ein Link zu deiner Hauptseite oder ein Banner. Höchstens 16 KB.",
@@ -1659,6 +1663,45 @@
     "historyDays": "Verlauf",
     "days": "{days} Tage",
     "preview": "Vorschau"
+  },
+  "StatusPagePasswords": {
+    "title": "Passwörter",
+    "description": "Besucher öffnen die Seite mit einem dieser Passwörter. Gib jeder Person oder Gruppe ein eigenes, damit du es später entziehen kannst. Ein Freigabelink öffnet die Seite, ohne das Passwort einzugeben, und hält den Besucher 30 Tage lang angemeldet. Wenn du ein Passwort löschst, verlieren alle, die es genutzt haben, den Zugang.",
+    "noPasswords": "Niemand kann diese Seite öffnen, bis du ein Passwort hinzufügst.",
+    "notProtected": "Diese Passwörter gelten noch nicht",
+    "notProtectedDescription": "Jeder mit der Adresse kann die Seite öffnen. Schalte den Passwortschutz ein und speichere, um Besucher nach einem Passwort zu fragen.",
+    "madeTitle": "Passwort für {label} hinzugefügt",
+    "madeDescription": "Schicke diesen Link, um Zugang zu geben, ohne das Passwort getrennt zu teilen. Du kannst ihn jederzeit erneut aus der Liste kopieren.",
+    "shareLink": "Freigabelink",
+    "done": "Fertig",
+    "label": "Bezeichnung",
+    "labelPlaceholder": "Kunden",
+    "password": "Passwort",
+    "generate": "Erzeugen",
+    "add": "Passwort hinzufügen",
+    "labelRequired": "Gib eine Bezeichnung ein, etwa für wen das Passwort ist.",
+    "passwordLength": "Verwende {min} bis {max} Zeichen.",
+    "passwordSpaces": "Ein Passwort darf nicht mit einem Leerzeichen beginnen oder enden.",
+    "passwordTaken": "Diese Seite hat dieses Passwort bereits.",
+    "tooMany": "Eine Seite kann höchstens {max} Passwörter haben. Lösche zuerst eines.",
+    "createFailed": "Das Hinzufügen des Passworts hat nicht geklappt. Versuche es erneut.",
+    "loadFailed": "Die Passwörter konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "none": "Noch keine Passwörter.",
+    "created": "Erstellt",
+    "lastUsed": "Zuletzt genutzt",
+    "never": "Nie",
+    "show": "Passwort für {label} anzeigen",
+    "hide": "Passwort für {label} verbergen",
+    "copyLink": "Freigabelink für {label} kopieren",
+    "linkCopied": "Der Freigabelink für {label} ist kopiert.",
+    "copyFailed": "Kopieren hat nicht geklappt. Zeige das Passwort an und kopiere es selbst.",
+    "delete": "Löschen",
+    "deleteTitle": "Passwort für {label} löschen?",
+    "deleteDescription": "Alle, die die Seite damit geöffnet haben, verlieren sofort den Zugang, auch über Freigabelinks. Das lässt sich nicht rückgängig machen; füge ein neues Passwort hinzu, um ihnen wieder Zugang zu geben.",
+    "cancel": "Abbrechen",
+    "deleted": "Das Passwort für {label} ist gelöscht.",
+    "deleteFailed": "Das Löschen des Passworts hat nicht geklappt. Versuche es erneut."
   },
   "StatusPageLayout": {
     "empty": "Noch keine Gruppen.",
@@ -1976,6 +2019,17 @@
     "historyPage": "Seite {page} von {pages}",
     "editPage": "Statusseite bearbeiten"
   },
+  "StatusLock": {
+    "title": "Diese Seite ist geschützt",
+    "description": "Gib das Passwort ein, um den Status zu sehen.",
+    "password": "Passwort",
+    "open": "Seite öffnen",
+    "required": "Gib das Passwort ein.",
+    "wrong": "Dieses Passwort stimmt nicht.",
+    "tooMany": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut.",
+    "failed": "Das Öffnen der Seite hat nicht geklappt. Versuche es erneut.",
+    "linkFailed": "Das Passwort in deinem Link funktioniert nicht. Bitte um einen neuen Link oder gib das Passwort unten ein."
+  },
   "Maintenance": {
     "title": "Wartung",
     "description": "Plane Wartungen im Voraus, damit die betroffenen Monitore nicht alarmieren und nicht als Ausfall zählen.",
@@ -2225,15 +2279,17 @@
     "revokeFailed": "Der Link konnte nicht widerrufen werden. Versuche es noch einmal.",
     "loadFailed": "Die Links konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
-    "copy": "{what} kopieren",
-    "open": "{what} öffnen",
-    "copied": "Kopiert.",
-    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn selbst.",
     "rotationPublicLinkDescription": "Jeder mit diesem Link kann die Rotation öffnen. Jedes Display zeigt nur, was eine öffentliche Statusseite zeigen würde.",
     "rotationTokensDescription": "Gib jedem Bildschirm einen eigenen Link. Ein Bildschirm-Link zeigt jedes Display wie sein eigener Link, mit internen Details bei Displays mit Token-Zugriff. Widerrufe einen Link, um seinen Bildschirm sofort zu stoppen.",
     "rotationTokensPublicDescription": "Solange die Rotation öffentlich ist, zeigen auch ihre Bildschirm-Links nur die öffentliche Ansicht. Widerrufe einen Link, um seinen Bildschirm sofort zu stoppen.",
     "rotationTooMany": "Eine Rotation kann höchstens {max} Links haben. Widerrufe zuerst einen.",
     "rotationRevokeDescription": "Der Bildschirm, der ihn verwendet, zeigt die Rotation sofort nicht mehr. Das lässt sich nicht rückgängig machen; erstelle einen neuen Link, um ihn zurückzuholen."
+  },
+  "CopyField": {
+    "copy": "{what} kopieren",
+    "open": "{what} öffnen",
+    "copied": "Kopiert.",
+    "copyFailed": "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn selbst."
   },
   "Rotations": {
     "title": "Rotationen",

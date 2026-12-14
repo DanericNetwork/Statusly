@@ -1,10 +1,11 @@
 "use client";
 
-import { CopyIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react";
+import { KeyRoundIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
+import { CopyField } from "@/components/copy-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -139,44 +140,6 @@ export function TokenLinks({ target }: { target: LinkTarget }) {
         />
       </FieldSet>
     </div>
-  );
-}
-
-function absolute(path: string): string {
-  return typeof window === "undefined" ? path : `${window.location.origin}${path}`;
-}
-
-function CopyField({ label, path }: { label: string; path: string }) {
-  const t = useTranslations("ScreenLinks");
-  const id = useId();
-  const url = absolute(path);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success(t("copied"));
-    } catch {
-      toast.error(t("copyFailed"));
-    }
-  }
-
-  return (
-    <Field>
-      <FieldLabel htmlFor={id} className="sr-only">
-        {label}
-      </FieldLabel>
-      <div className="flex items-start gap-2">
-        <Input id={id} readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-        <Button type="button" variant="outline" size="icon" aria-label={t("copy", { what: label })} onClick={() => void copy()}>
-          <CopyIcon />
-        </Button>
-        <Button type="button" variant="outline" size="icon" aria-label={t("open", { what: label })} asChild>
-          <a href={path} target="_blank" rel="noreferrer">
-            <ExternalLinkIcon />
-          </a>
-        </Button>
-      </div>
-    </Field>
   );
 }
 

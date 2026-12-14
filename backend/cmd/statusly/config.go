@@ -101,7 +101,7 @@ func configDeps(ctx context.Context, getenv func(string) string, logger *slog.Lo
 			PublicURL: publicURL,
 			Logger:    logger,
 		}),
-		Pages: statuspage.New(pool, logger),
+		Pages: statuspage.New(pool, box, logger),
 		Windows: maintenance.New(pool, maintenance.Config{
 			TimeZone: func() string { return settings.Get(cfg, settings.TimeZone) },
 			Logger:   logger,

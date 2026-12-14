@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DanericNetwork/statusly/backend/internal/auth"
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/dbtest"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
@@ -30,6 +31,7 @@ type env struct {
 	srv    *httptest.Server
 	client *http.Client
 	csrf   string
+	svc    *Service
 }
 
 func newEnv(t *testing.T) *env {
@@ -37,7 +39,12 @@ func newEnv(t *testing.T) *env {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	e := &env{t: t, pool: dbtest.EmptyDB(t)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
-	s := New(e.pool, discard)
+	box, err := crypt.New(bytes.Repeat([]byte{7}, crypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(e.pool, box, discard)
+	e.svc = s
 	mux := http.NewServeMux()
 	for _, routes := range []map[string]http.Handler{a.Routes(), s.Routes(a)} {
 		for pattern, h := range routes {

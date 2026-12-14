@@ -10,6 +10,7 @@ import (
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 	"github.com/DanericNetwork/statusly/backend/internal/check/pushcheck"
+	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -323,6 +324,8 @@ func TestPushRateLimit(t *testing.T) {
 // looked up, so guessing tokens is slow.
 func TestPushRateLimitPerIP(t *testing.T) {
 	e := newEnv(t)
+	// No refill during the burst, however slow the requests.
+	e.s.pushByIP = ratelimit.New(time.Hour, pushBurstIP)
 	for range pushBurstIP {
 		want(t, e.push(http.MethodGet, "UNKNOWNTOKEN", ""), http.StatusNotFound)
 	}

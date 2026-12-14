@@ -11,10 +11,11 @@ import (
 )
 
 const addStatusPageMonitors = `-- name: AddStatusPageMonitors :exec
-INSERT INTO status_page_monitors (group_id, status_page_id, monitor_id, display_name, position)
+INSERT INTO status_page_monitors (group_id, status_page_id, monitor_id, display_name, show_url, position)
 SELECT $1, $2,
     ($3::bigint[])[i],
     NULLIF(($4::text[])[i], ''),
+    ($5::boolean[])[i],
     i - 1
 FROM generate_subscripts($3::bigint[], 1) AS i
 `
@@ -24,6 +25,7 @@ type AddStatusPageMonitorsParams struct {
 	StatusPageID int64
 	MonitorIds   []int64
 	DisplayNames []string
+	ShowUrls     []bool
 }
 
 // Adds a group's monitors in one statement. display_names holds an empty
@@ -35,6 +37,7 @@ func (q *Queries) AddStatusPageMonitors(ctx context.Context, arg AddStatusPageMo
 		arg.StatusPageID,
 		arg.MonitorIds,
 		arg.DisplayNames,
+		arg.ShowUrls,
 	)
 	return err
 }
@@ -359,7 +362,8 @@ func (q *Queries) ListPublicIncidentUpdates(ctx context.Context, incidentIds []i
 
 const listPublicStatusPageMonitors = `-- name: ListPublicStatusPageMonitors :many
 SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
-    coalesce(spm.display_name, m.name) AS name, m.status
+    coalesce(spm.display_name, m.name) AS name, m.status,
+    spm.show_url, m.type, m.config
 FROM status_page_groups g
 JOIN status_page_monitors spm ON spm.group_id = g.id
 JOIN monitors m ON m.id = spm.monitor_id
@@ -373,6 +377,9 @@ type ListPublicStatusPageMonitorsRow struct {
 	MonitorID int64
 	Name      string
 	Status    string
+	ShowUrl   bool
+	Type      string
+	Config    []byte
 }
 
 // A page's monitors in the order of their groups and their own, with the
@@ -393,6 +400,9 @@ func (q *Queries) ListPublicStatusPageMonitors(ctx context.Context, statusPageID
 			&i.MonitorID,
 			&i.Name,
 			&i.Status,
+			&i.ShowUrl,
+			&i.Type,
+			&i.Config,
 		); err != nil {
 			return nil, err
 		}
@@ -581,7 +591,8 @@ func (q *Queries) ListStatusPageIncidents(ctx context.Context, arg ListStatusPag
 }
 
 const listStatusPageLayout = `-- name: ListStatusPageLayout :many
-SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id, spm.display_name, m.name AS monitor_name
+SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id, spm.display_name, spm.show_url,
+    m.name AS monitor_name
 FROM status_page_groups g
 LEFT JOIN status_page_monitors spm ON spm.group_id = g.id
 LEFT JOIN monitors m ON m.id = spm.monitor_id
@@ -594,6 +605,7 @@ type ListStatusPageLayoutRow struct {
 	GroupName   string
 	MonitorID   *int64
 	DisplayName *string
+	ShowUrl     *bool
 	MonitorName *string
 }
 
@@ -614,6 +626,7 @@ func (q *Queries) ListStatusPageLayout(ctx context.Context, statusPageID int64) 
 			&i.GroupName,
 			&i.MonitorID,
 			&i.DisplayName,
+			&i.ShowUrl,
 			&i.MonitorName,
 		); err != nil {
 			return nil, err

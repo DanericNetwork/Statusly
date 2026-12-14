@@ -64,12 +64,13 @@ describe("toLayoutInput", () => {
     const layout = layoutOf({ " Websites ": [1, 2] });
     layout[0].monitors[0].display_name = "  Portal ";
     layout[0].monitors[1].display_name = "   ";
+    layout[0].monitors[1].show_url = true;
     expect(toLayoutInput(layout)).toEqual([
       {
         name: "Websites",
         monitors: [
           { monitor_id: 1, display_name: "Portal" },
-          { monitor_id: 2, display_name: null },
+          { monitor_id: 2, display_name: null, show_url: true },
         ],
       },
     ]);

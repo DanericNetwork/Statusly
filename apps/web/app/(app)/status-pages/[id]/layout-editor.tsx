@@ -5,18 +5,19 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import { cn } from "cn";
 import { GripVerticalIcon, LayersIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useContext, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { StatusDot } from "@/components/monitors/status-dot";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import type { MonitorSummary } from "@/lib/monitors";
 import { MAX_DISPLAY_NAME_LENGTH, MAX_GROUP_NAME_LENGTH, MAX_GROUPS } from "@/lib/status-pages";
 
 import { AddMonitorsDialog } from "./add-monitors-dialog";
-import { useLayoutTranslations } from "./layout-messages";
+import { LayoutMessagesContext, useLayoutTranslations } from "./layout-messages";
 import {
   addGroup,
   addMonitors,
@@ -26,6 +27,7 @@ import {
   moveMonitor,
   removeGroup,
   removeMonitor,
+  setShowURL,
   updateGroup,
   updateMonitor,
   type Layout,
@@ -149,6 +151,7 @@ export function LayoutEditor({ layout, setLayout, monitors, errors }: Props) {
                 setDialogOpen(true);
               }}
               onDisplayName={(id, name) => setLayout((l) => updateMonitor(l, id, name))}
+              onShowURL={(id, show) => setLayout((l) => setShowURL(l, id, show))}
               onRemoveMonitor={(id) => setLayout((l) => removeMonitor(l, id))}
             />
           ))}
@@ -178,6 +181,7 @@ function GroupCard({
   onRemove,
   onAdd,
   onDisplayName,
+  onShowURL,
   onRemoveMonitor,
 }: {
   group: LayoutGroup;
@@ -188,6 +192,7 @@ function GroupCard({
   onRemove: () => void;
   onAdd: () => void;
   onDisplayName: (monitorId: number, name: string) => void;
+  onShowURL: (monitorId: number, show: boolean) => void;
   onRemoveMonitor: (monitorId: number) => void;
 }) {
   const t = useLayoutTranslations();
@@ -245,6 +250,7 @@ function GroupCard({
             summary={byId.get(monitor.monitor_id)}
             error={errors[`groups.${index}.monitors.${j}.monitor_id`] ?? errors[`groups.${index}.monitors.${j}.display_name`]}
             onDisplayName={(name) => onDisplayName(monitor.monitor_id, name)}
+            onShowURL={(show) => onShowURL(monitor.monitor_id, show)}
             onRemove={() => onRemoveMonitor(monitor.monitor_id)}
           />
         ))}
@@ -271,6 +277,7 @@ function MonitorItem({
   summary,
   error,
   onDisplayName,
+  onShowURL,
   onRemove,
 }: {
   monitor: LayoutMonitor;
@@ -279,11 +286,14 @@ function MonitorItem({
   summary: MonitorSummary | undefined;
   error: string | undefined;
   onDisplayName: (name: string) => void;
+  onShowURL: (show: boolean) => void;
   onRemove: () => void;
 }) {
   const t = useLayoutTranslations();
   const ts = useTranslations("Monitors");
   const name = summary?.name ?? monitor.monitor_name;
+  // Only a status page shows URLs, and only a monitor with one has the switch.
+  const url = useContext(LayoutMessagesContext) === "StatusPageLayout" ? summary?.url : null;
   const { ref, handleRef, isDragging } = useSortable({
     id: `monitor-${monitor.monitor_id}`,
     index,
@@ -323,6 +333,15 @@ function MonitorItem({
           <XIcon />
         </Button>
       </div>
+      {url && (
+        <label className="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
+          <Switch size="sm" checked={monitor.show_url} onCheckedChange={onShowURL} aria-label={t("showUrlFor", { name })} />
+          <span className="shrink-0">{t("showUrl")}</span>
+          <span className="truncate font-mono" title={url}>
+            {url}
+          </span>
+        </label>
+      )}
       {error && <FieldError className="px-1">{error}</FieldError>}
     </li>
   );

@@ -61,3 +61,24 @@ export function MaintenanceMark({ monitor }: { monitor: PublicMonitor }) {
     </span>
   );
 }
+
+// A monitor's name, with the address it checks under it when the page shows
+// it.
+export function MonitorName({ monitor, className }: { monitor: PublicMonitor; className: string }) {
+  const name = <span className={className}>{monitor.name}</span>;
+  if (!monitor.url) return name;
+  return (
+    <span className="flex min-w-0 flex-col items-start">
+      {name}
+      <a
+        href={monitor.url}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className="sl-monitor-url max-w-full truncate font-mono text-xs text-muted-foreground hover:underline"
+        title={monitor.url}
+      >
+        {monitor.url}
+      </a>
+    </span>
+  );
+}

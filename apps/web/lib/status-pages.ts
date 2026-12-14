@@ -65,8 +65,9 @@ export type StatusPage = {
 };
 
 // A monitor on a page. display_name, when set, replaces the monitor's own
-// name, monitor_name, on the page.
-export type PageMonitor = { monitor_id: number; display_name: string | null; monitor_name: string };
+// name, monitor_name, on the page. show_url shows the address an http
+// monitor checks; a display's monitors don't have it.
+export type PageMonitor = { monitor_id: number; display_name: string | null; show_url?: boolean; monitor_name: string };
 
 // A section of a page with its monitors in order. An empty name shows them
 // without a heading.
@@ -93,7 +94,7 @@ export type StatusPageInput = Partial<{
 }>;
 
 // The body of PUT …/layout: every group with its monitors, in order.
-export type LayoutInput = { name: string; monitors: { monitor_id: number; display_name: string | null }[] }[];
+export type LayoutInput = { name: string; monitors: { monitor_id: number; display_name: string | null; show_url?: boolean }[] }[];
 
 const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 

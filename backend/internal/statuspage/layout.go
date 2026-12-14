@@ -26,10 +26,12 @@ type Group struct {
 }
 
 // PageMonitor is a monitor on a page. DisplayName, when set, replaces the
-// monitor's own name, MonitorName, on the page.
+// monitor's own name, MonitorName, on the page. ShowURL shows the address
+// an http monitor checks (see monitor.PublicURL).
 type PageMonitor struct {
 	MonitorID   int64   `json:"monitor_id"`
 	DisplayName *string `json:"display_name"`
+	ShowURL     bool    `json:"show_url"`
 	MonitorName string  `json:"monitor_name"`
 }
 
@@ -47,6 +49,7 @@ type groupInput struct {
 type monitorInput struct {
 	MonitorID   int64   `json:"monitor_id"`
 	DisplayName *string `json:"display_name"`
+	ShowURL     bool    `json:"show_url"`
 }
 
 // normalize trims the names in groups and returns what is wrong per field,
@@ -142,14 +145,16 @@ func (s *Service) replaceLayoutIn(ctx context.Context, q *store.Queries, id int6
 			}
 			ids := make([]int64, len(g.Monitors))
 			names := make([]string, len(g.Monitors))
+			showURLs := make([]bool, len(g.Monitors))
 			for mi, m := range g.Monitors {
 				ids[mi] = m.MonitorID
+				showURLs[mi] = m.ShowURL
 				if m.DisplayName != nil {
 					names[mi] = *m.DisplayName
 				}
 			}
 			err = q.AddStatusPageMonitors(ctx, store.AddStatusPageMonitorsParams{
-				GroupID: groupID, StatusPageID: id, MonitorIds: ids, DisplayNames: names,
+				GroupID: groupID, StatusPageID: id, MonitorIds: ids, DisplayNames: names, ShowUrls: showURLs,
 			})
 			if err != nil {
 				return err
@@ -217,7 +222,8 @@ func readLayout(ctx context.Context, q *store.Queries, id int64) ([]Group, error
 		}
 		g := &groups[len(groups)-1]
 		g.Monitors = append(g.Monitors, PageMonitor{
-			MonitorID: *row.MonitorID, DisplayName: row.DisplayName, MonitorName: deref(row.MonitorName),
+			MonitorID: *row.MonitorID, DisplayName: row.DisplayName, ShowURL: row.ShowUrl != nil && *row.ShowUrl,
+			MonitorName: deref(row.MonitorName),
 		})
 	}
 	return groups, nil

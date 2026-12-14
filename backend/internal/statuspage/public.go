@@ -157,9 +157,11 @@ type PublicGroup struct {
 // page's days. Uptime is a percentage of the checks that were up, and the
 // response time an average in milliseconds; each is null without checks.
 // IncidentImpact is the worst impact of the page's open incidents that
-// affect the monitor, or null.
+// affect the monitor, or null. URL is the address the monitor checks, null
+// unless the page shows it.
 type PublicMonitor struct {
 	Name           string      `json:"name"`
+	URL            *string     `json:"url"`
 	Status         string      `json:"status"`
 	IncidentImpact *string     `json:"incident_impact"`
 	Uptime         *float64    `json:"uptime"`
@@ -382,6 +384,9 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 			if list != nil {
 				pm.Days[i].Incidents = list
 			}
+		}
+		if m.ShowUrl {
+			pm.URL = monitor.PublicURL(m.Type, m.Config)
 		}
 		if !row.ShowUptime {
 			pm.Uptime = nil

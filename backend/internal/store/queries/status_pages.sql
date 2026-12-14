@@ -95,10 +95,11 @@ RETURNING id;
 -- Adds a group's monitors in one statement. display_names holds an empty
 -- string for a monitor shown under its own name; positions follow the
 -- order of the arrays, which have the same length.
-INSERT INTO status_page_monitors (group_id, status_page_id, monitor_id, display_name, position)
+INSERT INTO status_page_monitors (group_id, status_page_id, monitor_id, display_name, show_url, position)
 SELECT sqlc.arg(group_id), sqlc.arg(status_page_id),
     (sqlc.arg(monitor_ids)::bigint[])[i],
     NULLIF((sqlc.arg(display_names)::text[])[i], ''),
+    (sqlc.arg(show_urls)::boolean[])[i],
     i - 1
 FROM generate_subscripts(sqlc.arg(monitor_ids)::bigint[], 1) AS i;
 
@@ -106,7 +107,8 @@ FROM generate_subscripts(sqlc.arg(monitor_ids)::bigint[], 1) AS i;
 -- A page's groups in order, each with its monitors in order and their own
 -- names. A group without monitors is one row with a NULL monitor. One
 -- statement, so a layout saved meanwhile is read whole or not at all.
-SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id, spm.display_name, m.name AS monitor_name
+SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id, spm.display_name, spm.show_url,
+    m.name AS monitor_name
 FROM status_page_groups g
 LEFT JOIN status_page_monitors spm ON spm.group_id = g.id
 LEFT JOIN monitors m ON m.id = spm.monitor_id
@@ -122,7 +124,8 @@ SELECT * FROM status_pages WHERE slug = $1 AND published;
 -- name the page shows and the monitor's status, for its public view.
 -- Groups without monitors don't show, so they aren't read.
 SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
-    coalesce(spm.display_name, m.name) AS name, m.status
+    coalesce(spm.display_name, m.name) AS name, m.status,
+    spm.show_url, m.type, m.config
 FROM status_page_groups g
 JOIN status_page_monitors spm ON spm.group_id = g.id
 JOIN monitors m ON m.id = spm.monitor_id

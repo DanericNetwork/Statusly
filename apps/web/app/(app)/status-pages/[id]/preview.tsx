@@ -50,6 +50,7 @@ export function previewPage(
         .map((d) => ({ ...d, latency_ms: latency.get(Date.parse(d.at)) ?? null, incidents: [] }));
       return {
         name: m.display_name.trim() || monitors.get(m.monitor_id)?.name || m.monitor_name,
+        url: m.show_url ? (monitors.get(m.monitor_id)?.url ?? null) : null,
         status: monitors.get(m.monitor_id)?.status ?? "pending",
         incident_impact: null,
         uptime: barUptime(days),

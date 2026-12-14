@@ -6,7 +6,7 @@ import { StatusDot } from "@/components/monitors/status-dot";
 import { barUptime } from "@/lib/monitors";
 
 import type { StyleProps } from ".";
-import { Groups, IncidentMark, MaintenanceMark, useUptimeFormat } from "./shared";
+import { Groups, IncidentMark, MaintenanceMark, useUptimeFormat, MonitorName } from "./shared";
 
 // The uptime the list shows: the last 30 days, the shortest history a page
 // can have, so every list reads the same whatever the page's history.
@@ -27,7 +27,7 @@ export function ListStyle({ page }: StyleProps) {
             return (
               <li key={i} className="sl-monitor flex items-center gap-3 px-4 py-2.5" data-status={monitor.status}>
                 <StatusDot className="sl-status-dot" status={monitor.status} label={t(`monitor.${monitor.status}`)} />
-                <span className="sl-monitor-name min-w-0 truncate text-sm font-medium">{monitor.name}</span>
+                <MonitorName monitor={monitor} className="sl-monitor-name min-w-0 truncate text-sm font-medium" />
                 <IncidentMark monitor={monitor} />
                 <MaintenanceMark monitor={monitor} />
                 <span className="flex-1" />

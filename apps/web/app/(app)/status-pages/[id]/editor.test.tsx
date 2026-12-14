@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { MonitorSummary } from "@/lib/monitors";
 import { resetCsrfToken } from "@/lib/session";
@@ -38,7 +38,7 @@ const PAGE: StatusPage = {
 };
 
 function summary(id: number, name: string, status: MonitorSummary["status"] = "up"): MonitorSummary {
-  return { id, name, status, status_since: "2026-12-01T10:00:00Z", uptime_24h: 100, uptime_30d: 100, last_check: null, uptime_bar: [] };
+  return { id, name, status, url: null, status_since: "2026-12-01T10:00:00Z", uptime_24h: 100, uptime_30d: 100, last_check: null, uptime_bar: [] };
 }
 
 const MONITORS = [
@@ -107,6 +107,44 @@ afterEach(() => {
 });
 
 describe("StatusPageEditor", () => {
+  it("shows a monitor's URL on the page once switched on", async () => {
+    MONITORS[0].url = "https://example.com";
+    onTestFinished(() => void (MONITORS[0].url = null));
+    const calls = mockBackend([
+      {
+        name: "",
+        monitors: [
+          { monitor_id: 1, display_name: null, show_url: false, monitor_name: "Website" },
+          { monitor_id: 2, display_name: null, show_url: false, monitor_name: "Docs" },
+        ],
+      },
+    ]);
+    const { user } = renderWithProviders(<StatusPageEditor id="1" />);
+
+    await user.click(await screen.findByRole("tab", { name: "Layout" }));
+    // A monitor without a URL has no switch.
+    expect(screen.queryByRole("switch", { name: "Show the URL of Docs" })).not.toBeInTheDocument();
+    const preview = screen.getByRole("region", { name: "Preview" });
+    expect(within(preview).queryByRole("link", { name: "https://example.com" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Show the URL of Website" }));
+    expect(within(preview).getByRole("link", { name: "https://example.com" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toEqual({
+      groups: [
+        {
+          name: "",
+          monitors: [
+            { monitor_id: 1, display_name: null, show_url: true },
+            { monitor_id: 2, display_name: null },
+          ],
+        },
+      ],
+    });
+  });
+
   it("builds a page of two groups and five monitors, shows it in the preview and saves the layout", async () => {
     const calls = mockBackend();
     const { user } = renderWithProviders(<StatusPageEditor id="1" />);

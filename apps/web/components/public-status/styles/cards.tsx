@@ -6,7 +6,7 @@ import { StatusDot } from "@/components/monitors/status-dot";
 import type { PublicDay, PublicMonitor } from "@/lib/public-status";
 
 import type { StyleProps } from ".";
-import { Groups, IncidentMark, useUptimeFormat } from "./shared";
+import { Groups, IncidentMark, useUptimeFormat, MonitorName } from "./shared";
 
 // A grid of tiles, one per monitor: its status, uptime and, when the page
 // shows response times, a sparkline of the daily average. The grid follows
@@ -53,7 +53,7 @@ function MonitorCard({
   return (
     <li className="sl-monitor flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 shadow-node" data-status={monitor.status}>
       <div className="flex min-w-0 flex-col gap-1">
-        <span className="sl-monitor-name truncate font-medium">{monitor.name}</span>
+        <MonitorName monitor={monitor} className="sl-monitor-name truncate font-medium" />
         <span className="sl-monitor-status flex items-center gap-2 text-sm text-muted-foreground">
           <StatusDot className="sl-status-dot" status={monitor.status} />
           {t(`monitor.${monitor.status}`)}

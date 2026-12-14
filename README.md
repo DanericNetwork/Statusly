@@ -215,3 +215,7 @@ make dev
 ```
 
 `make check` runs what CI runs. See [Developing Statusly](docs/development.md) for the requirements and the other tasks.
+
+## License
+
+[MIT](LICENSE)

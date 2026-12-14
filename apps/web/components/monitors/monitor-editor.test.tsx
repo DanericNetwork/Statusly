@@ -773,3 +773,72 @@ describe("MonitorEditor", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("MonitorEditor test button", () => {
+  const down = { status: 200, body: { result: { status: "down", latency_ms: 42, message: "connection refused" } } };
+
+  it("tests a new monitor's settings once without saving it, and drops the result when they change", async () => {
+    const calls = mockBackend(down);
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    // No name yet: a test needs only what the check uses.
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "Test" }));
+
+    const panel = await within(sheet).findByRole("status");
+    await waitFor(() => expect(panel).toHaveTextContent("Down"));
+    expect(panel).toHaveTextContent("42 ms");
+    expect(panel).toHaveTextContent("connection refused");
+    expect(panel).toHaveTextContent("Nothing is saved, so it doesn't count toward uptime.");
+    expect(writes(calls)).toHaveLength(1);
+    expect(writes(calls)[0]).toMatchObject({
+      method: "POST",
+      url: "/api/monitors/test",
+      body: { name: "", type: "http", config: { url: "https://example.com" }, timeout_seconds: 10 },
+    });
+    expect(onSaved).not.toHaveBeenCalled();
+
+    await user.type(within(sheet).getByLabelText("URL to check"), "/health");
+    expect(within(sheet).queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("tests an edit against the stored monitor, keeping the stored password", async () => {
+    const calls = mockBackend({ status: 200, body: { result: { status: "up", latency_ms: 8, message: "" } } });
+    const { user, sheet } = renderEditor({ ...STORED, locations: ["4"] });
+
+    await user.click(within(sheet).getByRole("button", { name: "Test" }));
+
+    const panel = await within(sheet).findByRole("status");
+    await waitFor(() => expect(panel).toHaveTextContent("Up"));
+    expect(panel).toHaveTextContent("This monitor runs from agents, where the result can differ.");
+    const post = writes(calls)[0];
+    expect(post.url).toBe("/api/monitors/7/test");
+    expect(post.body).toHaveProperty("config.basic_auth", { username: "ada" });
+  });
+
+  it("checks the check's settings first, and shows the backend's problems under their fields", async () => {
+    const calls = mockBackend({
+      status: 422,
+      body: { error: "Check the highlighted fields.", fields: { timeout_seconds: "Use a timeout shorter than the interval." } },
+    });
+    const { user, sheet } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("button", { name: "Test" }));
+    expect(await within(sheet).findByText("Enter a URL.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.type(within(sheet).getByLabelText("URL to check"), "https://example.com");
+    await user.click(within(sheet).getByRole("button", { name: "Test" }));
+    expect(await within(sheet).findByText("Use a timeout shorter than the interval.")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("status")).not.toBeInTheDocument();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("has no test for a push monitor", async () => {
+    mockBackend();
+    const { user, sheet } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("radio", { name: /Push/ }));
+    expect(within(sheet).queryByRole("button", { name: "Test" })).not.toBeInTheDocument();
+  });
+});

@@ -61,6 +61,13 @@ export type LastCheck = {
   message: string;
 };
 
+// What a test of a draft found: one check from this server, stored nowhere.
+export type TestResult = {
+  status: "up" | "down";
+  latency_ms: number;
+  message: string;
+};
+
 // One hour of the uptime bar: the checks in the UTC hour that starts at `at`.
 export type UptimeHour = { at: string; checks: number; up: number };
 
@@ -342,6 +349,14 @@ export async function createMonitor(input: MonitorInput): Promise<Monitor> {
 // The config replaces the stored one; a secret left out of it is kept.
 export async function updateMonitor(id: number, input: MonitorInput): Promise<Monitor> {
   return (await change<{ monitor: Monitor }>("PATCH", `/api/monitors/${id}`, input)).monitor;
+}
+
+// Runs the draft's check once without saving anything. With an id the draft
+// is an edit of that monitor, so a secret left out is the stored one. A 422
+// has `fields` like a save.
+export async function testMonitor(input: MonitorInput, id: number | null = null): Promise<TestResult> {
+  const url = id === null ? "/api/monitors/test" : `/api/monitors/${id}/test`;
+  return (await change<{ result: TestResult }>("POST", url, input)).result;
 }
 
 export async function deleteMonitor(id: number): Promise<void> {

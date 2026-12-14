@@ -5,6 +5,7 @@ import { diskChartPoints, diskThreshold, type DiskHistory, type ServerHistory, t
 const THRESHOLDS: ServerThresholds = {
   cpu_percent: 90,
   memory_percent: 90,
+  swap_percent: null,
   disk_percent: 85,
   load: null,
   disks: [

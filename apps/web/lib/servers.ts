@@ -18,17 +18,41 @@ import {
   type ServerSnapshot,
 } from "./monitors";
 
-// A new server monitor's thresholds, as servercheck's defaults: 90% for
-// CPU, memory and every disk, load off.
+// A new server monitor's settings, as servercheck's defaults: 90% for CPU,
+// memory and every disk, swap and load off. A metric past its threshold
+// for 5 minutes (a disk at once) sends a server alert without taking the
+// monitor down, and a restart is notified too.
 export const DEFAULT_PERCENT = 90;
 
+export const SERVER_METRICS = ["cpu", "memory", "swap", "disk", "load"] as const;
+export type ServerMetric = (typeof SERVER_METRICS)[number];
+
+// What a metric past its threshold does: nothing, a server alert to the
+// monitor's notification channels, or the monitor down.
+export const SERVER_ALERT_ACTIONS = ["off", "notify", "down"] as const;
+export type ServerAlertAction = (typeof SERVER_ALERT_ACTIONS)[number];
+
+// for_minutes is how long a breach lasts before its action is taken.
+export type ServerAlert = { action: ServerAlertAction; for_minutes: number };
+
 export function newServerConfig() {
+  const alerts: Record<ServerMetric, ServerAlert> = {
+    cpu: { action: "notify", for_minutes: 5 },
+    memory: { action: "notify", for_minutes: 5 },
+    // Swap and load have no threshold yet, so they start off.
+    swap: { action: "off", for_minutes: 5 },
+    disk: { action: "notify", for_minutes: 0 },
+    load: { action: "off", for_minutes: 5 },
+  };
   return {
     cpu_percent: DEFAULT_PERCENT,
     memory_percent: DEFAULT_PERCENT,
+    swap_percent: 0,
     disk_percent: DEFAULT_PERCENT,
     load: 0,
     disks: [] as { mount: string; percent: number }[],
+    alerts,
+    notify_reboot: true,
   };
 }
 
@@ -52,10 +76,13 @@ export async function monitorServer(server: Pick<Server, "id" | "name">): Promis
   return createMonitor(serverMonitorInput(server));
 }
 
-// The thresholds of a server monitor. One that is off is null.
+// The thresholds of a server monitor. One that is off, by a threshold of 0
+// or its alert's action, is null.
 export type ServerThresholds = {
   cpu_percent: number | null;
   memory_percent: number | null;
+  /** On swap used of its total. */
+  swap_percent: number | null;
   /** Every mount without its own entry in `disks`. */
   disk_percent: number | null;
   /** On the 1-minute load average. */
@@ -65,9 +92,10 @@ export type ServerThresholds = {
 };
 
 // A threshold the newest sample is past: strictly above it, as the check
-// counts it. Percentages for cpu, memory and disk, a load average for load.
+// counts it. Percentages for cpu, memory, swap and disk, a load average
+// for load.
 export type Breach = {
-  metric: "cpu" | "memory" | "load" | "disk";
+  metric: ServerMetric;
   /** Only for "disk". */
   mount?: string;
   value: number;

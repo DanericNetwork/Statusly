@@ -39,7 +39,7 @@ const SERVER: Server = {
   arch: "amd64",
   version: "1.4.0",
   monitor: { id: 11, name: "Web health", status: "up", status_since: "2026-12-01T09:00:00Z", interval_seconds: 60 },
-  thresholds: { cpu_percent: 90, memory_percent: 90, disk_percent: 85, load: null, disks: [{ mount: "/data", percent: 95 }] },
+  thresholds: { cpu_percent: 90, memory_percent: 90, swap_percent: null, disk_percent: 85, load: null, disks: [{ mount: "/data", percent: 95 }] },
   latest: SNAPSHOT,
   breaches: [{ metric: "disk", mount: "/data", value: 96, threshold: 95 }],
 };
@@ -141,6 +141,20 @@ describe("ServerDetail", () => {
     await waitFor(() => expect(chart("Disk /")).toBeInTheDocument());
     expect(chart("Disk /data")).toBeInTheDocument();
     expect(chart("Network eth0")).toBeInTheDocument();
+  });
+
+  it("marks swap past its threshold", async () => {
+    mockBackend({
+      ...SERVER,
+      latest: { ...SNAPSHOT, swap_used_bytes: 1_800_000_000, swap_total_bytes: 2_000_000_000 },
+      breaches: [{ metric: "swap", value: 90, threshold: 80 }],
+    });
+    renderWithProviders(<ServerDetail id="4" />);
+
+    const swap = await screen.findByText("90%");
+    expect(swap).toHaveClass("text-destructive");
+    expect(swap).toHaveTextContent("above the threshold of 80%");
+    expect(swap.parentElement).toHaveTextContent("Swap");
   });
 
   it("marks a chart whose line goes past its threshold", async () => {

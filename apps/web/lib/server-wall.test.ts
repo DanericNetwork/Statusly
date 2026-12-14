@@ -22,7 +22,7 @@ function server(key: number, over: Partial<PrivateScreenServer> = {}, cpu = 10):
       disks: [],
     },
     breaches: [],
-    thresholds: { cpu_percent: 90, memory_percent: 90, disk_percent: 90, disks: [] },
+    thresholds: { cpu_percent: 90, memory_percent: 90, swap_percent: null, disk_percent: 90, disks: [] },
     monitors: [],
     ...over,
   };
@@ -66,6 +66,7 @@ describe("wallTiles", () => {
       thresholds: {
         cpu_percent: null,
         memory_percent: null,
+        swap_percent: null,
         disk_percent: 90,
         disks: [
           { mount: "/data", percent: 50 },
@@ -77,11 +78,13 @@ describe("wallTiles", () => {
     expect(wallTiles(wall(s))[0].disk).toEqual({ mount: "/data", percent: 60, level: "red" });
   });
 
-  it("counts a down monitor and a high load as problems", () => {
+  it("counts a down monitor, a high load and a full swap as problems", () => {
     const [down] = wallTiles(wall(server(0, { monitors: [{ name: "API", status: "down" }] })));
     expect(down.level).toBe("red");
-    const [loaded] = wallTiles(wall(server(0, { breaches: [{ metric: "load" }] })));
-    expect([loaded.level, loaded.load]).toEqual(["red", 0.5]);
+    const [loaded] = wallTiles(wall(server(0, { breaches: [{ metric: "load", value: 0.5 }] })));
+    expect([loaded.level, loaded.load, loaded.swap]).toEqual(["red", 0.5, null]);
+    const [swapping] = wallTiles(wall(server(0, { breaches: [{ metric: "swap", value: 85 }] })));
+    expect([swapping.level, swapping.load, swapping.swap]).toEqual(["red", null, 85]);
   });
 });
 

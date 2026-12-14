@@ -5,14 +5,32 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DanericNetwork/statusly/backend/internal/check"
 )
 
-// Threshold limits. A threshold of 0 turns it off.
+// Threshold and alert limits. A threshold of 0 turns it off.
 const (
 	DefaultPercent = 90
 	MaxLoad        = 1000
+	// DefaultForMinutes is how long a breach of CPU, memory, swap or load
+	// lasts before its action, unless set: a short spike is no news. A
+	// disk fills up slowly, so a disk's breach acts at once by default.
+	DefaultForMinutes = 5
+	MaxForMinutes     = 24 * 60
+)
+
+// What a server monitor does about a breach of a metric (Alert.Action).
+const (
+	// ActionOff doesn't watch the metric: it is never breached, whatever
+	// its threshold.
+	ActionOff = "off"
+	// ActionNotify sends a server alert once a breach has lasted its time,
+	// and another when it ends; the monitor stays up.
+	ActionNotify = "notify"
+	// ActionDown takes the monitor down once a breach has lasted its time.
+	ActionDown = "down"
 )
 
 // Config is a server monitor's config. Every setting is optional; parse
@@ -24,11 +42,41 @@ type Config struct {
 	CPUPercent    *float64 `json:"cpu_percent"`
 	MemoryPercent *float64 `json:"memory_percent"`
 	DiskPercent   *float64 `json:"disk_percent"`
+	// SwapPercent is 0 to 100 and defaults to 0, off: plenty of servers
+	// keep idle pages in swap.
+	SwapPercent *float64 `json:"swap_percent"`
 	// Disks overrides DiskPercent for single mounts.
 	Disks []DiskThreshold `json:"disks"`
 	// Load is a threshold for the 1-minute load average, 0 to MaxLoad. It
 	// defaults to 0, off: what load is too high depends on the cores.
 	Load *float64 `json:"load"`
+	// Alerts say what a breach of each metric does, and after how long.
+	Alerts Alerts `json:"alerts"`
+	// NotifyReboot sends a server alert when the server restarted. It
+	// defaults to true.
+	NotifyReboot *bool `json:"notify_reboot"`
+}
+
+// Alerts hold an Alert per metric; Disk is for every mount.
+type Alerts struct {
+	CPU    *Alert `json:"cpu"`
+	Memory *Alert `json:"memory"`
+	Swap   *Alert `json:"swap"`
+	Disk   *Alert `json:"disk"`
+	Load   *Alert `json:"load"`
+}
+
+// Alert is what a breach of a metric does: Action (ActionNotify by
+// default) once it has lasted ForMinutes, 0 to MaxForMinutes
+// (DefaultForMinutes by default, 0 for a disk).
+type Alert struct {
+	Action     string `json:"action"`
+	ForMinutes *int   `json:"for_minutes"`
+}
+
+// For is how long a breach lasts before its action.
+func (a Alert) For() time.Duration {
+	return time.Duration(*a.ForMinutes) * time.Minute
 }
 
 // DiskThreshold is the threshold for one mount. A Percent of 0 ignores
@@ -54,6 +102,7 @@ func ParseConfig(raw json.RawMessage) (Config, error) {
 		{"cpu_percent", &c.CPUPercent, DefaultPercent},
 		{"memory_percent", &c.MemoryPercent, DefaultPercent},
 		{"disk_percent", &c.DiskPercent, DefaultPercent},
+		{"swap_percent", &c.SwapPercent, 0},
 	} {
 		if *p.value == nil {
 			*p.value = new(p.def)
@@ -67,6 +116,21 @@ func ParseConfig(raw json.RawMessage) (Config, error) {
 	}
 	if v := *c.Load; v < 0 || v > MaxLoad {
 		fields["load"] = "Use a load of 0 to " + strconv.Itoa(MaxLoad) + "."
+	}
+	for _, a := range []struct {
+		metric string
+		value  **Alert
+	}{
+		{MetricCPU, &c.Alerts.CPU},
+		{MetricMemory, &c.Alerts.Memory},
+		{MetricSwap, &c.Alerts.Swap},
+		{MetricDisk, &c.Alerts.Disk},
+		{MetricLoad, &c.Alerts.Load},
+	} {
+		parseAlert(a.metric, a.value, fields)
+	}
+	if c.NotifyReboot == nil {
+		c.NotifyReboot = new(true)
 	}
 
 	if len(c.Disks) > MaxDisks {
@@ -102,6 +166,53 @@ func ParseConfig(raw json.RawMessage) (Config, error) {
 }
 
 const percentMessage = "Use 0 to 100 percent."
+
+// parseAlert fills in the defaults of a metric's alert and checks it.
+func parseAlert(metric string, value **Alert, fields check.FieldErrors) {
+	if *value == nil {
+		*value = &Alert{}
+	}
+	a := *value
+	at := "alerts." + metric + "."
+	switch a.Action {
+	case "":
+		a.Action = ActionNotify
+	case ActionOff, ActionNotify, ActionDown:
+	default:
+		fields[at+"action"] = `Use "off", "notify" or "down".`
+	}
+	if a.ForMinutes == nil {
+		minutes := DefaultForMinutes
+		if metric == MetricDisk {
+			minutes = 0
+		}
+		a.ForMinutes = &minutes
+	}
+	if v := *a.ForMinutes; v < 0 || v > MaxForMinutes {
+		fields[at+"for_minutes"] = "Use 0 to " + strconv.Itoa(MaxForMinutes) + " minutes."
+	}
+}
+
+// Alert is a metric's alert setting.
+func (c Config) Alert(metric string) Alert {
+	var a *Alert
+	switch metric {
+	case MetricCPU:
+		a = c.Alerts.CPU
+	case MetricMemory:
+		a = c.Alerts.Memory
+	case MetricSwap:
+		a = c.Alerts.Swap
+	case MetricDisk:
+		a = c.Alerts.Disk
+	case MetricLoad:
+		a = c.Alerts.Load
+	}
+	if a == nil {
+		return Alert{Action: ActionOff, ForMinutes: new(0)}
+	}
+	return *a
+}
 
 // MountPercent is the threshold for a mount: its own entry, else
 // DiskPercent. 0 means the mount isn't checked.

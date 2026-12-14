@@ -32,6 +32,15 @@ func TestRenderText(t *testing.T) {
 	backAfter := Event{Kind: AgentOnline, At: at, Agent: office, OfflineSeconds: 720, Host: HostReachable}
 	backDown := Event{Kind: AgentOnline, At: at, Agent: office, OfflineSeconds: 3600, Host: HostUnreachable}
 	exportFailed := Event{Kind: ExportFailed, At: at, Reason: "export_passphrase is not set"}
+	web := &Monitor{ID: 9, Name: "Web server"}
+	cpu := &Breach{Metric: MetricCPU, Value: 95.4, Threshold: 90}
+	cpuAlert := Event{Kind: ServerAlert, At: at, Monitor: web, Breach: cpu, BreachSeconds: 300}
+	cpuAtOnce := Event{Kind: ServerAlert, At: at, Monitor: web, Breach: cpu}
+	diskAlert := Event{Kind: ServerAlert, At: at, Monitor: web, Breach: &Breach{Metric: MetricDisk, Mount: "/data", Value: 92.6, Threshold: 92.5}}
+	loadAlert := Event{Kind: ServerAlert, At: at, Monitor: web, Breach: &Breach{Metric: MetricLoad, Value: 7.2, Threshold: 4}, BreachSeconds: 600}
+	cpuBack := Event{Kind: ServerAlertResolved, At: at, Monitor: web, Breach: cpu, BreachSeconds: 720}
+	diskBack := Event{Kind: ServerAlertResolved, At: at, Monitor: web, Breach: &Breach{Metric: MetricDisk, Mount: "/", Value: 91, Threshold: 90}, BreachSeconds: 3600}
+	rebooted := Event{Kind: ServerRebooted, At: at, Monitor: web, UptimeSeconds: 180}
 
 	tests := []struct {
 		language string
@@ -82,6 +91,20 @@ func TestRenderText(t *testing.T) {
 		{"en", exportFailed, "", "The scheduled export failed: export_passphrase is not set. Check the transfer page."},
 		{"nl", exportFailed, "", "De geplande export is mislukt: export_passphrase is not set. Kijk op de pagina Verhuizen."},
 		{"de", exportFailed, "", "Der geplante Export ist fehlgeschlagen: export_passphrase is not set. Siehe die Seite Umzug."},
+		{"en", cpuAlert, "", "Web server: CPU is at 95% (threshold 90%). It has been over the threshold for 5 minutes."},
+		{"en", cpuAtOnce, "", "Web server: CPU is at 95% (threshold 90%)."},
+		{"en", diskAlert, "", "Web server: disk /data is 93% full (threshold 92.5%)."},
+		{"en", loadAlert, "", "Web server: load is 7.20 (threshold 4). It has been over the threshold for 10 minutes."},
+		{"en", cpuBack, "", "Web server: CPU is back under its threshold of 90%. It was over for 12 minutes."},
+		{"en", diskBack, "", "Web server: disk / is back under its threshold of 90%. It was over for 1 hour."},
+		{"en", rebooted, "", "Web server: the server restarted. It has been up for 3 minutes."},
+		{"nl", cpuAlert, "", "Web server: CPU staat op 95% (drempel 90%). Al 5 minuten boven de drempel."},
+		{"nl", diskBack, "", "Web server: schijf / is weer onder de drempel van 90%. Dat duurde 1 uur."},
+		{"nl", rebooted, "", "Web server: de server is herstart. Hij draait nu 3 minuten."},
+		{"de", loadAlert, "", "Web server: Last ist 7.20 (Schwelle 4). Seit 10 Minuten über der Schwelle."},
+		{"de", diskAlert, "", "Web server: Datenträger /data ist zu 93% voll (Schwelle 92.5%)."},
+		{"de", cpuBack, "", "Web server: CPU ist wieder unter der Schwelle von 90%. Das dauerte 12 Minuten."},
+		{"de", rebooted, "", "Web server: Der Server wurde neu gestartet. Er läuft seit 3 Minuten."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.language+"/"+string(tt.ev.Kind), func(t *testing.T) {

@@ -89,6 +89,14 @@ func (m Metrics) MemoryPercent() float64 {
 	return 100 * float64(m.MemoryUsedBytes) / float64(m.MemoryTotalBytes)
 }
 
+// SwapPercent is the swap in use as a percentage, or 0 without swap.
+func (m Metrics) SwapPercent() float64 {
+	if m.SwapTotalBytes <= 0 {
+		return 0
+	}
+	return 100 * float64(m.SwapUsedBytes) / float64(m.SwapTotalBytes)
+}
+
 // DiskPercent is the fullest disk's UsedPercent, or false without disks.
 func (m Metrics) DiskPercent() (float64, bool) {
 	if len(m.Disks) == 0 {

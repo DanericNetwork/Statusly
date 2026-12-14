@@ -31,24 +31,52 @@ func TestParse(t *testing.T) {
 		fields check.FieldErrors
 		err    string
 	}{
-		{name: "defaults", config: `{}`, want: Config{CPUPercent: new(90.0), MemoryPercent: new(90.0), DiskPercent: new(90.0), Load: new(0.0)}},
+		{name: "defaults", config: `{}`, want: Config{
+			CPUPercent: new(90.0), MemoryPercent: new(90.0), DiskPercent: new(90.0), SwapPercent: new(0.0), Load: new(0.0),
+			Alerts: Alerts{
+				CPU: notify(5), Memory: notify(5), Swap: notify(5), Disk: notify(0), Load: notify(5),
+			},
+			NotifyReboot: new(true),
+		}},
 		{
-			name:   "everything",
-			config: `{"cpu_percent": 0, "memory_percent": 100, "disk_percent": 80.5, "load": 4, "disks": [{"mount": " /data/ ", "percent": 95}, {"mount": "/", "percent": 0}]}`,
+			name: "everything",
+			config: `{"cpu_percent": 0, "memory_percent": 100, "disk_percent": 80.5, "swap_percent": 50, "load": 4,
+				"disks": [{"mount": " /data/ ", "percent": 95}, {"mount": "/", "percent": 0}],
+				"alerts": {"cpu": {"action": "down"}, "memory": {"for_minutes": 30}, "swap": {"action": "off", "for_minutes": 0},
+					"disk": {"action": "down", "for_minutes": 1440}, "load": {"action": "notify", "for_minutes": 0}},
+				"notify_reboot": false}`,
 			want: Config{
-				CPUPercent: new(0.0), MemoryPercent: new(100.0), DiskPercent: new(80.5), Load: new(4.0),
+				CPUPercent: new(0.0), MemoryPercent: new(100.0), DiskPercent: new(80.5), SwapPercent: new(50.0), Load: new(4.0),
 				Disks: []DiskThreshold{{Mount: "/data", Percent: new(95.0)}, {Mount: "/", Percent: new(0.0)}},
+				Alerts: Alerts{
+					CPU:    &Alert{Action: ActionDown, ForMinutes: new(5)},
+					Memory: notify(30),
+					Swap:   &Alert{Action: ActionOff, ForMinutes: new(0)},
+					Disk:   &Alert{Action: ActionDown, ForMinutes: new(1440)},
+					Load:   notify(0),
+				},
+				NotifyReboot: new(false),
 			},
 		},
 		{name: "most disks", config: disks(MaxDisks)},
 		{
 			name:   "out of range",
-			config: `{"cpu_percent": 101, "memory_percent": -1, "disk_percent": 100.5, "load": 1001}`,
+			config: `{"cpu_percent": 101, "memory_percent": -1, "disk_percent": 100.5, "swap_percent": 101, "load": 1001}`,
 			fields: check.FieldErrors{
 				"cpu_percent": "Use 0 to 100 percent.", "memory_percent": "Use 0 to 100 percent.",
-				"disk_percent": "Use 0 to 100 percent.", "load": "Use a load of 0 to 1000.",
+				"disk_percent": "Use 0 to 100 percent.", "swap_percent": "Use 0 to 100 percent.", "load": "Use a load of 0 to 1000.",
 			},
 		},
+		{
+			name:   "bad alerts",
+			config: `{"alerts": {"cpu": {"action": "page"}, "disk": {"for_minutes": -1}, "load": {"for_minutes": 1441}}}`,
+			fields: check.FieldErrors{
+				"alerts.cpu.action":       `Use "off", "notify" or "down".`,
+				"alerts.disk.for_minutes": "Use 0 to 1440 minutes.",
+				"alerts.load.for_minutes": "Use 0 to 1440 minutes.",
+			},
+		},
+		{name: "minutes of a fraction", config: `{"alerts": {"cpu": {"for_minutes": 1.5}}}`, fields: check.FieldErrors{"alerts.cpu.for_minutes": "Use a whole number."}},
 		{name: "negative load", config: `{"load": -0.5}`, fields: check.FieldErrors{"load": "Use a load of 0 to 1000."}},
 		{name: "too many disks", config: disks(MaxDisks + 1), fields: check.FieldErrors{"disks": "Use at most 32 mounts."}},
 		{
@@ -64,6 +92,7 @@ func TestParse(t *testing.T) {
 		},
 		{name: "wrong kind", config: `{"cpu_percent": "high"}`, fields: check.FieldErrors{"cpu_percent": "Use a number."}},
 		{name: "unknown setting", config: `{"cpu": 90}`, err: `unknown setting "cpu"`},
+		{name: "unknown alert", config: `{"alerts": {"network": {}}}`, err: `unknown setting "network"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,24 +116,34 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func notify(minutes int) *Alert {
+	return &Alert{Action: ActionNotify, ForMinutes: &minutes}
+}
+
 func show(c Config) string {
 	b, _ := json.Marshal(c)
 	return string(b)
 }
 
-func TestEvaluate(t *testing.T) {
-	cfg := func(raw string) Config {
-		t.Helper()
-		c, err := ParseConfig(json.RawMessage(raw))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c
+func parse(t *testing.T, raw string) Config {
+	t.Helper()
+	c, err := ParseConfig(json.RawMessage(raw))
+	if err != nil {
+		t.Fatal(err)
 	}
-	// healthy is 12% CPU, 40% memory, a load of 7.2 and disks at 71% and
-	// 96%.
+	return c
+}
+
+// allDown takes the monitor down at the first breach of any metric, the
+// way every breach did before alert settings.
+const allDown = `"alerts": {"cpu": {"action": "down", "for_minutes": 0}, "memory": {"action": "down", "for_minutes": 0},
+	"swap": {"action": "down", "for_minutes": 0}, "disk": {"action": "down", "for_minutes": 0}, "load": {"action": "down", "for_minutes": 0}}`
+
+func TestAssessSample(t *testing.T) {
+	// healthy is 12% CPU, 40% memory, 25% swap, a load of 7.2 and disks
+	// at 71% and 96%.
 	healthy := Metrics{
-		CPUPercent: 12.4, Load1: 7.2, MemoryUsedBytes: 40, MemoryTotalBytes: 100,
+		CPUPercent: 12.4, Load1: 7.2, MemoryUsedBytes: 40, MemoryTotalBytes: 100, SwapUsedBytes: 1, SwapTotalBytes: 4,
 		Disks: []Disk{
 			{Mount: "/", UsedBytes: 71, AvailableBytes: 29, TotalBytes: 105},
 			{Mount: "/data", UsedBytes: 96, AvailableBytes: 4, TotalBytes: 100},
@@ -126,35 +165,83 @@ func TestEvaluate(t *testing.T) {
 			message: "CPU 3%, memory 0%, load 0.52.",
 		},
 		{
-			name: "disk over the default", config: `{}`, metrics: healthy, status: check.Down,
+			name: "disk over the default", config: `{` + allDown + `}`, metrics: healthy, status: check.Down,
 			message: "Disk /data is 96% full (threshold 90%).",
 		},
 		{
-			name: "per-mount threshold", config: `{"disk_percent": 50, "disks": [{"mount": "/data", "percent": 97}]}`, metrics: healthy, status: check.Down,
+			name: "a breach that only notifies keeps it up", config: `{}`, metrics: healthy, status: check.Up,
+			message: "Disk /data is 96% full (threshold 90%).",
+		},
+		{
+			name: "per-mount threshold", config: `{"disk_percent": 50, "disks": [{"mount": "/data", "percent": 97}], ` + allDown + `}`, metrics: healthy, status: check.Down,
 			message: "Disk / is 71% full (threshold 50%).",
 		},
 		{
-			name: "disk threshold off", config: `{"disk_percent": 0}`, metrics: healthy, status: check.Up,
+			name: "disk threshold off", config: `{"disk_percent": 0, ` + allDown + `}`, metrics: healthy, status: check.Up,
+			message: "CPU 12%, memory 40%, load 7.20, fullest disk /data at 96%.",
+		},
+		{
+			name: "disk action off", config: `{"disks": [{"mount": "/", "percent": 50}], "alerts": {"disk": {"action": "off"}}}`, metrics: healthy, status: check.Up,
 			message: "CPU 12%, memory 40%, load 7.20, fullest disk /data at 96%.",
 		},
 		{
 			name:    "several",
-			config:  `{"cpu_percent": 10, "memory_percent": 39.5, "load": 4, "disk_percent": 95}`,
+			config:  `{"cpu_percent": 10, "memory_percent": 39.5, "swap_percent": 20, "load": 4, "disk_percent": 95, ` + allDown + `}`,
 			metrics: healthy, status: check.Down,
-			message: "CPU is at 12% (threshold 10%). Memory is at 40% (threshold 39.5%). Load is 7.20 (threshold 4). Disk /data is 96% full (threshold 95%).",
+			message: "CPU is at 12% (threshold 10%). Memory is at 40% (threshold 39.5%). Swap is at 25% (threshold 20%). Load is 7.20 (threshold 4). Disk /data is 96% full (threshold 95%).",
 		},
 		{
-			name: "at the threshold", config: `{"cpu_percent": 12.4, "memory_percent": 40, "disk_percent": 96}`, metrics: healthy, status: check.Up,
+			name: "no swap", config: `{"swap_percent": 1, "disk_percent": 0, ` + allDown + `}`, metrics: Metrics{CPUPercent: 3, Load1: 0.52, SwapUsedBytes: 0, SwapTotalBytes: 0}, status: check.Up,
+			message: "CPU 3%, memory 0%, load 0.52.",
+		},
+		{
+			name: "at the threshold", config: `{"cpu_percent": 12.4, "memory_percent": 40, "swap_percent": 25, "disk_percent": 96, ` + allDown + `}`, metrics: healthy, status: check.Up,
 			message: "CPU 12%, memory 40%, load 7.20, fullest disk /data at 96%.",
 		},
 	}
+	at := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			status, msg := evaluate(cfg(tt.config), tt.metrics)
-			if status != tt.status || msg != tt.message {
-				t.Errorf("evaluate = %s %q, want %s %q", status, msg, tt.status, tt.message)
+			a := Assess(parse(t, tt.config), tt.metrics, at, nil)
+			if a.Status != tt.status || a.Message != tt.message {
+				t.Errorf("Assess = %s %q, want %s %q", a.Status, a.Message, tt.status, tt.message)
 			}
 		})
+	}
+}
+
+// A breach acts once it has lasted its alert's time, keeps when it started
+// across samples, and ends when a sample no longer has it.
+func TestAssessOverTime(t *testing.T) {
+	cfg := parse(t, `{"cpu_percent": 50, "alerts": {"cpu": {"action": "down", "for_minutes": 2}, "disk": {"action": "notify", "for_minutes": 1}}}`)
+	busy := Metrics{CPUPercent: 80, Disks: []Disk{{Mount: "/", UsedBytes: 95, AvailableBytes: 5}}}
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+
+	first := Assess(cfg, busy, t0, nil)
+	if first.Status != check.Up || len(first.Breaches) != 2 || first.Breaches[0].Acting || first.Breaches[1].Acting {
+		t.Fatalf("first sample = %+v, want up with two breaches not acting yet", first)
+	}
+
+	minute := Assess(cfg, busy, t0.Add(time.Minute), first.Open())
+	cpu, disk := minute.Breaches[0], minute.Breaches[1]
+	if minute.Status != check.Up || cpu.Acting || !disk.Acting || disk.Action != ActionNotify || !disk.Since.Equal(t0) {
+		t.Errorf("after a minute = %+v, want up with the disk's breach acting since %v", minute, t0)
+	}
+
+	two := Assess(cfg, busy, t0.Add(2*time.Minute), minute.Open())
+	if two.Status != check.Down || !two.Breaches[0].Acting {
+		t.Errorf("after two minutes = %+v, want down", two)
+	}
+
+	calm := Metrics{CPUPercent: 10, Disks: []Disk{{Mount: "/", UsedBytes: 95, AvailableBytes: 5}}}
+	ended := Assess(cfg, calm, t0.Add(3*time.Minute), two.Open())
+	if ended.Status != check.Up || len(ended.Breaches) != 1 || !reflect.DeepEqual(ended.Ended, Open{{Metric: MetricCPU}: t0}) {
+		t.Errorf("after the CPU calmed = %+v, want up with the CPU's breach ended", ended)
+	}
+
+	again := Assess(cfg, busy, t0.Add(4*time.Minute), ended.Open())
+	if again.Breaches[0].Acting || !again.Breaches[0].Since.Equal(t0.Add(4*time.Minute)) {
+		t.Errorf("a new breach = %+v, want it to start over", again.Breaches[0])
 	}
 }
 
@@ -214,7 +301,7 @@ func TestCheck(t *testing.T) {
 	// 100 more ticks, all busy.
 	c.now = func() time.Time { return time.Date(2026, 12, 11, 10, 1, 10, 0, time.UTC) }
 	write(t, filepath.Join(proc, "stat"), []byte("cpu  10132853 290696 3084919 46829583 16783 0 25195 0 175678 0\n"))
-	res = c.Check(t.Context(), json.RawMessage(`{}`))
+	res = c.Check(t.Context(), json.RawMessage(`{`+allDown+`}`))
 	if *sleeps != 1 {
 		t.Errorf("slept again with a previous sample")
 	}
@@ -223,6 +310,21 @@ func TestCheck(t *testing.T) {
 	}
 	if m, err := ParseMetrics(res.Metrics); err != nil || m.Interfaces[0].RxBytesPerSecond != 0 {
 		t.Errorf("metrics = %+v, %v; want no traffic", m, err)
+	}
+}
+
+// The checker keeps when a breach started between checks, so a breach that
+// must last a minute takes the monitor down at the check a minute later.
+func TestCheckRemembersBreaches(t *testing.T) {
+	c, _, _ := testChecker(t)
+	config := json.RawMessage(`{"alerts": {"disk": {"action": "down", "for_minutes": 1}}}`)
+	// /data is 97% full, over the default 90%.
+	if res := c.Check(t.Context(), config); res.Status != check.Up || res.Message != "Disk /data is 97% full (threshold 90%)." {
+		t.Fatalf("first Check = %s %q, want up: the breach just started", res.Status, res.Message)
+	}
+	c.now = func() time.Time { return time.Date(2026, 12, 11, 10, 1, 10, 0, time.UTC) }
+	if res := c.Check(t.Context(), config); res.Status != check.Down {
+		t.Errorf("Check a minute later = %s %q, want down", res.Status, res.Message)
 	}
 }
 

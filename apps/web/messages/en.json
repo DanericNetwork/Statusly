@@ -184,6 +184,8 @@
     "agentNameTaken": "An agent with this name already exists.",
     "percentRange": "Use 0 to 100.",
     "loadRange": "Use 0 to 1000.",
+    "thresholdRequired": "Enter a threshold above 0, or turn this alert off.",
+    "minutesRange": "Use whole minutes from 0 to 1440.",
     "mountRequired": "Enter a mount, such as /data.",
     "mountInvalid": "Enter a path that starts with /, such as /data.",
     "mountTooLong": "Use at most 256 characters.",
@@ -334,7 +336,10 @@
     "lastError": "Last error",
     "events": {
       "monitor_down": "Down",
-      "monitor_up": "Back up"
+      "monitor_up": "Back up",
+      "server_alert": "Server alert",
+      "server_alert_resolved": "Server back to normal",
+      "server_rebooted": "Server restarted"
     },
     "deliveryStatus": {
       "pending": "Queued",
@@ -416,6 +421,7 @@
     "lastSeen": "Last seen",
     "never": "Never",
     "load": "load {load}",
+    "swap": "swap {percent}",
     "noMonitor": "No metrics",
     "breaches": "{count, plural, one {# threshold breached} other {# thresholds breached}}",
     "monitorServer": "Monitor this server",
@@ -519,7 +525,7 @@
     "pushIntervalDescription": "How often the job calls, 20 seconds to a day.",
     "pushRetriesDescription": "Missed or down pushes in a row before the monitor is down.",
     "notifications": "Notifications",
-    "notificationsDescription": "The channels that get an alert when this monitor goes down or comes back up.",
+    "notificationsDescription": "The channels that get this monitor's alerts: when it goes down or comes back up, and a server monitor's server alerts.",
     "channelsFailed": "The channels couldn't be loaded. Saving keeps the monitor's channels.",
     "noChannels": "No channels yet. <link>Add one</link> to get alerts.",
     "channelDefault": "Default",
@@ -652,20 +658,36 @@
   },
   "ServerMonitor": {
     "thresholds": "Thresholds",
-    "thresholdsDescription": "The monitor goes down while a value is above its threshold, once the retries are used up. 0 turns a threshold off.",
+    "thresholdsDescription": "Pick what happens when a value stays above its threshold. Notify sends a server alert to this monitor's notification channels and keeps the monitor up. Mark down takes the monitor down. For waits that many minutes first, so a short spike doesn't alert.",
+    "metrics": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "swap": "Swap",
+      "disk": "Disk",
+      "load": "Load"
+    },
     "cpu": "CPU usage (%)",
     "memory": "Memory usage (%)",
+    "swap": "Swap usage (%)",
     "disk": "Disk usage (%)",
-    "percentOff": "0 turns it off.",
-    "diskDescription": "For every mount without a threshold of its own. 0 turns it off.",
+    "diskDescription": "For every mount without a threshold of its own.",
     "load": "Load average",
-    "loadDescription": "The 1-minute load average. 0 turns it off.",
+    "loadDescription": "The 1-minute load average.",
+    "action": "Alert",
+    "actions": {
+      "off": "Off",
+      "notify": "Notify",
+      "down": "Mark down"
+    },
+    "forMinutes": "For (minutes)",
     "mounts": "Mounts",
-    "mountsDescription": "A threshold of its own for a mount, such as /data. 0 ignores that mount.",
+    "mountsDescription": "A threshold of its own for a mount, such as /data. The disk alert applies to it. 0 ignores that mount.",
     "mount": "Mount",
     "mountPercent": "Threshold (%)",
     "removeMount": "Remove mount {n}",
-    "addMount": "Add mount"
+    "addMount": "Add mount",
+    "notifyReboot": "Notify when the server restarts",
+    "notifyRebootDescription": "Sends a notification to this monitor's notification channels after the server has restarted."
   },
   "Settings": {
     "title": "Settings",
@@ -1513,7 +1535,7 @@
   },
   "Channels": {
     "title": "Notifications",
-    "description": "The channels alerts go to when a monitor goes down or comes back up.",
+    "description": "The channels alerts go to when a monitor goes down or comes back up, or a server needs attention.",
     "add": "Add channel",
     "empty": "No channels yet.",
     "emptyDescription": "Add a channel, then pick it in a monitor's editor to get its alerts.",
@@ -2231,6 +2253,7 @@
     "lastSeen": "last seen {duration} ago",
     "noMetrics": "No metrics",
     "load": "Load {load}",
+    "swap": "Swap {percent}",
     "focus": {
       "down": "Down",
       "degraded": "Degraded",

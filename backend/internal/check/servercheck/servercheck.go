@@ -1,8 +1,9 @@
 // Package servercheck is the "server" monitor type: an agent reports the
-// health of the server it runs on (CPU, memory, disk, load, network and
-// uptime) and the monitor goes down while a value is past its threshold.
-// It reads Linux's /proc and statfs, so it runs only on an agent
-// (check.AgentOnly), one per agent.
+// health of the server it runs on (CPU, memory, swap, disk, load, network
+// and uptime), and a value past its threshold for long enough either takes
+// the monitor down or sends a server alert, as its config says. It reads
+// Linux's /proc and statfs, so it runs only on an agent (check.AgentOnly),
+// one per agent.
 package servercheck
 
 import (
@@ -26,8 +27,9 @@ const Type = "server"
 const baselineWait = time.Second
 
 // Checker is the server type. It keeps the previous sample between checks
-// for the CPU and network rates; an agent runs at most one server monitor,
-// so there is one previous sample. It is safe for concurrent use.
+// for the CPU and network rates, and when each breach started; an agent
+// runs at most one server monitor, so there is one of each. It is safe for
+// concurrent use.
 type Checker struct {
 	collector collector
 	goos      string
@@ -40,6 +42,7 @@ type Checker struct {
 	// on a network file system that doesn't answer.
 	mu   sync.Mutex
 	prev *sample
+	open Open
 }
 
 // New returns the server type reading the kernel's files from proc and
@@ -92,7 +95,10 @@ func (*Checker) Validate(config json.RawMessage) error {
 }
 
 // Check reads the server's metrics once and compares them with the
-// thresholds. The result carries the metrics even when it is down.
+// thresholds and the breaches of the checks before. The result carries
+// the metrics even when it is down. The master works the status out again
+// from the breaches it keeps (see Assess), so a restarted agent, which
+// forgets when its breaches started, doesn't change it.
 func (c *Checker) Check(ctx context.Context, config json.RawMessage) check.Result {
 	if c.goos != "linux" {
 		return down("Server monitors need Linux; this agent runs on " + c.goos + ".")
@@ -111,6 +117,7 @@ func (c *Checker) Check(ctx context.Context, config json.RawMessage) check.Resul
 	}
 	type outcome struct {
 		m   Metrics
+		a   Assessment
 		err error
 	}
 	// Reading runs apart from the check, so a statfs stuck on a network
@@ -120,7 +127,12 @@ func (c *Checker) Check(ctx context.Context, config json.RawMessage) check.Resul
 	go func() {
 		defer c.mu.Unlock()
 		m, err := c.measure(ctx)
-		done <- outcome{m, err}
+		var a Assessment
+		if err == nil {
+			a = Assess(cfg, m, c.now(), c.open)
+			c.open = a.Open()
+		}
+		done <- outcome{m, a, err}
 	}()
 	var o outcome
 	select {
@@ -138,8 +150,7 @@ func (c *Checker) Check(ctx context.Context, config json.RawMessage) check.Resul
 	if err != nil {
 		return down("can't encode the metrics: " + err.Error())
 	}
-	status, msg := evaluate(cfg, o.m)
-	return check.Result{Status: status, Message: msg, Metrics: raw}
+	return check.Result{Status: o.a.Status, Message: o.a.Message, Metrics: raw}
 }
 
 func down(msg string) check.Result {
@@ -180,12 +191,14 @@ func combine(prev, cur sample) Metrics {
 const (
 	MetricCPU    = "cpu"
 	MetricMemory = "memory"
+	MetricSwap   = "swap"
 	MetricLoad   = "load"
 	MetricDisk   = "disk"
 )
 
 // Breach is a value of a sample past its threshold: a percentage for CPU,
-// memory and disk (Mount names which), the 1-minute load average for load.
+// memory, swap and disk (Mount names which), the 1-minute load average
+// for load.
 type Breach struct {
 	Metric    string  `json:"metric"`
 	Mount     string  `json:"mount,omitempty"`
@@ -193,50 +206,176 @@ type Breach struct {
 	Threshold float64 `json:"threshold"`
 }
 
-// Breaches lists the values of m past their thresholds in cfg, disks in
-// m's order. A value is breached when it is above its threshold; a
-// threshold of 0 is off. The check and the server pages both use it, so
-// they agree on what is breached.
-func Breaches(cfg Config, m Metrics) []Breach {
-	out := []Breach{}
-	if t := *cfg.CPUPercent; t > 0 && m.CPUPercent > t {
-		out = append(out, Breach{Metric: MetricCPU, Value: m.CPUPercent, Threshold: t})
-	}
-	if t := *cfg.MemoryPercent; t > 0 && m.MemoryPercent() > t {
-		out = append(out, Breach{Metric: MetricMemory, Value: m.MemoryPercent(), Threshold: t})
-	}
-	if t := *cfg.Load; t > 0 && m.Load1 > t {
-		out = append(out, Breach{Metric: MetricLoad, Value: m.Load1, Threshold: t})
+// Key names a breach a server can be in: a metric, and for a disk its
+// mount.
+type Key struct {
+	Metric string
+	Mount  string
+}
+
+// Key is the breach's Key.
+func (b Breach) Key() Key {
+	return Key{Metric: b.Metric, Mount: b.Mount}
+}
+
+// Value is a sample's value for a breach's key, and false for a disk the
+// sample doesn't have.
+func (m Metrics) Value(k Key) (float64, bool) {
+	switch k.Metric {
+	case MetricCPU:
+		return m.CPUPercent, true
+	case MetricMemory:
+		return m.MemoryPercent(), true
+	case MetricSwap:
+		return m.SwapPercent(), true
+	case MetricLoad:
+		return m.Load1, true
 	}
 	for _, d := range m.Disks {
-		if t := cfg.MountPercent(d.Mount); t > 0 && d.UsedPercent() > t {
-			out = append(out, Breach{Metric: MetricDisk, Mount: d.Mount, Value: d.UsedPercent(), Threshold: t})
+		if d.Mount == k.Mount {
+			return d.UsedPercent(), true
+		}
+	}
+	return 0, false
+}
+
+// Threshold is the threshold for a breach's key; 0 is off.
+func (c Config) Threshold(k Key) float64 {
+	switch k.Metric {
+	case MetricCPU:
+		return *c.CPUPercent
+	case MetricMemory:
+		return *c.MemoryPercent
+	case MetricSwap:
+		return *c.SwapPercent
+	case MetricLoad:
+		return *c.Load
+	}
+	return c.MountPercent(k.Mount)
+}
+
+// Breaches lists the values of m past their thresholds in cfg, disks in
+// m's order. A value is breached when it is above its threshold; a
+// threshold of 0, or a metric whose action is ActionOff, is off. The check
+// and the server pages both use it, so they agree on what is breached.
+func Breaches(cfg Config, m Metrics) []Breach {
+	out := []Breach{}
+	on := func(metric string) bool { return cfg.Alert(metric).Action != ActionOff }
+	if t := *cfg.CPUPercent; t > 0 && on(MetricCPU) && m.CPUPercent > t {
+		out = append(out, Breach{Metric: MetricCPU, Value: m.CPUPercent, Threshold: t})
+	}
+	if t := *cfg.MemoryPercent; t > 0 && on(MetricMemory) && m.MemoryPercent() > t {
+		out = append(out, Breach{Metric: MetricMemory, Value: m.MemoryPercent(), Threshold: t})
+	}
+	if t := *cfg.SwapPercent; t > 0 && on(MetricSwap) && m.SwapPercent() > t {
+		out = append(out, Breach{Metric: MetricSwap, Value: m.SwapPercent(), Threshold: t})
+	}
+	if t := *cfg.Load; t > 0 && on(MetricLoad) && m.Load1 > t {
+		out = append(out, Breach{Metric: MetricLoad, Value: m.Load1, Threshold: t})
+	}
+	if on(MetricDisk) {
+		for _, d := range m.Disks {
+			if t := cfg.MountPercent(d.Mount); t > 0 && d.UsedPercent() > t {
+				out = append(out, Breach{Metric: MetricDisk, Mount: d.Mount, Value: d.UsedPercent(), Threshold: t})
+			}
 		}
 	}
 	return out
 }
 
-// evaluate compares metrics with the thresholds: down with a sentence per
-// breach, or up with a summary.
-func evaluate(cfg Config, m Metrics) (check.Status, string) {
-	if breaches := Breaches(cfg, m); len(breaches) > 0 {
-		sentences := make([]string, len(breaches))
-		for i, b := range breaches {
-			switch b.Metric {
-			case MetricCPU:
-				sentences[i] = fmt.Sprintf("CPU is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
-			case MetricMemory:
-				sentences[i] = fmt.Sprintf("Memory is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
-			case MetricLoad:
-				sentences[i] = fmt.Sprintf("Load is %.2f (threshold %s).", b.Value, number(b.Threshold))
-			case MetricDisk:
-				sentences[i] = fmt.Sprintf("Disk %s is %s full (threshold %s).", b.Mount, percent(b.Value), number(b.Threshold)+"%")
-			}
-		}
-		return check.Down, strings.Join(sentences, " ")
-	}
+// Open is when each breach of a server started, by key.
+type Open map[Key]time.Time
 
-	summary := fmt.Sprintf("CPU %s, memory %s, load %.2f", percent(m.CPUPercent), percent(m.MemoryPercent()), m.Load1)
+// Ongoing is a breach of a sample with when it started and what it does.
+type Ongoing struct {
+	Breach
+	Since time.Time
+	// Action is its metric's alert action, ActionNotify or ActionDown.
+	Action string
+	// Acting says it has lasted its alert's time, so its action applies.
+	Acting bool
+}
+
+// Assessment is a sample compared with the thresholds and the breaches
+// open before it.
+type Assessment struct {
+	// Status is down while a breach whose action is ActionDown has lasted
+	// its time, else up.
+	Status check.Status
+	// Message has a sentence per breach, or a summary without one.
+	Message string
+	// Breaches are the sample's, in Breaches' order.
+	Breaches []Ongoing
+	// Ended are the breaches open before the sample that it no longer
+	// has, with when they started.
+	Ended Open
+}
+
+// Assess compares a sample taken at at with cfg, given open: when each
+// breach of the samples before started. A breach the sample has that open
+// doesn't starts at at; one in open that the sample doesn't have ended.
+// The agent and the master both use it, so they agree on the status.
+func Assess(cfg Config, m Metrics, at time.Time, open Open) Assessment {
+	a := Assessment{Status: check.Up, Breaches: []Ongoing{}, Ended: Open{}}
+	breaches := Breaches(cfg, m)
+	seen := make(map[Key]bool, len(breaches))
+	sentences := make([]string, len(breaches))
+	for i, b := range breaches {
+		alert := cfg.Alert(b.Metric)
+		since, ok := open[b.Key()]
+		if !ok || since.After(at) {
+			since = at
+		}
+		o := Ongoing{Breach: b, Since: since, Action: alert.Action, Acting: at.Sub(since) >= alert.For()}
+		if o.Action == ActionDown && o.Acting {
+			a.Status = check.Down
+		}
+		a.Breaches = append(a.Breaches, o)
+		seen[b.Key()] = true
+		sentences[i] = sentence(b)
+	}
+	for k, since := range open {
+		if !seen[k] {
+			a.Ended[k] = since
+		}
+	}
+	if len(sentences) > 0 {
+		a.Message = strings.Join(sentences, " ")
+	} else {
+		a.Message = summary(m)
+	}
+	return a
+}
+
+// Open is when each of the assessed sample's breaches started: the open
+// breaches for the next sample.
+func (a Assessment) Open() Open {
+	out := make(Open, len(a.Breaches))
+	for _, b := range a.Breaches {
+		out[b.Key()] = b.Since
+	}
+	return out
+}
+
+// sentence says what a breach is, such as "CPU is at 95% (threshold 90%)."
+func sentence(b Breach) string {
+	switch b.Metric {
+	case MetricCPU:
+		return fmt.Sprintf("CPU is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
+	case MetricMemory:
+		return fmt.Sprintf("Memory is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
+	case MetricSwap:
+		return fmt.Sprintf("Swap is at %s (threshold %s).", percent(b.Value), number(b.Threshold)+"%")
+	case MetricLoad:
+		return fmt.Sprintf("Load is %.2f (threshold %s).", b.Value, number(b.Threshold))
+	default:
+		return fmt.Sprintf("Disk %s is %s full (threshold %s).", b.Mount, percent(b.Value), number(b.Threshold)+"%")
+	}
+}
+
+// summary sums a sample up when nothing is breached.
+func summary(m Metrics) string {
+	s := fmt.Sprintf("CPU %s, memory %s, load %.2f", percent(m.CPUPercent), percent(m.MemoryPercent()), m.Load1)
 	if len(m.Disks) > 0 {
 		fullest := m.Disks[0]
 		for _, d := range m.Disks[1:] {
@@ -244,9 +383,9 @@ func evaluate(cfg Config, m Metrics) (check.Status, string) {
 				fullest = d
 			}
 		}
-		summary += fmt.Sprintf(", fullest disk %s at %s", fullest.Mount, percent(fullest.UsedPercent()))
+		s += fmt.Sprintf(", fullest disk %s at %s", fullest.Mount, percent(fullest.UsedPercent()))
 	}
-	return check.Up, summary + "."
+	return s + "."
 }
 
 // percent prints a percentage rounded to a whole number, such as "71%".

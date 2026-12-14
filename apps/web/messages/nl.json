@@ -184,6 +184,8 @@
     "agentNameTaken": "Er bestaat al een agent met deze naam.",
     "percentRange": "Gebruik 0 tot 100.",
     "loadRange": "Gebruik 0 tot 1000.",
+    "thresholdRequired": "Vul een drempel boven 0 in, of zet deze melding uit.",
+    "minutesRange": "Gebruik hele minuten van 0 tot 1440.",
     "mountRequired": "Vul een koppelpunt in, zoals /data.",
     "mountInvalid": "Vul een pad in dat met / begint, zoals /data.",
     "mountTooLong": "Gebruik hoogstens 256 tekens.",
@@ -334,7 +336,10 @@
     "lastError": "Laatste fout",
     "events": {
       "monitor_down": "Storing",
-      "monitor_up": "Werkt weer"
+      "monitor_up": "Werkt weer",
+      "server_alert": "Servermelding",
+      "server_alert_resolved": "Server weer normaal",
+      "server_rebooted": "Server herstart"
     },
     "deliveryStatus": {
       "pending": "In de wachtrij",
@@ -416,6 +421,7 @@
     "lastSeen": "Laatst gezien",
     "never": "Nooit",
     "load": "belasting {load}",
+    "swap": "wisselgeheugen {percent}",
     "noMonitor": "Geen meetwaarden",
     "breaches": "{count, plural, one {# drempel overschreden} other {# drempels overschreden}}",
     "monitorServer": "Deze server bewaken",
@@ -519,7 +525,7 @@
     "pushIntervalDescription": "Hoe vaak de taak aanroept, 20 seconden tot een dag.",
     "pushRetriesDescription": "Gemiste of down-meldingen op rij voordat de monitor een storing meldt.",
     "notifications": "Meldingen",
-    "notificationsDescription": "De kanalen die een melding krijgen als deze monitor een storing heeft of weer werkt.",
+    "notificationsDescription": "De kanalen die de meldingen van deze monitor krijgen: bij een storing en als hij weer werkt, en de servermeldingen van een servermonitor.",
     "channelsFailed": "De kanalen konden niet worden geladen. Bij opslaan blijven de kanalen van de monitor zoals ze zijn.",
     "noChannels": "Nog geen kanalen. <link>Voeg er een toe</link> om meldingen te krijgen.",
     "channelDefault": "Standaard",
@@ -652,20 +658,36 @@
   },
   "ServerMonitor": {
     "thresholds": "Drempels",
-    "thresholdsDescription": "De monitor gaat in storing zolang een waarde boven zijn drempel ligt, zodra de herhalingen op zijn. 0 zet een drempel uit.",
+    "thresholdsDescription": "Kies wat er gebeurt als een waarde boven zijn drempel blijft. Melden stuurt een servermelding naar de meldingskanalen van deze monitor en laat de monitor werken. Storing zet de monitor in storing. Na wacht eerst zoveel minuten, zodat een korte piek geen melding geeft.",
+    "metrics": {
+      "cpu": "Processor",
+      "memory": "Geheugen",
+      "swap": "Wisselgeheugen",
+      "disk": "Schijf",
+      "load": "Belasting"
+    },
     "cpu": "Processorgebruik (%)",
     "memory": "Geheugengebruik (%)",
+    "swap": "Wisselgeheugengebruik (%)",
     "disk": "Schijfgebruik (%)",
-    "percentOff": "0 zet hem uit.",
-    "diskDescription": "Voor elk koppelpunt zonder eigen drempel. 0 zet hem uit.",
+    "diskDescription": "Voor elk koppelpunt zonder eigen drempel.",
     "load": "Gemiddelde belasting",
-    "loadDescription": "De gemiddelde belasting over 1 minuut. 0 zet hem uit.",
+    "loadDescription": "De gemiddelde belasting over 1 minuut.",
+    "action": "Melding",
+    "actions": {
+      "off": "Uit",
+      "notify": "Melden",
+      "down": "Storing"
+    },
+    "forMinutes": "Na (minuten)",
     "mounts": "Koppelpunten",
-    "mountsDescription": "Een eigen drempel voor een koppelpunt, zoals /data. 0 negeert dat koppelpunt.",
+    "mountsDescription": "Een eigen drempel voor een koppelpunt, zoals /data. De melding van de schijf geldt ervoor. 0 negeert dat koppelpunt.",
     "mount": "Koppelpunt",
     "mountPercent": "Drempel (%)",
     "removeMount": "Koppelpunt {n} verwijderen",
-    "addMount": "Koppelpunt toevoegen"
+    "addMount": "Koppelpunt toevoegen",
+    "notifyReboot": "Melden als de server herstart",
+    "notifyRebootDescription": "Stuurt een melding naar de meldingskanalen van deze monitor nadat de server opnieuw is opgestart."
   },
   "Settings": {
     "title": "Instellingen",
@@ -1513,7 +1535,7 @@
   },
   "Channels": {
     "title": "Meldingen",
-    "description": "De kanalen waar meldingen heen gaan als een monitor een storing heeft of weer werkt.",
+    "description": "De kanalen waar meldingen heen gaan als een monitor een storing heeft of weer werkt, of een server aandacht nodig heeft.",
     "add": "Kanaal toevoegen",
     "empty": "Nog geen kanalen.",
     "emptyDescription": "Voeg een kanaal toe en kies het in de editor van een monitor om de meldingen te krijgen.",
@@ -2231,6 +2253,7 @@
     "lastSeen": "{duration} geleden voor het laatst gezien",
     "noMetrics": "Geen meetgegevens",
     "load": "Belasting {load}",
+    "swap": "Wisselgeheugen {percent}",
     "focus": {
       "down": "Niet bereikbaar",
       "degraded": "Verminderd",

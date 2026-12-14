@@ -54,7 +54,7 @@ export function Snapshot({ latest, breaches = [] }: { latest: ServerSnapshot; br
       value: swap === null ? "—" : f.percent(swap),
       detail:
         swap === null ? t("noSwap") : t("usedOf", { used: f.bytes(latest.swap_used_bytes), total: f.bytes(latest.swap_total_bytes) }),
-      breach: undefined,
+      breach: findBreach(breaches, "swap"),
     },
     {
       label: t("load"),

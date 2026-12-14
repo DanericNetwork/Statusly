@@ -184,6 +184,8 @@
     "agentNameTaken": "Es gibt schon einen Agenten mit diesem Namen.",
     "percentRange": "Verwende 0 bis 100.",
     "loadRange": "Verwende 0 bis 1000.",
+    "thresholdRequired": "Gib einen Schwellenwert über 0 ein oder schalte diese Warnung ab.",
+    "minutesRange": "Verwende ganze Minuten von 0 bis 1440.",
     "mountRequired": "Gib einen Einhängepunkt ein, etwa /data.",
     "mountInvalid": "Gib einen Pfad ein, der mit / beginnt, etwa /data.",
     "mountTooLong": "Verwende höchstens 256 Zeichen.",
@@ -334,7 +336,10 @@
     "lastError": "Letzter Fehler",
     "events": {
       "monitor_down": "Störung",
-      "monitor_up": "Läuft wieder"
+      "monitor_up": "Läuft wieder",
+      "server_alert": "Serverwarnung",
+      "server_alert_resolved": "Server wieder normal",
+      "server_rebooted": "Server neu gestartet"
     },
     "deliveryStatus": {
       "pending": "In der Warteschlange",
@@ -416,6 +421,7 @@
     "lastSeen": "Zuletzt gesehen",
     "never": "Nie",
     "load": "Last {load}",
+    "swap": "Swap {percent}",
     "noMonitor": "Keine Messwerte",
     "breaches": "{count, plural, one {# Schwellenwert überschritten} other {# Schwellenwerte überschritten}}",
     "monitorServer": "Diesen Server überwachen",
@@ -519,7 +525,7 @@
     "pushIntervalDescription": "Wie oft der Job aufruft, 20 Sekunden bis ein Tag.",
     "pushRetriesDescription": "Verpasste oder Down-Meldungen in Folge, bevor der Monitor eine Störung meldet.",
     "notifications": "Benachrichtigungen",
-    "notificationsDescription": "Die Kanäle, die eine Meldung bekommen, wenn dieser Monitor gestört ist oder wieder läuft.",
+    "notificationsDescription": "Die Kanäle, die die Meldungen dieses Monitors bekommen: bei einer Störung und wenn er wieder läuft, und die Serverwarnungen eines Servermonitors.",
     "channelsFailed": "Die Kanäle konnten nicht geladen werden. Beim Speichern bleiben die Kanäle des Monitors, wie sie sind.",
     "noChannels": "Noch keine Kanäle. <link>Füge einen hinzu</link>, um Meldungen zu bekommen.",
     "channelDefault": "Standard",
@@ -652,20 +658,36 @@
   },
   "ServerMonitor": {
     "thresholds": "Schwellenwerte",
-    "thresholdsDescription": "Der Monitor meldet eine Störung, solange ein Wert über seinem Schwellenwert liegt und die Wiederholungen aufgebraucht sind. 0 schaltet einen Schwellenwert ab.",
+    "thresholdsDescription": "Wähle, was passiert, wenn ein Wert über seinem Schwellenwert bleibt. Benachrichtigen schickt eine Serverwarnung an die Benachrichtigungskanäle dieses Monitors, der Monitor bleibt in Betrieb. Störung melden setzt den Monitor auf Störung. Nach wartet erst so viele Minuten, damit eine kurze Spitze keine Warnung auslöst.",
+    "metrics": {
+      "cpu": "CPU",
+      "memory": "Arbeitsspeicher",
+      "swap": "Swap",
+      "disk": "Festplatte",
+      "load": "Last"
+    },
     "cpu": "CPU-Auslastung (%)",
     "memory": "Arbeitsspeicher-Auslastung (%)",
+    "swap": "Swap-Auslastung (%)",
     "disk": "Festplattenbelegung (%)",
-    "percentOff": "0 schaltet ihn ab.",
-    "diskDescription": "Für jeden Einhängepunkt ohne eigenen Schwellenwert. 0 schaltet ihn ab.",
+    "diskDescription": "Für jeden Einhängepunkt ohne eigenen Schwellenwert.",
     "load": "Durchschnittslast",
-    "loadDescription": "Die durchschnittliche Last der letzten Minute. 0 schaltet sie ab.",
+    "loadDescription": "Die durchschnittliche Last der letzten Minute.",
+    "action": "Warnung",
+    "actions": {
+      "off": "Aus",
+      "notify": "Benachrichtigen",
+      "down": "Störung melden"
+    },
+    "forMinutes": "Nach (Minuten)",
     "mounts": "Einhängepunkte",
-    "mountsDescription": "Ein eigener Schwellenwert für einen Einhängepunkt wie /data. 0 ignoriert diesen Einhängepunkt.",
+    "mountsDescription": "Ein eigener Schwellenwert für einen Einhängepunkt wie /data. Die Warnung der Festplatte gilt dafür. 0 ignoriert diesen Einhängepunkt.",
     "mount": "Einhängepunkt",
     "mountPercent": "Schwellenwert (%)",
     "removeMount": "Einhängepunkt {n} entfernen",
-    "addMount": "Einhängepunkt hinzufügen"
+    "addMount": "Einhängepunkt hinzufügen",
+    "notifyReboot": "Benachrichtigen, wenn der Server neu startet",
+    "notifyRebootDescription": "Schickt eine Benachrichtigung an die Benachrichtigungskanäle dieses Monitors, nachdem der Server neu gestartet ist."
   },
   "Settings": {
     "title": "Einstellungen",
@@ -1513,7 +1535,7 @@
   },
   "Channels": {
     "title": "Benachrichtigungen",
-    "description": "Die Kanäle, an die Meldungen gehen, wenn ein Monitor gestört ist oder wieder läuft.",
+    "description": "Die Kanäle, an die Meldungen gehen, wenn ein Monitor gestört ist oder wieder läuft oder ein Server Aufmerksamkeit braucht.",
     "add": "Kanal hinzufügen",
     "empty": "Noch keine Kanäle.",
     "emptyDescription": "Füge einen Kanal hinzu und wähle ihn im Editor eines Monitors, um seine Meldungen zu bekommen.",
@@ -2231,6 +2253,7 @@
     "lastSeen": "zuletzt vor {duration} gesehen",
     "noMetrics": "Keine Messwerte",
     "load": "Last {load}",
+    "swap": "Swap {percent}",
     "focus": {
       "down": "Ausgefallen",
       "degraded": "Beeinträchtigt",

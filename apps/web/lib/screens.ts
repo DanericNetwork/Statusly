@@ -76,7 +76,8 @@ export type PrivateScreenServer = PublicScreenServer & {
   arch: string;
   // Null without a server monitor or before its first sample.
   latest: ServerSample | null;
-  breaches: { metric: "cpu" | "memory" | "load" | "disk"; mount?: string }[];
+  // value is the metric's in the newest sample: a percentage, or the load.
+  breaches: { metric: "cpu" | "memory" | "swap" | "load" | "disk"; mount?: string; value: number }[];
   // The server monitor's; null without one.
   thresholds: ScreenServerThresholds | null;
   // The monitors that run on the server and the one that checks its host.
@@ -87,6 +88,7 @@ export type PrivateScreenServer = PublicScreenServer & {
 export type ScreenServerThresholds = {
   cpu_percent: number | null;
   memory_percent: number | null;
+  swap_percent: number | null;
   disk_percent: number | null;
   disks: { mount: string; percent: number | null }[];
 };

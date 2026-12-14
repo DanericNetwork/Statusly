@@ -66,12 +66,14 @@ func (n *Notifier) Validate(config json.RawMessage) error {
 func (n *Notifier) Secrets() []string { return []string{"secret"} }
 
 // payload is the JSON body. maintenance names the window of a maintenance
-// event and agent the agent of an agent event; each is left out otherwise.
+// event, agent the agent of an agent event and breach the value of a
+// server alert; each is left out otherwise.
 type payload struct {
 	Event           notify.Kind         `json:"event"`
 	Monitor         *notify.Monitor     `json:"monitor"`
 	Maintenance     *notify.Maintenance `json:"maintenance,omitempty"`
 	Agent           *notify.Agent       `json:"agent,omitempty"`
+	Breach          *notify.Breach      `json:"breach,omitempty"`
 	Status          string              `json:"status,omitempty"`
 	Message         string              `json:"message"`
 	Reason          string              `json:"reason,omitempty"`
@@ -91,6 +93,7 @@ func (n *Notifier) Send(ctx context.Context, config json.RawMessage, msg notify.
 		Monitor:         msg.Monitor,
 		Maintenance:     msg.Maintenance,
 		Agent:           msg.Agent,
+		Breach:          msg.Breach,
 		Status:          msg.Status,
 		Message:         msg.Text,
 		Reason:          msg.Reason,

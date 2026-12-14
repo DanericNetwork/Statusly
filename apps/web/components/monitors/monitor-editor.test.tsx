@@ -45,6 +45,25 @@ const STORED: Monitor = {
 
 type Call = { method: string; url: string; body: unknown };
 
+// A stored server monitor that goes down once a value has been past its
+// threshold for 10 minutes, with load off.
+const SERVER_CONFIG = {
+  cpu_percent: 85,
+  memory_percent: 90,
+  swap_percent: 80,
+  disk_percent: 95,
+  load: 0,
+  disks: [{ mount: "/data", percent: 97 }],
+  alerts: {
+    cpu: { action: "down", for_minutes: 10 },
+    memory: { action: "down", for_minutes: 10 },
+    swap: { action: "notify", for_minutes: 10 },
+    disk: { action: "down", for_minutes: 0 },
+    load: { action: "off", for_minutes: 10 },
+  },
+  notify_reboot: false,
+};
+
 function channel(id: number, name: string, extra: Partial<Channel> = {}): Channel {
   return {
     id,
@@ -600,7 +619,12 @@ describe("MonitorEditor", () => {
     await waitFor(() => expect(runFrom).toHaveTextContent("Amsterdam"));
     expect(await optionNames(user, runFrom)).toEqual(["Frankfurt (offline)", "Amsterdam"]);
     expect(within(sheet).getByLabelText("CPU usage (%)")).toHaveValue(90);
+    // Load has no threshold yet, so its alert starts off, greyed out.
     expect(within(sheet).getByLabelText("Load average")).toHaveValue(0);
+    expect(within(sheet).getByLabelText("Load average")).toBeDisabled();
+    expect(within(within(sheet).getByRole("group", { name: "Load" })).getByLabelText("Alert")).toHaveTextContent("Off");
+    expect(within(within(sheet).getByRole("group", { name: "CPU" })).getByLabelText("Alert")).toHaveTextContent("Notify");
+    expect(within(sheet).getByRole("switch", { name: "Notify when the server restarts" })).toBeChecked();
 
     await user.type(within(sheet).getByLabelText("Name"), "Web server");
     await user.clear(within(sheet).getByLabelText("CPU usage (%)"));
@@ -628,7 +652,22 @@ describe("MonitorEditor", () => {
     expect(writes(calls)[0].body).toEqual({
       name: "Web server",
       type: "server",
-      config: { cpu_percent: 80, memory_percent: 90, disk_percent: 90, load: 0, disks: [{ mount: "/data", percent: 95 }] },
+      config: {
+        cpu_percent: 80,
+        memory_percent: 90,
+        swap_percent: 0,
+        disk_percent: 90,
+        load: 0,
+        disks: [{ mount: "/data", percent: 95 }],
+        alerts: {
+          cpu: { action: "notify", for_minutes: 5 },
+          memory: { action: "notify", for_minutes: 5 },
+          swap: { action: "off", for_minutes: 5 },
+          disk: { action: "notify", for_minutes: 0 },
+          load: { action: "off", for_minutes: 5 },
+        },
+        notify_reboot: true,
+      },
       interval_seconds: 60,
       timeout_seconds: 10,
       retries: 0,
@@ -682,9 +721,79 @@ describe("MonitorEditor", () => {
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(writes(calls)[0].body).toMatchObject({
-      config: { cpu_percent: 0, memory_percent: 90, disk_percent: 90, load: 0, disks: [{ mount: "/", percent: 90 }] },
+      config: {
+        cpu_percent: 0,
+        memory_percent: 90,
+        disk_percent: 90,
+        load: 0,
+        disks: [{ mount: "/", percent: 90 }],
+        // A threshold of 0 is off.
+        alerts: { cpu: { action: "off", for_minutes: 5 }, memory: { action: "notify", for_minutes: 5 } },
+      },
       locations: ["4"],
     });
+  });
+
+  it("saves a stored server monitor's alerts back as they were", async () => {
+    const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
+    const { user, sheet, onSaved } = renderEditor({ ...STORED, type: "server", config: SERVER_CONFIG, locations: ["4"] });
+
+    const cpu = within(sheet).getByRole("group", { name: "CPU" });
+    expect(within(cpu).getByLabelText("Alert")).toHaveTextContent("Mark down");
+    expect(within(cpu).getByLabelText("For (minutes)")).toHaveValue(10);
+    expect(within(sheet).getByRole("switch", { name: "Notify when the server restarts" })).not.toBeChecked();
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect((writes(calls)[0].body as { config: unknown }).config).toEqual(SERVER_CONFIG);
+  });
+
+  it("turns a server alert off keeping its threshold, and asks for one to turn load on", async () => {
+    const calls = mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
+    const { user, sheet, onSaved } = renderEditor({ ...STORED, type: "server", config: SERVER_CONFIG, locations: ["4"] });
+
+    const cpu = within(sheet).getByRole("group", { name: "CPU" });
+    await pickOption(user, within(cpu).getByLabelText("Alert"), "Off");
+    expect(within(cpu).getByLabelText("CPU usage (%)")).toBeDisabled();
+    expect(within(cpu).getByLabelText("For (minutes)")).toBeDisabled();
+
+    // Load is off with a threshold of 0, and has no default to start from.
+    const load = within(sheet).getByRole("group", { name: "Load" });
+    expect(within(load).getByLabelText("Load average")).toBeDisabled();
+    await pickOption(user, within(load).getByLabelText("Alert"), "Notify");
+    expect(within(load).getByLabelText("Load average")).toBeEnabled();
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await within(load).findByText("Enter a threshold above 0, or turn this alert off.")).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(within(load).getByLabelText("Load average"));
+    await user.type(within(load).getByLabelText("Load average"), "4");
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect((writes(calls)[0].body as { config: unknown }).config).toEqual({
+      ...SERVER_CONFIG,
+      load: 4,
+      alerts: { ...SERVER_CONFIG.alerts, cpu: { action: "off", for_minutes: 10 }, load: { action: "notify", for_minutes: 10 } },
+    });
+  });
+
+  it("fills in the usual threshold when a percentage alert is turned on", async () => {
+    mockBackend(undefined, [], [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }]);
+    const { user, sheet } = renderEditor({ ...STORED, type: "server", config: SERVER_CONFIG, locations: ["4"] });
+
+    const swap = within(sheet).getByRole("group", { name: "Swap" });
+    await pickOption(user, within(swap).getByLabelText("Alert"), "Off");
+    // An emptied threshold turned off goes back to 0, off.
+    const memory = within(sheet).getByRole("group", { name: "Memory" });
+    await user.clear(within(memory).getByLabelText("Memory usage (%)"));
+    await pickOption(user, within(memory).getByLabelText("Alert"), "Off");
+    expect(within(memory).getByLabelText("Memory usage (%)")).toHaveValue(0);
+    await pickOption(user, within(memory).getByLabelText("Alert"), "Notify");
+    expect(within(memory).getByLabelText("Memory usage (%)")).toHaveValue(90);
+    // Back on, swap keeps the threshold it had.
+    await pickOption(user, within(swap).getByLabelText("Alert"), "Notify");
+    expect(within(swap).getByLabelText("Swap usage (%)")).toHaveValue(80);
   });
 
   it("keeps the stored agent when the agent list doesn't load, and shows a refused location", async () => {

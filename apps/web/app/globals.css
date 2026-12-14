@@ -334,6 +334,28 @@
   background: black;
   opacity: 0.65;
 }
+/* The pulse of an outage alert (screen-alert.tsx): a red edge whose opacity
+   alone changes. On a low-power display, and where less motion is asked
+   for, it is a plain change of colour instead. */
+.screen-alert-pulse {
+  box-shadow:
+    inset 0 0 0 0.8em var(--destructive),
+    inset 0 0 6em var(--destructive);
+  animation: screen-alert-pulse 1.25s ease-in-out infinite;
+}
+.screen-alert-pulse[data-still] {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-alert-pulse {
+    animation: none;
+  }
+}
+@keyframes screen-alert-pulse {
+  50% {
+    opacity: 0.2;
+  }
+}
 /* Low-power mode: nothing moves. */
 .screen[data-low-power] *,
 .screen[data-low-power] *::before,

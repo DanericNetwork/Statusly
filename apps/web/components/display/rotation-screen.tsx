@@ -16,6 +16,7 @@ import {
 import type { AnyScreen } from "@/lib/screens";
 
 import { DisplayView, Gone, ScreenMessage, ScreenRoot } from "./display-screen";
+import { ScreenAlert } from "./screen-alert";
 
 const NO_HISTORY: ReadonlyMap<number, readonly number[]> = new Map();
 
@@ -106,6 +107,7 @@ export function RotationScreen({
         cpuHistory={cpuHistory[shown] ?? NO_HISTORY}
         note={note}
       />
+      <ScreenAlert screens={screens.map((s) => s.screen)} memory={`rotation.${data.rotation.slug}`} />
     </ScreenRoot>
   );
 }

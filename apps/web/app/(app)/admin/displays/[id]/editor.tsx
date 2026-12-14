@@ -30,6 +30,8 @@ import {
   type Display,
   type DisplayServer,
   type DisplayValues,
+  ALERT_REPEATS,
+  DISPLAY_ALERTS,
 } from "@/lib/displays";
 import { monitorSummary, type MonitorSummary } from "@/lib/monitors";
 import type { PageGroup } from "@/lib/status-pages";
@@ -57,6 +59,8 @@ const FIELD_TABS: Record<keyof DisplayValues, Tab> = {
   theme: "appearance",
   low_power: "appearance",
   pixel_shift: "appearance",
+  alert: "appearance",
+  alert_repeat_minutes: "appearance",
   dim: "appearance",
   dim_start: "appearance",
   dim_end: "appearance",
@@ -318,6 +322,32 @@ function GeneralTab({ display }: { display: Display }) {
   );
 }
 
+// How the display draws attention to an outage, and how often again.
+function AlertFields() {
+  const t = useTranslations("DisplayEditor");
+  const alert = useWatch({ name: "alert" }) as string;
+  const repeat = useWatch({ name: "alert_repeat_minutes" }) as string;
+  // One set over the API that isn't offered here stays as it is.
+  const repeats = [...new Set([...ALERT_REPEATS, Number(repeat)])].sort((a, b) => a - b);
+  return (
+    <>
+      <SelectField
+        name="alert"
+        label={t("alert")}
+        description={t("alertDescription")}
+        options={DISPLAY_ALERTS.map((a) => ({ value: a, label: t(`alerts.${a}`) }))}
+      />
+      {alert !== "off" && (
+        <SelectField
+          name="alert_repeat_minutes"
+          label={t("alertRepeat")}
+          options={repeats.map((m) => ({ value: String(m), label: m === 0 ? t("alertRepeatNever") : t("alertRepeatEvery", { count: m }) }))}
+        />
+      )}
+    </>
+  );
+}
+
 function AppearanceTab() {
   const t = useTranslations("DisplayEditor");
   const dim = useWatch({ name: "dim" }) as boolean;
@@ -337,6 +367,7 @@ function AppearanceTab() {
         <FieldGroup>
           <SwitchField name="low_power" label={t("lowPower")} description={t("lowPowerDescription")} />
           <SwitchField name="pixel_shift" label={t("pixelShift")} description={t("pixelShiftDescription")} />
+          <AlertFields />
           <SwitchField name="dim" label={t("dim")} description={t("dimDescription")} />
           {dim && (
             <div className="grid gap-4 sm:grid-cols-2">

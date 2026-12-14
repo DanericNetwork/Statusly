@@ -198,7 +198,8 @@ func TestCreateUpdateDelete(t *testing.T) {
 	if d.Name != "Office TV" || d.Slug != "office-tv" {
 		t.Errorf("name %q, slug %q", d.Name, d.Slug)
 	}
-	if d.Template != "overview" || d.Access != "token" || d.Theme != "dark" || d.LowPower || !d.PixelShift || d.DimSchedule != nil {
+	if d.Template != "overview" || d.Access != "token" || d.Theme != "dark" || d.LowPower || !d.PixelShift || d.DimSchedule != nil ||
+		d.Alert != "off" || d.AlertRepeatMinutes != 0 {
 		t.Errorf("defaults = %+v", d)
 	}
 
@@ -212,11 +213,13 @@ func TestCreateUpdateDelete(t *testing.T) {
 
 	got = b.do(http.MethodPatch, path(d.ID, ""), map[string]any{
 		"template": "incident_focus", "access": "public", "theme": "light", "low_power": true, "pixel_shift": false,
+		"alert": "banner", "alert_repeat_minutes": 15,
 		"dim_schedule": map[string]string{"start": "22:00", "end": "07:00", "time_zone": "Europe/Amsterdam"},
 	})
 	want(t, got, http.StatusOK)
 	d = displayOf(t, got)
-	if d.Template != "incident_focus" || d.Access != "public" || d.Theme != "light" || !d.LowPower || d.PixelShift {
+	if d.Template != "incident_focus" || d.Access != "public" || d.Theme != "light" || !d.LowPower || d.PixelShift ||
+		d.Alert != "banner" || d.AlertRepeatMinutes != 15 {
 		t.Errorf("updated = %+v", d)
 	}
 	if d.DimSchedule == nil || *d.DimSchedule != (DimSchedule{Start: "22:00", End: "07:00", TimeZone: "Europe/Amsterdam"}) {
@@ -226,7 +229,7 @@ func TestCreateUpdateDelete(t *testing.T) {
 	// A field left out keeps its value; the schedule too.
 	got = b.do(http.MethodPatch, path(d.ID, ""), map[string]any{"name": "Hall"})
 	want(t, got, http.StatusOK)
-	if d = displayOf(t, got); d.Name != "Hall" || d.DimSchedule == nil || d.Template != "incident_focus" {
+	if d = displayOf(t, got); d.Name != "Hall" || d.DimSchedule == nil || d.Template != "incident_focus" || d.Alert != "banner" || d.AlertRepeatMinutes != 15 {
 		t.Errorf("after rename = %+v", d)
 	}
 
@@ -260,6 +263,12 @@ func TestValidation(t *testing.T) {
 		"name": "TV", "slug": "tv", "dim_schedule": map[string]string{"start": "22:00", "end": "22:00", "time_zone": "UTC"},
 	}), "dim_schedule.end")
 	wantFields(t, b.do(http.MethodPost, "/api/displays", map[string]any{"name": "TV", "slug": "T"}), "slug")
+	wantFields(t, b.do(http.MethodPost, "/api/displays", map[string]any{
+		"name": "TV", "slug": "tv", "alert": "siren", "alert_repeat_minutes": -1,
+	}), "alert", "alert_repeat_minutes")
+	wantFields(t, b.do(http.MethodPost, "/api/displays", map[string]any{
+		"name": "TV", "slug": "tv", "alert_repeat_minutes": 1441,
+	}), "alert_repeat_minutes")
 
 	got := b.do(http.MethodPost, "/api/displays", map[string]any{"name": "TV", "slug": "tv"})
 	want(t, got, http.StatusCreated)

@@ -1760,7 +1760,17 @@
     "allServersAdded": "Alle servers staan al op dit scherm.",
     "moveUp": "{name} omhoog",
     "moveDown": "{name} omlaag",
-    "removeServer": "{name} van het scherm halen"
+    "removeServer": "{name} van het scherm halen",
+    "alert": "Storingsmelding",
+    "alertDescription": "Trekt de aandacht als een monitor uitvalt of een server offline gaat. Zonder geluid.",
+    "alerts": {
+      "off": "Uit",
+      "pulse": "Rode puls langs de rand",
+      "banner": "Paginagrote banner voor een paar seconden"
+    },
+    "alertRepeat": "Herhalen zolang het duurt",
+    "alertRepeatNever": "Nooit",
+    "alertRepeatEvery": "Elke {count, plural, one {minuut} other {# minuten}}"
   },
   "Displays": {
     "title": "Schermen",
@@ -2162,7 +2172,10 @@
     },
     "rotationAt": "Scherm {at} van {count}",
     "rotationHeld": "Blijft op scherm {at} van {count}: een probleem",
-    "rotationEmpty": "Deze rotatie heeft nog geen schermen om te tonen."
+    "rotationEmpty": "Deze rotatie heeft nog geen schermen om te tonen.",
+    "alertMonitor": "{name} ligt eruit",
+    "alertServer": "Server {name} is offline",
+    "alertMore": "en nog {count}"
   },
   "ScreenLinks": {
     "publicLink": "Openbare link",

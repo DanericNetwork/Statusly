@@ -23,7 +23,7 @@ const TV: Display = {
   access: "token",
   theme: "dark",
   low_power: false,
-  pixel_shift: true,
+  pixel_shift: true, alert: "off", alert_repeat_minutes: 0,
   dim_schedule: null,
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:00Z",
@@ -105,8 +105,26 @@ describe("DisplayEditor", () => {
       theme: "light",
       low_power: true,
       pixel_shift: true,
+      alert: "off",
+      alert_repeat_minutes: 0,
       dim_schedule: { start: "22:00", end: "07:00", time_zone: expect.any(String) },
     });
+  });
+
+  it("saves an outage alert, offering the repeat only once it is on", async () => {
+    const calls = mockBackend();
+    const { user } = renderWithProviders(<DisplayEditor id="1" />);
+
+    await user.click(await screen.findByRole("tab", { name: "Appearance" }));
+    expect(screen.queryByRole("combobox", { name: "Repeat while it lasts" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Outage alert" }));
+    await user.click(await screen.findByRole("option", { name: "Full-screen banner for a few seconds" }));
+    await user.click(screen.getByRole("combobox", { name: "Repeat while it lasts" }));
+    await user.click(await screen.findByRole("option", { name: "Every 5 minutes" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Office TV is saved."));
+    expect(writes(calls)[0].body).toMatchObject({ alert: "banner", alert_repeat_minutes: 5 });
   });
 
   it("puts the backend's field error on the time zone and opens its tab", async () => {

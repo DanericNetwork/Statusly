@@ -11,11 +11,11 @@ SELECT * FROM displays WHERE id = $1 FOR UPDATE;
 
 -- name: CreateDisplay :one
 INSERT INTO displays (
-    slug, name, template, access, theme, low_power, pixel_shift,
+    slug, name, template, access, theme, low_power, pixel_shift, alert, alert_repeat_minutes,
     dim_start, dim_end, dim_time_zone, created_at, updated_at
 ) VALUES (
     sqlc.arg(slug), sqlc.arg(name), sqlc.arg(template), sqlc.arg(access), sqlc.arg(theme),
-    sqlc.arg(low_power), sqlc.arg(pixel_shift), sqlc.narg(dim_start), sqlc.narg(dim_end),
+    sqlc.arg(low_power), sqlc.arg(pixel_shift), sqlc.arg(alert), sqlc.arg(alert_repeat_minutes), sqlc.narg(dim_start), sqlc.narg(dim_end),
     sqlc.narg(dim_time_zone), sqlc.arg(now), sqlc.arg(now)
 )
 RETURNING *;
@@ -29,6 +29,8 @@ UPDATE displays SET
     theme = sqlc.arg(theme),
     low_power = sqlc.arg(low_power),
     pixel_shift = sqlc.arg(pixel_shift),
+    alert = sqlc.arg(alert),
+    alert_repeat_minutes = sqlc.arg(alert_repeat_minutes),
     dim_start = sqlc.narg(dim_start),
     dim_end = sqlc.narg(dim_end),
     dim_time_zone = sqlc.narg(dim_time_zone),

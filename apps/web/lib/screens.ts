@@ -6,7 +6,7 @@
 // display, which the stream's events use too.
 
 import type { AgentStatus } from "./agents";
-import type { DimSchedule, DisplayAccess, DisplayTheme } from "./displays";
+import type { DimSchedule, DisplayAccess, DisplayAlert, DisplayTheme } from "./displays";
 import type { Impact, IncidentStatus } from "./incidents";
 import type { MonitorStatus } from "./monitors";
 import { overallStatus, type OverallStatus } from "./public-status";
@@ -19,6 +19,8 @@ export type ScreenSettings = {
   theme: DisplayTheme;
   low_power: boolean;
   pixel_shift: boolean;
+  alert: DisplayAlert;
+  alert_repeat_minutes: number;
   dim_schedule: DimSchedule | null;
   // Changes with every change of the settings or contents.
   updated_at: string;

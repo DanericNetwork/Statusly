@@ -24,7 +24,7 @@ function display(id: number, name: string, access: Display["access"]): Display {
     access,
     theme: "dark",
     low_power: false,
-    pixel_shift: true,
+    pixel_shift: true, alert: "off", alert_repeat_minutes: 0,
     dim_schedule: null,
     created_at: "2026-12-01T10:00:00Z",
     updated_at: "2026-12-01T10:00:00Z",

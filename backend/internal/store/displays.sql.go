@@ -58,28 +58,30 @@ func (q *Queries) AddDisplayServers(ctx context.Context, arg AddDisplayServersPa
 
 const createDisplay = `-- name: CreateDisplay :one
 INSERT INTO displays (
-    slug, name, template, access, theme, low_power, pixel_shift,
+    slug, name, template, access, theme, low_power, pixel_shift, alert, alert_repeat_minutes,
     dim_start, dim_end, dim_time_zone, created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9,
-    $10, $11, $11
+    $6, $7, $8, $9, $10, $11,
+    $12, $13, $13
 )
-RETURNING id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at
+RETURNING id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes
 `
 
 type CreateDisplayParams struct {
-	Slug        string
-	Name        string
-	Template    string
-	Access      string
-	Theme       string
-	LowPower    bool
-	PixelShift  bool
-	DimStart    *string
-	DimEnd      *string
-	DimTimeZone *string
-	Now         time.Time
+	Slug               string
+	Name               string
+	Template           string
+	Access             string
+	Theme              string
+	LowPower           bool
+	PixelShift         bool
+	Alert              string
+	AlertRepeatMinutes int32
+	DimStart           *string
+	DimEnd             *string
+	DimTimeZone        *string
+	Now                time.Time
 }
 
 func (q *Queries) CreateDisplay(ctx context.Context, arg CreateDisplayParams) (Display, error) {
@@ -91,6 +93,8 @@ func (q *Queries) CreateDisplay(ctx context.Context, arg CreateDisplayParams) (D
 		arg.Theme,
 		arg.LowPower,
 		arg.PixelShift,
+		arg.Alert,
+		arg.AlertRepeatMinutes,
 		arg.DimStart,
 		arg.DimEnd,
 		arg.DimTimeZone,
@@ -111,6 +115,8 @@ func (q *Queries) CreateDisplay(ctx context.Context, arg CreateDisplayParams) (D
 		&i.DimTimeZone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Alert,
+		&i.AlertRepeatMinutes,
 	)
 	return i, err
 }
@@ -167,7 +173,7 @@ func (q *Queries) DeleteDisplayServers(ctx context.Context, displayID int64) err
 }
 
 const getDisplay = `-- name: GetDisplay :one
-SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at FROM displays WHERE id = $1
+SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes FROM displays WHERE id = $1
 `
 
 func (q *Queries) GetDisplay(ctx context.Context, id int64) (Display, error) {
@@ -187,12 +193,14 @@ func (q *Queries) GetDisplay(ctx context.Context, id int64) (Display, error) {
 		&i.DimTimeZone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Alert,
+		&i.AlertRepeatMinutes,
 	)
 	return i, err
 }
 
 const getDisplayBySlug = `-- name: GetDisplayBySlug :one
-SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at FROM displays WHERE slug = $1
+SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes FROM displays WHERE slug = $1
 `
 
 func (q *Queries) GetDisplayBySlug(ctx context.Context, slug string) (Display, error) {
@@ -212,12 +220,14 @@ func (q *Queries) GetDisplayBySlug(ctx context.Context, slug string) (Display, e
 		&i.DimTimeZone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Alert,
+		&i.AlertRepeatMinutes,
 	)
 	return i, err
 }
 
 const getDisplayForUpdate = `-- name: GetDisplayForUpdate :one
-SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at FROM displays WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes FROM displays WHERE id = $1 FOR UPDATE
 `
 
 // Locks the row until the transaction ends, so two changes to one display,
@@ -239,6 +249,8 @@ func (q *Queries) GetDisplayForUpdate(ctx context.Context, id int64) (Display, e
 		&i.DimTimeZone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Alert,
+		&i.AlertRepeatMinutes,
 	)
 	return i, err
 }
@@ -645,7 +657,7 @@ func (q *Queries) ListDisplayServers(ctx context.Context, displayID int64) ([]Li
 }
 
 const listDisplays = `-- name: ListDisplays :many
-SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at FROM displays ORDER BY lower(name), id
+SELECT id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes FROM displays ORDER BY lower(name), id
 `
 
 func (q *Queries) ListDisplays(ctx context.Context) ([]Display, error) {
@@ -671,6 +683,8 @@ func (q *Queries) ListDisplays(ctx context.Context) ([]Display, error) {
 			&i.DimTimeZone,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Alert,
+			&i.AlertRepeatMinutes,
 		); err != nil {
 			return nil, err
 		}
@@ -764,7 +778,7 @@ func (q *Queries) NotifyDisplayChanged(ctx context.Context, payload string) erro
 }
 
 const touchDisplay = `-- name: TouchDisplay :one
-UPDATE displays SET updated_at = $1 WHERE id = $2 RETURNING id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at
+UPDATE displays SET updated_at = $1 WHERE id = $2 RETURNING id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes
 `
 
 type TouchDisplayParams struct {
@@ -790,6 +804,8 @@ func (q *Queries) TouchDisplay(ctx context.Context, arg TouchDisplayParams) (Dis
 		&i.DimTimeZone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Alert,
+		&i.AlertRepeatMinutes,
 	)
 	return i, err
 }
@@ -803,27 +819,31 @@ UPDATE displays SET
     theme = $5,
     low_power = $6,
     pixel_shift = $7,
-    dim_start = $8,
-    dim_end = $9,
-    dim_time_zone = $10,
-    updated_at = $11
-WHERE id = $12
-RETURNING id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at
+    alert = $8,
+    alert_repeat_minutes = $9,
+    dim_start = $10,
+    dim_end = $11,
+    dim_time_zone = $12,
+    updated_at = $13
+WHERE id = $14
+RETURNING id, slug, name, template, access, theme, low_power, pixel_shift, dim_start, dim_end, dim_time_zone, created_at, updated_at, alert, alert_repeat_minutes
 `
 
 type UpdateDisplayParams struct {
-	Slug        string
-	Name        string
-	Template    string
-	Access      string
-	Theme       string
-	LowPower    bool
-	PixelShift  bool
-	DimStart    *string
-	DimEnd      *string
-	DimTimeZone *string
-	Now         time.Time
-	ID          int64
+	Slug               string
+	Name               string
+	Template           string
+	Access             string
+	Theme              string
+	LowPower           bool
+	PixelShift         bool
+	Alert              string
+	AlertRepeatMinutes int32
+	DimStart           *string
+	DimEnd             *string
+	DimTimeZone        *string
+	Now                time.Time
+	ID                 int64
 }
 
 func (q *Queries) UpdateDisplay(ctx context.Context, arg UpdateDisplayParams) (Display, error) {
@@ -835,6 +855,8 @@ func (q *Queries) UpdateDisplay(ctx context.Context, arg UpdateDisplayParams) (D
 		arg.Theme,
 		arg.LowPower,
 		arg.PixelShift,
+		arg.Alert,
+		arg.AlertRepeatMinutes,
 		arg.DimStart,
 		arg.DimEnd,
 		arg.DimTimeZone,
@@ -856,6 +878,8 @@ func (q *Queries) UpdateDisplay(ctx context.Context, arg UpdateDisplayParams) (D
 		&i.DimTimeZone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Alert,
+		&i.AlertRepeatMinutes,
 	)
 	return i, err
 }

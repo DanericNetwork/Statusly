@@ -13,6 +13,9 @@ Each release of Statusly publishes both charts with the same version: chart `1.2
 
 ## The master
 
+> [!NOTE]
+> The charts are published to GHCR from the first release after `v0.2.0`. Until then, install from a checkout of the repo: in the commands below, use `./deploy/helm/statusly` (or `./deploy/helm/statusly-agent`) in place of the `oci://` address.
+
 1. Make a `values.yaml`:
 
    ```yaml
@@ -139,7 +142,7 @@ kubectl exec -n statusly deploy/statusly-backup -- ls /backups
 kubectl cp -n statusly "$(kubectl get pod -n statusly -l app.kubernetes.io/component=backup -o name | cut -d/ -f2)":/backups/statusly-….dump ./statusly.dump
 ```
 
-[Scheduled exports](../README.md#scheduled-exports) work too. They are on the backend's volume.
+[Scheduled exports](data.md#scheduled-exports) work too. They are on the backend's volume.
 
 ## Move from docker compose
 

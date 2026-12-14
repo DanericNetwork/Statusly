@@ -40,7 +40,7 @@ done
 if [ -z "$OFFSITE_BUCKET" ]; then
 	echo unconfigured >"$STATUS"
 	while :; do
-		log "WARNING: OFFSITE_BUCKET is not set, so dumps stay on this server only. See Backups in README.md."
+		log "WARNING: OFFSITE_BUCKET is not set, so dumps stay on this server only. See Backups in docs/server.md."
 		pause 86400
 	done
 fi

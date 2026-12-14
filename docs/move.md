@@ -2,7 +2,7 @@
 
 This guide moves a running Statusly master to a new server: every user, monitor, status page, channel, incident, setting and agent, with history. The agents keep working without enrolling again.
 
-It assumes both servers are set up as the README's [Server](../README.md#server) section describes. It says what to do and in what order. The README explains how each part works: [Export](../README.md#export), [Move mode](../README.md#move-mode), [Agents follow the move](../README.md#agents-follow-the-move), [Restore](../README.md#restore) and [Direct transfer](../README.md#direct-transfer).
+It assumes both servers are set up as [Install on a server](../README.md#install-on-a-server) describes. It says what to do and in what order. These pages explain how each part works: [Export](data.md#export), [Move mode](data.md#move-mode), [Agents follow the move](data.md#agents-follow-the-move), [Restore](data.md#restore) and [Direct transfer](data.md#direct-transfer).
 
 ## Pick a way
 
@@ -51,24 +51,24 @@ A day or more ahead:
 
 Do this before you freeze the old server, so the freeze stays short.
 
-1. Set up the new server as the README's [Server](../README.md#server) section describes, steps 1 to 5: bootstrap, deploy key, checkout, `.env`, `docker compose pull && docker compose up -d`.
+1. Set up the new server as [Install on a server](../README.md#install-on-a-server) describes, steps 1 to 3: checkout and `.env`, address, `docker compose pull && docker compose up -d`.
 2. **Don't run the setup wizard yet.** The restore replaces it.
 3. Write a **new `.env`**. Don't copy the old one:
    * `APP_SECRET_KEY`: a new key (`openssl rand -base64 32`). The restore encrypts every secret under the new key.
    * `POSTGRES_PASSWORD`: a new password.
    * `PUBLIC_URL`: the address the server will have after the move. Same domain: the old one. New domain: the new one.
    * The rest, such as `OFFSITE_*`, `EXPORT_*`, `SMTP_*` and `BACKUP_*`: copy them from the old `.env`. A setting in `.env` wins over the restored value.
-4. Back up the new `.env` with `scripts/env-backup.sh` (see [.env](../README.md#env)).
+4. Back up the new `.env` with `scripts/env-backup.sh` (see [.env](server.md#env)).
 5. Make the new server reachable for setup:
    * **New domain:** point the new domain's DNS at the new server, with `SITE_ADDRESS` set as usual. Open `https://<new domain>/setup` and check that it loads.
    * **Same domain, direct Caddy (`SITE_ADDRESS` set):** the new server can't get a certificate for the domain until the DNS points to it. Until then, leave `SITE_ADDRESS` out and set `HTTP_PORT=127.0.0.1:8080` in `.env`, so nothing is open to the internet. Run `docker compose up -d caddy`, then open the wizard through an SSH tunnel:
 
      ```sh
-     ssh -L 8080:127.0.0.1:8080 deploy@<new server>
+     ssh -L 8080:127.0.0.1:8080 <user>@<new server>
      # then open http://localhost:8080/setup in your browser
      ```
 
-   * **Same domain, behind a Cloudflare tunnel:** Caddy already listens on `127.0.0.1:80` only. Don't start a tunnel on the new server yet, and open the wizard through an SSH tunnel: `ssh -L 8080:127.0.0.1:80 deploy@<new server>`, then http://localhost:8080/setup.
+   * **Same domain, behind a Cloudflare tunnel:** Caddy already listens on `127.0.0.1:80` only. Don't start a tunnel on the new server yet, and open the wizard through an SSH tunnel: `ssh -L 8080:127.0.0.1:80 <user>@<new server>`, then http://localhost:8080/setup.
 6. Get the setup token: `docker compose logs backend | grep setup_token`.
 
 ## 3. Move the data
@@ -89,7 +89,7 @@ On the **old server**:
    docker compose exec backend rm /tmp/statusly.statusly
    ```
 
-3. Copy the file to the new server, for example `scp statusly.statusly deploy@<new server>:statusly/`.
+3. Copy the file to the new server, for example `scp statusly.statusly <user>@<new server>:statusly/`.
 
 On the **new server**, restore it, in the wizard or on the command line:
 
@@ -194,7 +194,7 @@ Once the new server's agents page shows every agent reconnected:
 3. **Keep the old `.env` in the password manager** as long as the bucket holds dumps of the old server: those dumps are encrypted with the old `APP_SECRET_KEY`.
 4. **New domain:** redirect the old domain to the new one, so old links to status pages and bookmarks keep working. Update every job that sends to a push monitor: its URL now starts with the new domain.
 5. Same domain: put the DNS TTL back to what it was.
-6. On the new server, run the [restore drill](../README.md#restore-drill) once its first dump exists: `scripts/restore-drill.sh`.
+6. On the new server, run the [restore drill](server.md#restore-drill) once its first dump exists: `scripts/restore-drill.sh`.
 
 ## Rehearsal
 

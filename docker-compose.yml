@@ -12,10 +12,18 @@
 #     and serves HTTPS and HTTP/3 on 443; keep the default ports.
 name: statusly
 
+# Docker keeps container logs forever by default: cap them at 5 x 10 MB each.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   caddy:
     image: caddy:2.11-alpine
     restart: unless-stopped
+    logging: *logging
     mem_limit: 256m
     # The only service with published ports. Docker bypasses ufw for these.
     ports:
@@ -51,6 +59,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     restart: unless-stopped
+    logging: *logging
     mem_limit: 512m
     environment:
       BACKEND_URL: http://backend:8080
@@ -73,6 +82,7 @@ services:
     build:
       context: backend
     restart: unless-stopped
+    logging: *logging
     mem_limit: 512m
     # Time for serve to shut down cleanly.
     stop_grace_period: 30s
@@ -135,6 +145,7 @@ services:
       context: backend
     command: ["agent", "run"]
     restart: unless-stopped
+    logging: *logging
     mem_limit: 256m
     stop_grace_period: 30s
     environment:
@@ -175,6 +186,7 @@ services:
   agent-docker-proxy:
     image: tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
+    logging: *logging
     mem_limit: 64m
     environment:
       CONTAINERS: 1
@@ -191,6 +203,7 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     mem_limit: 1g
     environment:
       POSTGRES_USER: statusly
@@ -209,10 +222,11 @@ services:
       start_period: 30s
       start_interval: 2s
 
-  # pg_dump at start and daily at BACKUP_TIME; see Backups in README.md.
+  # pg_dump at start and daily at BACKUP_TIME; see Backups in docs/server.md.
   backup:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     mem_limit: 256m
     # tini as PID 1, so docker stop ends the sleep at once.
     init: true
@@ -243,10 +257,11 @@ services:
       start_interval: 5s
 
   # Copies new dumps and scheduled exports to an S3-compatible bucket; see
-  # Backups in README.md.
+  # Backups in docs/server.md.
   offsite:
     image: rclone/rclone:1
     restart: unless-stopped
+    logging: *logging
     mem_limit: 256m
     init: true
     entrypoint: ["sh", "/scripts/offsite.sh"]

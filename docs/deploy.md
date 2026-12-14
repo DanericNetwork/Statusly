@@ -2,7 +2,7 @@
 
 Nothing deploys by itself, and GitHub never connects to the server. A release builds the images and the agent's files. You then pull them on the server by hand.
 
-This guide assumes a server that is already set up as the README's [Server](../README.md#server) section describes: a checkout in `~/statusly`, a filled-in `.env`, and the stack running.
+This guide assumes a server that is already set up as [Install on a server](../README.md#install-on-a-server) describes: a checkout in `~/statusly`, a filled-in `.env`, and the stack running.
 
 ## 1. Release
 
@@ -45,7 +45,7 @@ A new GHCR package is private. After the first release with charts, make `charts
 
 ## 2. Deploy
 
-On the server, as `deploy`:
+On the server:
 
 ```sh
 cd ~/statusly
@@ -82,7 +82,7 @@ Delete the `IMAGE_TAG` line to follow `latest` again.
 
 A release never runs down migrations, so a rollback runs the old backend against the new schema. That works when the new release only added things. When the old backend can't run on the new schema, don't roll back: fix forward with a new release.
 
-When a release breaks the data itself, restore a dump as the README's [Restoring for real](../README.md#restoring-for-real) describes.
+When a release breaks the data itself, restore a dump as [Restoring for real](server.md#restoring-for-real) describes.
 
 ## 4. Update the agents
 

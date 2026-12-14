@@ -43,11 +43,13 @@ func newEnv(t *testing.T) (*env, *browser) {
 	e := &env{t: t, pool: dbtest.EmptyDB(t)}
 	a := auth.New(e.pool, auth.Config{SignupOpen: func() bool { return true }, Logger: discard})
 	e.hub = events.New(e.pool, discard)
+	// UseLive adds the hub's extra channels, which Run only takes up when
+	// it starts listening: it must come first.
+	s := New(e.pool, discard).UseLive(e.hub)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { e.hub.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	s := New(e.pool, discard).UseLive(e.hub)
 	e.s = s
 	mux := http.NewServeMux()
 	for _, routes := range []map[string]http.Handler{a.Routes(), s.Routes(a)} {

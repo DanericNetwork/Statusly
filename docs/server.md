@@ -44,6 +44,7 @@ Open `PUBLIC_URL` and finish the [setup wizard](users-and-settings.md#the-setup-
 | `backup` | `postgres:16` | 256 MB | `internal` | `pg_dump` at start and daily into `BACKUP_DIR`; see [Backups](#backups) |
 | `offsite` | `rclone/rclone:1` | 256 MB | `offsite` | Copies new dumps to an S3-compatible bucket; see [Backups](#backups) |
 
+* **Logs.** Docker keeps at most 5 files of 10 MB per container (`x-logging` in `docker-compose.yml`).
 * **Health and order.** Every service has a health check, `restart: unless-stopped` and a `mem_limit`, and starts once the services it depends on are healthy: Postgres, then the backend, then web, then Caddy. `backup` waits for Postgres; `offsite` for nothing.
 * **Images.** `web` and `backend` have both `image:` and `build:`, so `docker compose build` works before the first release. `IMAGE_TAG` in `.env` pins a release; it defaults to `latest`.
 * **Networks.** `internal` is an `internal: true` network: Postgres can't reach the internet, and nothing outside the stack can reach Postgres. `edge` carries Caddy, web and the backend's own checks. `offsite` has only the `offsite` service, so the one container holding the bucket key can't reach Postgres.

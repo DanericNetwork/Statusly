@@ -125,7 +125,7 @@ SELECT * FROM status_pages WHERE slug = $1 AND published;
 -- Groups without monitors don't show, so they aren't read.
 SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
     coalesce(spm.display_name, m.name) AS name, m.status,
-    spm.show_url, m.type, m.config
+    spm.show_url, m.type, m.config, m.public_url
 FROM status_page_groups g
 JOIN status_page_monitors spm ON spm.group_id = g.id
 JOIN monitors m ON m.id = spm.monitor_id

@@ -11,11 +11,11 @@ SELECT * FROM monitors WHERE id = $1 FOR UPDATE;
 
 -- name: CreateMonitor :one
 INSERT INTO monitors (
-    name, type, config, interval_seconds, timeout_seconds, retries, tags, confirmation,
+    name, type, config, interval_seconds, timeout_seconds, retries, tags, confirmation, public_url,
     push_token, push_token_hash, status_since, created_at, updated_at
 ) VALUES (
     sqlc.arg(name), sqlc.arg(type), sqlc.arg(config), sqlc.arg(interval_seconds),
-    sqlc.arg(timeout_seconds), sqlc.arg(retries), sqlc.arg(tags), sqlc.arg(confirmation),
+    sqlc.arg(timeout_seconds), sqlc.arg(retries), sqlc.arg(tags), sqlc.arg(confirmation), sqlc.narg(public_url),
     sqlc.narg(push_token), sqlc.narg(push_token_hash),
     sqlc.arg(now), sqlc.arg(now), sqlc.arg(now)
 )
@@ -35,6 +35,7 @@ UPDATE monitors SET
     retries = sqlc.arg(retries),
     tags = sqlc.arg(tags),
     confirmation = sqlc.arg(confirmation),
+    public_url = sqlc.narg(public_url),
     push_token = sqlc.narg(push_token),
     push_token_hash = sqlc.narg(push_token_hash),
     updated_at = sqlc.arg(now)

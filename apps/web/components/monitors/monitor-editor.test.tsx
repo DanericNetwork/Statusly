@@ -36,6 +36,7 @@ const STORED: Monitor = {
   channel_ids: [],
   locations: ["master"],
   confirmation: "quorum",
+  public_url: null,
   status: "up",
   status_since: "2026-12-10T10:00:00Z",
   created_at: "2026-12-01T10:00:00Z",
@@ -141,6 +142,7 @@ describe("MonitorEditor", () => {
       channel_ids: [],
       locations: ["master"],
       confirmation: "quorum",
+      public_url: "",
     });
   });
 
@@ -196,6 +198,7 @@ describe("MonitorEditor", () => {
       channel_ids: [],
       locations: ["master"],
       confirmation: "quorum",
+      public_url: "",
     });
   });
 
@@ -296,6 +299,7 @@ describe("MonitorEditor", () => {
       channel_ids: [],
       locations: ["master"],
       confirmation: "quorum",
+      public_url: "",
     });
   });
 
@@ -330,7 +334,47 @@ describe("MonitorEditor", () => {
       channel_ids: [],
       locations: ["master"],
       confirmation: "quorum",
+      public_url: "",
     });
+  });
+
+  it("gives a monitor without a web address its own URL for status pages", async () => {
+    const calls = mockBackend();
+    const { user, sheet, onSaved } = renderEditor(null);
+
+    await user.click(within(sheet).getByRole("radio", { name: /TCP port/ }));
+    await user.type(within(sheet).getByLabelText("Name"), "Game server");
+    await user.type(within(sheet).getByLabelText("Host name or IP address"), "play.example.com");
+    await user.type(within(sheet).getByLabelText("Port"), "25565");
+    const publicUrl = within(sheet).getByLabelText("Public URL (optional)");
+    await user.type(publicUrl, "https://admin:hunter2@example.com/play");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    expect(
+      await within(sheet).findByText("Leave the user and password out: everyone who opens a status page sees this URL."),
+    ).toBeInTheDocument();
+    expect(publicUrl).toHaveAttribute("aria-invalid", "true");
+    expect(writes(calls)).toEqual([]);
+
+    await user.clear(publicUrl);
+    await user.type(publicUrl, " https://example.com/play ");
+    await user.click(within(sheet).getByRole("button", { name: "Add monitor" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(writes(calls)[0].body).toMatchObject({ type: "tcp", public_url: "https://example.com/play" });
+  });
+
+  it("removes a monitor's own URL when it is cleared", async () => {
+    const calls = mockBackend();
+    const { user, sheet } = renderEditor({ ...STORED, public_url: "https://example.com" });
+
+    const publicUrl = within(sheet).getByLabelText("Public URL (optional)");
+    expect(publicUrl).toHaveValue("https://example.com");
+    await user.clear(publicUrl);
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ public_url: "" });
   });
 
   it("adds a push monitor without a timeout", async () => {
@@ -362,6 +406,7 @@ describe("MonitorEditor", () => {
       channel_ids: [],
       locations: ["master"],
       confirmation: "quorum",
+      public_url: "",
     });
   });
 
@@ -591,6 +636,7 @@ describe("MonitorEditor", () => {
       channel_ids: [],
       locations: ["4"],
       confirmation: "quorum",
+      public_url: "",
     });
   });
 

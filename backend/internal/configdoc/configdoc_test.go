@@ -213,7 +213,8 @@ const seedFile = `{
      "interval_seconds": 30, "tags": ["prod", "api"], "master": true, "agents": ["Amsterdam"],
      "confirmation": "any", "channels": ["ops-hook", "team-discord"]},
     {"ref": "api-2", "name": "API", "type": "http", "config": {"url": "https://api2.example.com"}, "paused": true},
-    {"ref": "website-shop", "name": "Website & shop", "type": "http", "config": {"url": "https://example.com"}, "channels": []}
+    {"ref": "website-shop", "name": "Website & shop", "type": "http", "config": {"url": "https://example.com"}, "channels": [],
+     "public_url": "https://shop.example.com"}
   ],
   "status_pages": [
     {"ref": "public", "title": "Example status", "accent_color": "#336699", "published": true,
@@ -268,6 +269,9 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 	if !*doc.Monitors[1].Paused || doc.Monitors[1].Ref != "api-2" {
 		t.Errorf("api-2: %+v", doc.Monitors[1])
+	}
+	if u := doc.Monitors[2].PublicURL; u == nil || *u != "https://shop.example.com" || doc.Monitors[0].PublicURL != nil {
+		t.Errorf("public_url: %v, %v", doc.Monitors[2].PublicURL, doc.Monitors[0].PublicURL)
 	}
 	w := doc.MaintenanceWindows[0]
 	if w.StartsAt != "2026-12-14T02:00" || w.Weekdays == nil || len(*w.Weekdays) != 1 || (*w.Weekdays)[0] != 1 ||

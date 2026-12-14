@@ -67,6 +67,12 @@
           "default": "quorum",
           "description": "How many locations must be down for the monitor to be down."
         },
+        "public_url": {
+          "type": "string",
+          "maxLength": 2048,
+          "format": "uri",
+          "description": "The address status pages show for the monitor instead of the one it checks, such as a website for a tcp or ping monitor. An http or https URL without sign-in details."
+        },
         "channels": {
           "type": "array",
           "maxItems": 50,
@@ -138,7 +144,7 @@
                   "properties": {
                     "monitor": { "type": "string", "description": "The monitor's ref." },
                     "display_name": { "type": "string", "minLength": 1, "description": "Replaces the monitor's name on this page." },
-                    "show_url": { "type": "boolean", "description": "Shows the URL an http monitor checks, without sign-in details, query and fragment. Off when left out." }
+                    "show_url": { "type": "boolean", "description": "Shows the monitor's public_url, or else the URL an http monitor checks, without sign-in details, query and fragment. Off when left out." }
                   }
                 }
               }

@@ -27,6 +27,8 @@ type Settings struct {
 	// Locations are LocationMaster and agents' ids (AgentLocation).
 	Locations    []string
 	Confirmation string
+	// PublicURL is the address status pages show, or "" for none.
+	PublicURL string
 	// ChannelIDs are the channels to link; nil takes the default channels
 	// on a create and keeps the links on an update.
 	ChannelIDs *[]int64
@@ -47,6 +49,7 @@ func (st Settings) input() input {
 		Name: &st.Name, Type: &st.Type, Config: st.Config,
 		IntervalSeconds: &st.IntervalSeconds, TimeoutSeconds: &st.TimeoutSeconds, Retries: &st.Retries,
 		Tags: &st.Tags, ChannelIDs: st.ChannelIDs, Locations: &st.Locations, Confirmation: &st.Confirmation,
+		PublicURL: &st.PublicURL,
 	}
 }
 

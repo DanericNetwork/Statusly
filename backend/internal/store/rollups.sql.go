@@ -323,6 +323,7 @@ SELECT
     m.name,
     m.type,
     m.config,
+    m.public_url,
     m.status,
     m.status_since,
     coalesce(h.checks, 0)::bigint AS hour_checks,
@@ -367,6 +368,7 @@ type MonitorSummaryRow struct {
 	Name          string
 	Type          string
 	Config        []byte
+	PublicUrl     *string
 	Status        string
 	StatusSince   time.Time
 	HourChecks    int64
@@ -399,6 +401,7 @@ func (q *Queries) MonitorSummary(ctx context.Context, arg MonitorSummaryParams) 
 			&i.Name,
 			&i.Type,
 			&i.Config,
+			&i.PublicUrl,
 			&i.Status,
 			&i.StatusSince,
 			&i.HourChecks,

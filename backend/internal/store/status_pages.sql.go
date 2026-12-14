@@ -363,7 +363,7 @@ func (q *Queries) ListPublicIncidentUpdates(ctx context.Context, incidentIds []i
 const listPublicStatusPageMonitors = `-- name: ListPublicStatusPageMonitors :many
 SELECT g.id AS group_id, g.name AS group_name, spm.monitor_id,
     coalesce(spm.display_name, m.name) AS name, m.status,
-    spm.show_url, m.type, m.config
+    spm.show_url, m.type, m.config, m.public_url
 FROM status_page_groups g
 JOIN status_page_monitors spm ON spm.group_id = g.id
 JOIN monitors m ON m.id = spm.monitor_id
@@ -380,6 +380,7 @@ type ListPublicStatusPageMonitorsRow struct {
 	ShowUrl   bool
 	Type      string
 	Config    []byte
+	PublicUrl *string
 }
 
 // A page's monitors in the order of their groups and their own, with the
@@ -403,6 +404,7 @@ func (q *Queries) ListPublicStatusPageMonitors(ctx context.Context, statusPageID
 			&i.ShowUrl,
 			&i.Type,
 			&i.Config,
+			&i.PublicUrl,
 		); err != nil {
 			return nil, err
 		}

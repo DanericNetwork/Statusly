@@ -188,7 +188,7 @@ func export(ctx context.Context, d Deps, q *store.Queries) (Document, error) {
 			Ref: c.monitorRef[m.ID], Name: m.Name, Type: m.Type, Config: mustJSON(config),
 			IntervalSeconds: new(m.IntervalSeconds), TimeoutSeconds: new(m.TimeoutSeconds), Retries: new(m.Retries),
 			Paused: new(m.Paused), Tags: &tags, Master: &master, Agents: &agents,
-			Confirmation: new(m.Confirmation), Channels: &channels,
+			Confirmation: new(m.Confirmation), PublicURL: m.PublicUrl, Channels: &channels,
 		})
 	}
 

@@ -61,6 +61,7 @@ const BASE_FIELDS = [
   "channel_ids",
   "locations",
   "confirmation",
+  "public_url",
 ] as const;
 
 
@@ -76,6 +77,7 @@ function initialValues(monitor: Monitor | null): Values {
       channel_ids: monitor.channel_ids,
       locations: monitor.locations,
       confirmation: monitor.confirmation,
+      public_url: monitor.public_url ?? "",
       config: monitorType(monitor.type)?.fromConfig(monitor.config) ?? monitor.config,
     };
   }
@@ -91,6 +93,7 @@ function initialValues(monitor: Monitor | null): Values {
     channel_ids: [],
     locations: [MASTER],
     confirmation: DEFAULT_CONFIRMATION,
+    public_url: "",
     config: def.newConfig(),
   };
 }
@@ -199,6 +202,7 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
       // A push monitor is called, not checked, so only this server has it.
       locations: def.pushed ? [MASTER] : [...new Set(values.locations)].sort(compareLocations),
       confirmation: values.confirmation,
+      public_url: values.public_url.trim(),
       // A new monitor whose channel list didn't load gets the defaults from
       // the backend, as the picker would have.
       ...(monitor !== null || channels.kind === "ready" ? { channel_ids: values.channel_ids } : {}),
@@ -252,6 +256,13 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
           <FieldGroup>
             <TextInputField name="name" label={t("name")} placeholder={t("namePlaceholder")} />
             <TagsField name="tags" label={t("tags")} description={t("tagsDescription")} known={knownTags} />
+            <TextInputField
+              name="public_url"
+              label={t("publicUrl")}
+              description={def?.type === "http" ? t("publicUrlHttpDescription") : t("publicUrlDescription")}
+              type="url"
+              placeholder="https://example.com"
+            />
           </FieldGroup>
 
           {def ? (

@@ -332,6 +332,7 @@ func TestCreateValidation(t *testing.T) {
 		{"not a location", with(map[string]any{"locations": []string{LocationMaster, "agent-eu"}}), "locations"},
 		{"too many locations", with(map[string]any{"locations": tooManyLocations}), "locations"},
 		{"unknown rule", with(map[string]any{"confirmation": "most"}), "confirmation"},
+		{"public url not a web address", with(map[string]any{"public_url": "example.com"}), "public_url"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

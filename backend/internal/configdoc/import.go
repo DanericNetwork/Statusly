@@ -434,6 +434,7 @@ func (im *importer) monitors(ctx context.Context, doc Document) error {
 		setIf(&st.Paused, m.Paused)
 		setIf(&st.Tags, m.Tags)
 		setIf(&st.Confirmation, m.Confirmation)
+		setIf(&st.PublicURL, m.PublicURL)
 
 		var agents []string
 		if m.Agents != nil {
@@ -513,7 +514,7 @@ func (im *importer) monitorState(ctx context.Context, q *store.Queries, id int64
 	}
 	return canonical([]any{
 		row.Name, row.Type, config, row.IntervalSeconds, row.TimeoutSeconds, row.Retries, row.Paused, row.Tags,
-		row.Confirmation, locations, channels,
+		row.Confirmation, row.PublicUrl, locations, channels,
 	})
 }
 

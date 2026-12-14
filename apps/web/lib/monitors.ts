@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { request } from "./api";
+import { isHttpUrl } from "./http";
 import { change } from "./session";
 
 // "maintenance": a maintenance window covers the monitor. Its checks still
@@ -40,6 +41,8 @@ export type Monitor = {
   /** Where it runs from: MASTER (this server) and agents' ids, MASTER first, then agents by id. */
   locations: string[];
   confirmation: Confirmation;
+  /** The address status pages show for it instead of the one it checks, or null. */
+  public_url: string | null;
   status: MonitorStatus;
   status_since: string;
   created_at: string;
@@ -66,8 +69,9 @@ export type UptimeHour = { at: string; checks: number; up: number };
 export type MonitorSummary = {
   id: number;
   name: string;
-  // The address an http monitor checks, without sign-in details, query and
-  // fragment: what a status page shows. null for other types.
+  // The address a status page shows: the monitor's public_url, or else the
+  // one an http monitor checks, without sign-in details, query and
+  // fragment. null for another type without a public_url.
   url: string | null;
   status: MonitorStatus;
   status_since: string;
@@ -92,6 +96,8 @@ export type MonitorInput = {
   tags: string[];
   locations: string[];
   confirmation?: Confirmation;
+  // "" removes the monitor's own; left out, an edit keeps it.
+  public_url?: string;
   channel_ids?: number[];
 };
 
@@ -243,6 +249,16 @@ const MAX_NAME_LENGTH = 100;
 const MAX_TAGS = 20;
 const MAX_TAG_LENGTH = 40;
 const MAX_CHANNELS = 50;
+const MAX_PUBLIC_URL_LENGTH = 2048;
+
+// A monitor's public_url: empty, or an http(s) URL without sign-in details,
+// since every visitor of a status page sees it.
+function publicUrlProblem(s: string): string | null {
+  if (s === "") return null;
+  if (!isHttpUrl(s)) return "urlInvalid";
+  const u = new URL(s);
+  return u.username || u.password ? "publicUrlCredentials" : null;
+}
 
 const wholeNumber = () => z.number({ error: "numberRequired" }).int("wholeNumber");
 
@@ -258,6 +274,14 @@ export const monitorBaseSchema = z.object({
   channel_ids: z.array(z.number().int()).max(MAX_CHANNELS, "tooManyChannels"),
   locations: z.array(z.string().min(1)).min(1, "locationsRequired").max(MAX_LOCATIONS, "tooManyLocations"),
   confirmation: z.enum(CONFIRMATIONS),
+  public_url: z
+    .string()
+    .trim()
+    .max(MAX_PUBLIC_URL_LENGTH, "urlTooLong")
+    .superRefine((s, ctx) => {
+      const problem = publicUrlProblem(s);
+      if (problem) ctx.addIssue({ code: "custom", message: problem });
+    }),
 });
 
 // The backend refuses a timeout that isn't shorter than the interval.

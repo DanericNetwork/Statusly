@@ -46,7 +46,8 @@ type Document struct {
 // Monitor is a monitor. It runs on this server when Master is true, and on
 // the agents named in Agents; with neither given, it runs on this server.
 // Channels left out are the default channels for a new monitor, and the
-// current links for one the import matches.
+// current links for one the import matches. PublicURL is the address
+// status pages show for it instead of the one it checks.
 type Monitor struct {
 	Ref             string          `json:"ref"`
 	Name            string          `json:"name"`
@@ -60,6 +61,7 @@ type Monitor struct {
 	Master          *bool           `json:"master,omitempty"`
 	Agents          *[]string       `json:"agents,omitempty"`
 	Confirmation    *string         `json:"confirmation,omitempty"`
+	PublicURL       *string         `json:"public_url,omitempty"`
 	Channels        *[]string       `json:"channels,omitempty"`
 }
 

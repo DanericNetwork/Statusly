@@ -15,6 +15,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/check/servercheck"
 	"github.com/DanericNetwork/statusly/backend/internal/check/state"
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
+	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
 
@@ -93,9 +94,11 @@ type AgentResult struct {
 // agent can't write to monitors that aren't its own. localChannels are the
 // agent's local alert channels (nil when local alerts are off): the
 // alerts of a change it notified locally count as sent to those. The
-// metrics of a server monitor's result are stored with it; metrics that
+// metrics of a server monitor's result are stored with it, and its status
+// and server alerts worked out from them (assessServer); metrics that
 // don't pass servercheck.ParseMetrics are skipped with a warning, and the
-// result still counts. It returns how many results it recorded.
+// result counts as the agent sent it. It returns how many results it
+// recorded.
 func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agentID int64, localChannels []int64, results []AgentResult, now time.Time) (int, error) {
 	if len(results) == 0 {
 		return 0, nil
@@ -138,13 +141,26 @@ func (s *Service) RecordAgentResults(ctx context.Context, q *store.Queries, agen
 		if r.NotifiedLocally {
 			res.sent = &notification.SentLocally{By: location, Channels: localChannels}
 		}
+		var sample *servercheck.Metrics
+		var alerts []notify.Event
+		if m.Type == servercheck.Type && present(r.Metrics) {
+			if metrics, ok := s.serverSample(ctx, m.ID, agentID, r.Metrics); ok {
+				sample = &metrics
+				if res, alerts, err = s.assessServer(ctx, q, m, location, metrics, res); err != nil {
+					return recorded, err
+				}
+			}
+		}
 		if err := s.apply(ctx, q, m, loc, res); err != nil {
 			return recorded, err
 		}
-		if m.Type == servercheck.Type && present(r.Metrics) {
-			if err := s.storeServerMetrics(ctx, q, m.ID, agentID, r.CheckedAt, r.Metrics); err != nil {
+		if sample != nil {
+			if err := storeServerMetrics(ctx, q, m.ID, r.CheckedAt, *sample); err != nil {
 				return recorded, err
 			}
+		}
+		if err := queueServerAlerts(ctx, q, m.ID, alerts); err != nil {
+			return recorded, err
 		}
 		recorded++
 	}

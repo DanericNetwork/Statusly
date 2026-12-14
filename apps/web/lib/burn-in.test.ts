@@ -131,7 +131,7 @@ describe("allUp", () => {
           arch: "",
           latest: { checked_at: "2026-12-13T22:29:50Z", cpu_percent: cpu, load1: 0.5, memory_used_bytes: 1, memory_total_bytes: 4, uptime_seconds: 1, disks: [] },
           breaches: [],
-          thresholds: { cpu_percent: 90, memory_percent: 90, disk_percent: 90, disks: [] },
+          thresholds: { cpu_percent: 90, memory_percent: 90, swap_percent: null, disk_percent: 90, disks: [] },
           monitors: [],
         },
       ],

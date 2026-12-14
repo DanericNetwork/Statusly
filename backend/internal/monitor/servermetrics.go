@@ -21,11 +21,11 @@ import (
 // server_metrics next to the result, rolls it up with the results and
 // prunes it with them, and serves it at GET /api/monitors/{id}/server-metrics.
 
-// storeServerMetrics stores the sample raw a server monitor's agent sent
-// with the result checked at at, in q's transaction. A sample that doesn't
-// pass servercheck.ParseMetrics is skipped with a warning: the result
-// still counts, only the sample is lost.
-func (s *Service) storeServerMetrics(ctx context.Context, q *store.Queries, monitorID, agentID int64, at time.Time, raw json.RawMessage) error {
+// serverSample reads the sample raw a server monitor's agent sent with a
+// result. A sample that doesn't pass servercheck.ParseMetrics is skipped
+// with a warning (false): the result still counts, only the sample is
+// lost.
+func (s *Service) serverSample(ctx context.Context, monitorID, agentID int64, raw json.RawMessage) (servercheck.Metrics, bool) {
 	m, err := servercheck.ParseMetrics(raw)
 	rx, tx := m.Traffic()
 	if err == nil && (math.IsInf(rx, 0) || math.IsInf(tx, 0)) {
@@ -34,8 +34,15 @@ func (s *Service) storeServerMetrics(ctx context.Context, q *store.Queries, moni
 	}
 	if err != nil {
 		s.log.WarnContext(ctx, "skipped the server metrics of a result", "monitor_id", monitorID, "agent_id", agentID, "error", err)
-		return nil
+		return m, false
 	}
+	return m, true
+}
+
+// storeServerMetrics stores a server monitor's sample m, which passed
+// serverSample, with the result checked at at, in q's transaction.
+func storeServerMetrics(ctx context.Context, q *store.Queries, monitorID int64, at time.Time, m servercheck.Metrics) error {
+	rx, tx := m.Traffic()
 	disks, interfaces := m.Disks, m.Interfaces
 	if disks == nil {
 		disks = []servercheck.Disk{}

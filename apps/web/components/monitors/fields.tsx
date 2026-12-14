@@ -33,9 +33,11 @@ function Controlled({
   label,
   description,
   horizontal = false,
+  disabled = false,
   input,
 }: Common & {
   horizontal?: boolean;
+  disabled?: boolean;
   input: (field: ControllerRenderProps<FieldValues, string>, aria: Aria) => React.ReactNode;
 }) {
   const { control } = useFormContext();
@@ -68,7 +70,7 @@ function Controlled({
           );
         }
         return (
-          <Field data-invalid={fieldState.invalid || undefined}>
+          <Field data-invalid={fieldState.invalid || undefined} data-disabled={disabled || undefined}>
             <FieldLabel htmlFor={id}>{label}</FieldLabel>
             {input(field, aria)}
             {text}
@@ -119,10 +121,12 @@ export function TextInputField({
 }
 
 // Keeps the value a number; an empty input is NaN, which the schema refuses.
-export function NumberField({ min, max, ...common }: Common & { min?: number; max?: number }) {
+// A disabled one keeps its value.
+export function NumberField({ min, max, disabled, ...common }: Common & { min?: number; max?: number; disabled?: boolean }) {
   return (
     <Controlled
       {...common}
+      disabled={disabled}
       input={(field, aria) => (
         <Input
           {...aria}
@@ -133,6 +137,7 @@ export function NumberField({ min, max, ...common }: Common & { min?: number; ma
           inputMode="numeric"
           min={min}
           max={max}
+          disabled={disabled}
           value={Number.isNaN(field.value) ? "" : String(field.value)}
           onChange={(e) => field.onChange(e.target.value === "" ? Number.NaN : e.target.valueAsNumber)}
         />
@@ -169,27 +174,36 @@ export function TextareaField({
 // Lists longer than this get a search box.
 const SEARCHABLE_FROM = 12;
 
-export function SelectField({ options, ...common }: Common & { options: readonly { value: string; label: string }[] }) {
+// onValueChange, when given, is called after the field took a new value.
+export function SelectField({
+  options,
+  onValueChange,
+  ...common
+}: Common & { options: readonly { value: string; label: string }[]; onValueChange?: (value: string) => void }) {
   const t = useTranslations("Combobox");
   return (
     <Controlled
       {...common}
-      input={(field, aria) =>
-        options.length >= SEARCHABLE_FROM ? (
+      input={(field, aria) => {
+        const change = (value: string) => {
+          field.onChange(value);
+          onValueChange?.(value);
+        };
+        return options.length >= SEARCHABLE_FROM ? (
           <Combobox
             {...aria}
             className="w-full"
             ref={field.ref}
             name={field.name}
             value={field.value}
-            onValueChange={field.onChange}
+            onValueChange={change}
             onBlur={field.onBlur}
             options={options}
             searchPlaceholder={t("search")}
             emptyText={t("empty")}
           />
         ) : (
-          <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+          <Select name={field.name} value={field.value} onValueChange={change}>
             <SelectTrigger {...aria} className="w-full" ref={field.ref} onBlur={field.onBlur}>
               <SelectValue />
             </SelectTrigger>
@@ -201,8 +215,8 @@ export function SelectField({ options, ...common }: Common & { options: readonly
               ))}
             </SelectContent>
           </Select>
-        )
-      }
+        );
+      }}
     />
   );
 }

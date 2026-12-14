@@ -69,6 +69,10 @@ var Tables = []Table{
 	{Name: "server_metric_rollups", History: true},
 	{Name: "server_disk_rollups", History: true},
 	{Name: "server_interface_rollups", History: true},
+	// Which server alerts are going on, so a moved server sends their
+	// ends, and when each server last started.
+	{Name: "server_breaches", History: true},
+	{Name: "server_boots", History: true},
 }
 
 // Excluded lists the tables an export leaves out, each with the reason.

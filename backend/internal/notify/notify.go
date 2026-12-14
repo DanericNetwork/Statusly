@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -58,6 +59,13 @@ const (
 	// ExportFailed: a scheduled export failed; Reason says why. It goes to
 	// the default channels.
 	ExportFailed Kind = "export_failed"
+	// ServerAlert: a value of a server monitor's server has been past its
+	// threshold for the time its alert setting asks; Breach says which.
+	ServerAlert Kind = "server_alert"
+	// ServerAlertResolved: the breach of a ServerAlert ended.
+	ServerAlertResolved Kind = "server_alert_resolved"
+	// ServerRebooted: a server monitor's server restarted.
+	ServerRebooted Kind = "server_rebooted"
 )
 
 // Event is what happened. It is stored in the notifications outbox as
@@ -89,6 +97,50 @@ type Event struct {
 	// Host is what the check of an agent's host saw while the agent was
 	// offline: HostReachable, HostUnreachable, or "" when it had none.
 	Host string `json:"host,omitempty"`
+	// Breach is the value a server alert is about, for ServerAlert and
+	// ServerAlertResolved.
+	Breach *Breach `json:"breach,omitempty"`
+	// BreachSeconds is how long that value has been past its threshold:
+	// up to the alert, or in all for ServerAlertResolved.
+	BreachSeconds int64 `json:"breach_seconds,omitempty"`
+	// UptimeSeconds is how long a restarted server has been up again.
+	UptimeSeconds int64 `json:"uptime_seconds,omitempty"`
+}
+
+// The metrics of a Breach.
+const (
+	MetricCPU    = "cpu"
+	MetricMemory = "memory"
+	MetricSwap   = "swap"
+	MetricLoad   = "load"
+	MetricDisk   = "disk"
+)
+
+// Breach is a server's value past its threshold: a percentage of CPU,
+// memory, swap or a disk (Mount names which), or the 1-minute load
+// average.
+type Breach struct {
+	Metric    string  `json:"metric"`
+	Mount     string  `json:"mount,omitempty"`
+	Value     float64 `json:"value"`
+	Threshold float64 `json:"threshold"`
+}
+
+// value prints the breach's value, such as "95%" or "7.20".
+func (b Breach) value() string {
+	if b.Metric == MetricLoad {
+		return strconv.FormatFloat(b.Value, 'f', 2, 64)
+	}
+	return strconv.FormatFloat(math.Round(b.Value), 'f', 0, 64) + "%"
+}
+
+// threshold prints the breach's threshold as it was set, such as "92.5%".
+func (b Breach) threshold() string {
+	s := strconv.FormatFloat(b.Threshold, 'f', -1, 64)
+	if b.Metric == MetricLoad {
+		return s
+	}
+	return s + "%"
 }
 
 // What the check of an offline agent's host saw, in Event.Host.
@@ -147,6 +199,8 @@ type Message struct {
 	// LinkText labels a link to the monitor's page, such as "Open the
 	// monitor"; "" when the message has no monitor or no URL.
 	LinkText string
+	// Breach is the value of a server alert, nil for other events.
+	Breach *Breach
 }
 
 // Site is what Render needs to know about the site.
@@ -170,6 +224,7 @@ func Render(ev Event, site Site) Message {
 		Downtime:    time.Duration(ev.DowntimeSeconds) * time.Second,
 		Time:        ev.At,
 		URL:         link(site.PublicURL, ev),
+		Breach:      ev.Breach,
 	}
 	name := ""
 	if ev.Monitor != nil {
@@ -225,6 +280,10 @@ func Render(ev Event, site Site) Message {
 		}
 	case ExportFailed:
 		msg.Text = fmt.Sprintf(t.exportFailed, ev.Reason)
+	case ServerAlert, ServerAlertResolved:
+		msg.Text = serverText(t, ev, name)
+	case ServerRebooted:
+		msg.Text = fmt.Sprintf(t.serverRebooted, name, t.duration(time.Duration(ev.UptimeSeconds)*time.Second))
 	case AgentOnline:
 		msg.Text = fmt.Sprintf(t.agentOnline, agentName(ev))
 		if ev.OfflineSeconds > 0 {
@@ -252,6 +311,33 @@ func agentName(ev Event) string {
 		return ""
 	}
 	return ev.Agent.Name
+}
+
+// serverText is the text of a server alert or of its end.
+func serverText(t texts, ev Event, name string) string {
+	if ev.Breach == nil {
+		return string(ev.Kind)
+	}
+	b := *ev.Breach
+	lasted := time.Duration(ev.BreachSeconds) * time.Second
+	if ev.Kind == ServerAlertResolved {
+		metric := t.serverNames[b.Metric]
+		if b.Metric == MetricDisk {
+			metric = fmt.Sprintf(metric, b.Mount)
+		}
+		return fmt.Sprintf(t.serverBack, name, metric, b.threshold(), t.duration(lasted))
+	}
+	var text string
+	switch b.Metric {
+	case MetricDisk:
+		text = fmt.Sprintf(t.serverDisk, name, b.Mount, b.value(), b.threshold())
+	default:
+		text = fmt.Sprintf(t.serverValue[b.Metric], name, b.value(), b.threshold())
+	}
+	if lasted > 0 {
+		text += " " + fmt.Sprintf(t.serverOver, t.duration(lasted))
+	}
+	return text
 }
 
 // link is the page of the event's monitor, the maintenance page for a

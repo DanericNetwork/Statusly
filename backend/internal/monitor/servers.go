@@ -72,11 +72,12 @@ type ServerMonitor struct {
 }
 
 // ServerThresholds are a server monitor's thresholds with the defaults
-// filled in; one that is off (0) is null. DiskPercent applies to every
-// mount without an entry in Disks.
+// filled in; one that is off (0, or its metric's alert action is off) is
+// null. DiskPercent applies to every mount without an entry in Disks.
 type ServerThresholds struct {
 	CPUPercent    *float64         `json:"cpu_percent"`
 	MemoryPercent *float64         `json:"memory_percent"`
+	SwapPercent   *float64         `json:"swap_percent"`
 	DiskPercent   *float64         `json:"disk_percent"`
 	Load          *float64         `json:"load"`
 	Disks         []MountThreshold `json:"disks"`
@@ -88,22 +89,24 @@ type MountThreshold struct {
 	Percent *float64 `json:"percent"`
 }
 
-// threshold is v, or nil when it turns the threshold off.
-func threshold(v float64) *float64 {
-	if v <= 0 {
-		return nil
-	}
-	return &v
-}
-
 func thresholdsFrom(cfg servercheck.Config) *ServerThresholds {
+	// threshold is a metric's threshold v, or nil when it is off.
+	threshold := func(metric string, v float64) *float64 {
+		if v <= 0 || cfg.Alert(metric).Action == servercheck.ActionOff {
+			return nil
+		}
+		return &v
+	}
 	t := &ServerThresholds{
-		CPUPercent: threshold(*cfg.CPUPercent), MemoryPercent: threshold(*cfg.MemoryPercent),
-		DiskPercent: threshold(*cfg.DiskPercent), Load: threshold(*cfg.Load),
-		Disks: make([]MountThreshold, len(cfg.Disks)),
+		CPUPercent:    threshold(servercheck.MetricCPU, *cfg.CPUPercent),
+		MemoryPercent: threshold(servercheck.MetricMemory, *cfg.MemoryPercent),
+		SwapPercent:   threshold(servercheck.MetricSwap, *cfg.SwapPercent),
+		DiskPercent:   threshold(servercheck.MetricDisk, *cfg.DiskPercent),
+		Load:          threshold(servercheck.MetricLoad, *cfg.Load),
+		Disks:         make([]MountThreshold, len(cfg.Disks)),
 	}
 	for i, d := range cfg.Disks {
-		t.Disks[i] = MountThreshold{Mount: d.Mount, Percent: threshold(*d.Percent)}
+		t.Disks[i] = MountThreshold{Mount: d.Mount, Percent: threshold(servercheck.MetricDisk, *d.Percent)}
 	}
 	return t
 }

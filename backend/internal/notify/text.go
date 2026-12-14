@@ -14,7 +14,12 @@ import (
 // hostStayed texts nothing: they end agentOnline's). downFrom takes how many locations
 // are down, of how many, and their names; the seenFrom texts take the
 // agent's name after the monitor's. exportFailed takes why the scheduled
-// export failed.
+// export failed. The server texts take the monitor's name first:
+// serverValue (by metric) the value and the threshold, serverDisk the
+// mount and then those; serverOver, which ends either, how long the value
+// has been past its threshold; serverBack the metric's name (serverNames,
+// a disk's with its mount), the threshold and how long it was past it;
+// serverRebooted how long the server has been up.
 type texts struct {
 	down, downReason, up, test           string
 	downFrom, downFromReason             string
@@ -29,6 +34,10 @@ type texts struct {
 	hostWasUnreachable                   string
 	masterUnreachable, masterReachable   string
 	exportFailed                         string
+	serverValue                          map[string]string
+	serverDisk, serverOver, serverBack   string
+	serverNames                          map[string]string
+	serverRebooted                       string
 	// downtime and openMonitor label the parts of a message that channels
 	// with a layout, such as Slack, show on their own.
 	downtime, openMonitor string
@@ -61,9 +70,22 @@ var languages = map[string]texts{
 		masterUnreachable:     "Agent %s can't reach the Statusly server. It sends the alerts of its monitors itself until it can.",
 		masterReachable:       "Agent %s reaches the Statusly server again.",
 		exportFailed:          "The scheduled export failed: %s. Check the transfer page.",
-		downtime:              "Downtime: %s",
-		openMonitor:           "Open the monitor",
-		units:                 [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
+		serverValue: map[string]string{
+			MetricCPU:    "%s: CPU is at %s (threshold %s).",
+			MetricMemory: "%s: memory is at %s (threshold %s).",
+			MetricSwap:   "%s: swap is at %s (threshold %s).",
+			MetricLoad:   "%s: load is %s (threshold %s).",
+		},
+		serverDisk: "%s: disk %s is %s full (threshold %s).",
+		serverOver: "It has been over the threshold for %s.",
+		serverBack: "%s: %s is back under its threshold of %s. It was over for %s.",
+		serverNames: map[string]string{
+			MetricCPU: "CPU", MetricMemory: "memory", MetricSwap: "swap", MetricLoad: "load", MetricDisk: "disk %s",
+		},
+		serverRebooted: "%s: the server restarted. It has been up for %s.",
+		downtime:       "Downtime: %s",
+		openMonitor:    "Open the monitor",
+		units:          [4][2]string{{"day", "days"}, {"hour", "hours"}, {"minute", "minutes"}, {"second", "seconds"}},
 	},
 	"nl": {
 		down:                  "%s heeft een storing.",
@@ -88,9 +110,22 @@ var languages = map[string]texts{
 		masterUnreachable:     "Agent %s kan de Statusly-server niet bereiken. Hij verstuurt de meldingen van zijn monitors zelf tot dat weer lukt.",
 		masterReachable:       "Agent %s bereikt de Statusly-server weer.",
 		exportFailed:          "De geplande export is mislukt: %s. Kijk op de pagina Verhuizen.",
-		downtime:              "Storingsduur: %s",
-		openMonitor:           "Monitor openen",
-		units:                 [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
+		serverValue: map[string]string{
+			MetricCPU:    "%s: CPU staat op %s (drempel %s).",
+			MetricMemory: "%s: geheugen staat op %s (drempel %s).",
+			MetricSwap:   "%s: swap staat op %s (drempel %s).",
+			MetricLoad:   "%s: load is %s (drempel %s).",
+		},
+		serverDisk: "%s: schijf %s is %s vol (drempel %s).",
+		serverOver: "Al %s boven de drempel.",
+		serverBack: "%s: %s is weer onder de drempel van %s. Dat duurde %s.",
+		serverNames: map[string]string{
+			MetricCPU: "CPU", MetricMemory: "geheugen", MetricSwap: "swap", MetricLoad: "load", MetricDisk: "schijf %s",
+		},
+		serverRebooted: "%s: de server is herstart. Hij draait nu %s.",
+		downtime:       "Storingsduur: %s",
+		openMonitor:    "Monitor openen",
+		units:          [4][2]string{{"dag", "dagen"}, {"uur", "uur"}, {"minuut", "minuten"}, {"seconde", "seconden"}},
 	},
 	"de": {
 		down:                  "%s hat eine Störung.",
@@ -115,9 +150,22 @@ var languages = map[string]texts{
 		masterUnreachable:     "Agent %s erreicht den Statusly-Server nicht. Er sendet die Benachrichtigungen seiner Monitore selbst, bis es wieder klappt.",
 		masterReachable:       "Agent %s erreicht den Statusly-Server wieder.",
 		exportFailed:          "Der geplante Export ist fehlgeschlagen: %s. Siehe die Seite Umzug.",
-		downtime:              "Ausfallzeit: %s",
-		openMonitor:           "Monitor öffnen",
-		units:                 [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},
+		serverValue: map[string]string{
+			MetricCPU:    "%s: CPU liegt bei %s (Schwelle %s).",
+			MetricMemory: "%s: Arbeitsspeicher liegt bei %s (Schwelle %s).",
+			MetricSwap:   "%s: Swap liegt bei %s (Schwelle %s).",
+			MetricLoad:   "%s: Last ist %s (Schwelle %s).",
+		},
+		serverDisk: "%s: Datenträger %s ist zu %s voll (Schwelle %s).",
+		serverOver: "Seit %s über der Schwelle.",
+		serverBack: "%s: %s ist wieder unter der Schwelle von %s. Das dauerte %s.",
+		serverNames: map[string]string{
+			MetricCPU: "CPU", MetricMemory: "Arbeitsspeicher", MetricSwap: "Swap", MetricLoad: "Last", MetricDisk: "Datenträger %s",
+		},
+		serverRebooted: "%s: Der Server wurde neu gestartet. Er läuft seit %s.",
+		downtime:       "Ausfallzeit: %s",
+		openMonitor:    "Monitor öffnen",
+		units:          [4][2]string{{"Tag", "Tage"}, {"Stunde", "Stunden"}, {"Minute", "Minuten"}, {"Sekunde", "Sekunden"}},
 	},
 }
 

@@ -359,6 +359,21 @@ type SecretKeyCheck struct {
 	CreatedAt  time.Time
 }
 
+type ServerBoot struct {
+	MonitorID int64
+	Location  string
+	BootedAt  time.Time
+}
+
+type ServerBreach struct {
+	MonitorID int64
+	Location  string
+	Metric    string
+	Mount     string
+	Since     time.Time
+	AlertedAt *time.Time
+}
+
 type ServerDiskRollup struct {
 	MonitorID      int64
 	BucketStart    time.Time

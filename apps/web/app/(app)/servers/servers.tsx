@@ -165,6 +165,7 @@ function ServerRow({ server, now, onMonitored }: { server: Server; now: Date; on
   const cpuBreach = findBreach(breaches, "cpu");
   const loadBreach = findBreach(breaches, "load");
   const memoryBreach = findBreach(breaches, "memory");
+  const swapBreach = findBreach(breaches, "swap");
 
   // One click to a server monitor with the default thresholds; they can be
   // changed on the monitor afterwards.
@@ -239,7 +240,19 @@ function ServerRow({ server, now, onMonitored }: { server: Server; now: Date; on
       <Metric
         value={memory === null ? null : f.percent(memory)}
         breach={memoryBreach}
-        detail={latest && tsm("usedOf", { used: f.bytes(latest.memory_used_bytes), total: f.bytes(latest.memory_total_bytes) })}
+        detail={
+          latest &&
+          // Swap has no column: past its threshold it takes the line under
+          // memory.
+          (swapBreach ? (
+            <span className="flex items-center gap-1 text-destructive">
+              <BreachMark breach={swapBreach} />
+              {t("swap", { percent: f.percent(swapBreach.value) })}
+            </span>
+          ) : (
+            tsm("usedOf", { used: f.bytes(latest.memory_used_bytes), total: f.bytes(latest.memory_total_bytes) })
+          ))
+        }
       />
       <Metric
         className="hidden md:table-cell"

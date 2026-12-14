@@ -32,8 +32,9 @@ export type WallTile = {
   memory: Metric | null;
   // The mount closest to trouble; null without disks.
   disk: DiskMetric | null;
-  // The 1-minute load, only when it is past its threshold.
+  // The 1-minute load and swap used (%), only when past their thresholds.
   load: number | null;
+  swap: number | null;
   // Problems first.
   monitors: { name: string; status: MonitorStatus }[];
   level: Level;
@@ -73,12 +74,16 @@ function tile(server: PrivateScreenServer): WallTile {
       ? metric((latest.memory_used_bytes / latest.memory_total_bytes) * 100, current?.memory_percent)
       : null;
   const disk = latest ? worstDisk(latest.disks, current) : null;
-  const overloaded = server.status !== "offline" && (server.breaches ?? []).some((b) => b.metric === "load");
+  // Load and swap have no bar: past their thresholds they show as a line.
+  const breach = (metric: "load" | "swap") =>
+    server.status === "offline" ? undefined : (server.breaches ?? []).find((b) => b.metric === metric);
+  const overloaded = breach("load") !== undefined;
+  const swap = breach("swap");
   const monitors = [...(server.monitors ?? [])].sort((a, b) => MONITOR_RANK[a.status] - MONITOR_RANK[b.status]);
 
   const levels = [cpu?.level, memory?.level, disk?.level];
   let level: Level = "ok";
-  if (server.status === "offline" || overloaded || levels.includes("red") || monitors.some((m) => m.status === "down")) {
+  if (server.status === "offline" || overloaded || swap || levels.includes("red") || monitors.some((m) => m.status === "down")) {
     level = "red";
   } else if (levels.includes("amber") || monitors.some((m) => m.status === "degraded")) {
     level = "amber";
@@ -93,6 +98,7 @@ function tile(server: PrivateScreenServer): WallTile {
     memory,
     disk,
     load: overloaded && latest ? latest.load1 : null,
+    swap: swap ? swap.value : null,
     monitors,
     level,
   };

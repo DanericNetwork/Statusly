@@ -27,7 +27,7 @@ function server(key: number, name: string, over: Partial<PrivateScreenServer> = 
       disks: [{ mount: "/", used_percent: 95 }],
     },
     breaches: [],
-    thresholds: { cpu_percent: 90, memory_percent: 90, disk_percent: 90, disks: [] },
+    thresholds: { cpu_percent: 90, memory_percent: 90, swap_percent: null, disk_percent: 90, disks: [] },
     monitors: [{ name: "Postgres", status: "up" }],
     ...over,
   } satisfies PrivateScreenServer;

@@ -39,7 +39,7 @@ const WEB: Server = {
   arch: "amd64",
   version: "1.4.0",
   monitor: { id: 11, name: "Web health", status: "up", status_since: "2026-12-10T09:00:00Z", interval_seconds: 60 },
-  thresholds: { cpu_percent: 90, memory_percent: 90, disk_percent: 85, load: null, disks: [] },
+  thresholds: { cpu_percent: 90, memory_percent: 90, swap_percent: null, disk_percent: 85, load: null, disks: [] },
   latest: SNAPSHOT,
   breaches: [{ metric: "cpu", value: 95, threshold: 90 }],
 };
@@ -138,7 +138,22 @@ describe("Servers", () => {
     expect(backend.created[0]).toEqual({
       name: "Probe",
       type: "server",
-      config: { cpu_percent: 90, memory_percent: 90, disk_percent: 90, load: 0, disks: [] },
+      config: {
+        cpu_percent: 90,
+        memory_percent: 90,
+        swap_percent: 0,
+        disk_percent: 90,
+        load: 0,
+        disks: [],
+        alerts: {
+          cpu: { action: "notify", for_minutes: 5 },
+          memory: { action: "notify", for_minutes: 5 },
+          swap: { action: "off", for_minutes: 5 },
+          disk: { action: "notify", for_minutes: 0 },
+          load: { action: "off", for_minutes: 5 },
+        },
+        notify_reboot: true,
+      },
       interval_seconds: 60,
       timeout_seconds: 10,
       retries: 0,

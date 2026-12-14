@@ -114,6 +114,7 @@ function ServerTile({
           <p className="truncate text-muted-foreground">{t("noMetrics")}</p>
         )}
         {tile.load !== null && <p className="truncate text-destructive">{t("load", { load: tile.load.toFixed(2) })}</p>}
+        {tile.swap !== null && <p className="truncate text-destructive">{t("swap", { percent: `${Math.round(tile.swap)}%` })}</p>}
         {history && history.length > 1 && (
           <Sparkline values={history} domain={[0, 100]} className="h-[1.6em] w-full shrink-0 text-muted-foreground" />
         )}

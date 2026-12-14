@@ -13,7 +13,7 @@
 #   - turns on unattended security upgrades.
 #
 # Docker bypasses ufw for published ports: only Caddy publishes any. See
-# Server in README.md for what comes next.
+# Install in README.md for what comes next.
 set -eu
 
 PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
@@ -255,5 +255,5 @@ fi
 if [ "$changed" = 0 ]; then
 	log "No changes: the server was already set up"
 else
-	log "Done. Next: sign in as $DEPLOY_USER and follow Server in README.md"
+	log "Done. Next: sign in as $DEPLOY_USER and follow Install on a server in README.md"
 fi

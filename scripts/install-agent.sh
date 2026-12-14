@@ -236,7 +236,7 @@ fi
 
 if ! as_root test -f "$ENV_FILE"; then
 	as_root tee "$ENV_FILE" >/dev/null <<'EOF'
-# Settings for statusly-agent.service (see "Running an agent" in the README).
+# Settings for statusly-agent.service (see "Running an agent" in docs/agents.md).
 # Apply a change with: systemctl restart statusly-agent
 #STATUSLY_AGENT_BUFFER_DAYS=7
 #STATUSLY_AGENT_BUFFER_MB=200

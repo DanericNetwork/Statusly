@@ -96,12 +96,12 @@
         "header_html": {
           "type": "string",
           "default": "",
-          "description": "HTML above the page, at most 16 KB. Sanitized on import: see README.md, Status pages."
+          "description": "HTML above the page, at most 16 KB. Sanitized on import: see docs/public-pages.md, Status pages."
         },
         "footer_html": {
           "type": "string",
           "default": "",
-          "description": "HTML below the page, at most 16 KB. Sanitized on import: see README.md, Status pages."
+          "description": "HTML below the page, at most 16 KB. Sanitized on import: see docs/public-pages.md, Status pages."
         },
         "footer_text": {
           "type": "string",

@@ -209,7 +209,7 @@ services:
       start_period: 30s
       start_interval: 2s
 
-  # pg_dump at start and daily at BACKUP_TIME; see Backups in README.md.
+  # pg_dump at start and daily at BACKUP_TIME; see Backups in docs/server.md.
   backup:
     image: postgres:16
     restart: unless-stopped
@@ -243,7 +243,7 @@ services:
       start_interval: 5s
 
   # Copies new dumps and scheduled exports to an S3-compatible bucket; see
-  # Backups in README.md.
+  # Backups in docs/server.md.
   offsite:
     image: rclone/rclone:1
     restart: unless-stopped

@@ -73,26 +73,12 @@ docker compose down --volumes
 
 You need:
 
-* A server with Debian 12 or an Ubuntu LTS, on **amd64** (the released web image has no ARM build). Statusly is built to run on one small EU VPS.
-* Root access over SSH, with your SSH key already in `/root/.ssh/authorized_keys`.
+* A Linux server on **amd64** (the released web image has no ARM build), with git and Docker with the compose plugin.
 * A domain name, such as `status.example.com`.
 
-#### 1. Prepare the server
-
-This installs Docker, creates a `deploy` user, turns on the firewall (ports 22, 80 and 443) and automatic security updates. It also **turns off SSH password sign-in**, so it refuses to run until root has an SSH key. [What it changes](docs/server.md#server).
+#### 1. Get the code and fill in `.env`
 
 ```sh
-ssh root@server
-curl -fsSLO https://raw.githubusercontent.com/DanericNetwork/Statusly/main/scripts/bootstrap-server.sh
-sh bootstrap-server.sh
-```
-
-Skip this step if you manage the server yourself and Docker with the compose plugin is already there.
-
-#### 2. Get the code and fill in `.env`
-
-```sh
-ssh deploy@server
 git clone https://github.com/DanericNetwork/Statusly.git ~/statusly
 cd ~/statusly
 cp .env.example .env && chmod 600 .env
@@ -112,7 +98,7 @@ Fill in the three required values:
 > [!IMPORTANT]
 > Save a copy of `.env` in your password manager (`scripts/env-backup.sh` prints it). Without `APP_SECRET_KEY`, a backup can't be fully restored.
 
-#### 3. Choose how people reach it
+#### 2. Choose how people reach it
 
 Add one of these to `.env`.
 
@@ -129,7 +115,7 @@ HTTP_PORT=127.0.0.1:80
 HTTPS_PORT=127.0.0.1:443
 ```
 
-#### 4. Start
+#### 3. Start
 
 ```sh
 docker compose pull && docker compose up -d
@@ -138,7 +124,7 @@ docker compose ps
 
 Every service should become `healthy`.
 
-#### 5. Finish the setup
+#### 4. Finish the setup
 
 Get the setup token, then open your `PUBLIC_URL` and follow the [setup wizard](docs/users-and-settings.md#the-setup-wizard):
 
@@ -148,7 +134,7 @@ docker compose logs backend | grep setup_token
 
 The wizard creates the first admin. It can also set up email, or restore an export from another Statusly server.
 
-#### 6. Set up backups
+#### 5. Set up backups
 
 The server makes a database dump at start and every night, and keeps it in `~/statusly/backups`. That doesn't help if the server is lost, so add an [offsite copy](docs/server.md#offsite-copy) (the `OFFSITE_BUCKET` settings in `.env`), and check that a dump restores:
 
@@ -207,7 +193,7 @@ More in [Logs and health](docs/server.md#logs-and-health).
 
 | Page | What is in it |
 | -- | -- |
-| [Running a server](docs/server.md) | Server setup, the production stack, backups, restore and logs |
+| [Running a server](docs/server.md) | The production stack, backups, restore and logs |
 | [Deploys and rollback](docs/deploy.md) | Releasing, updating and rolling back |
 | [Kubernetes](docs/kubernetes.md) | The Helm charts |
 | [Moving to a new server](docs/move.md) | Step by step |

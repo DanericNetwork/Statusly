@@ -129,7 +129,7 @@ backend/               Go module github.com/DanericNetwork/statusly/backend
   .air.toml            hot reload for the dev stack
   Dockerfile.dev       dev image: Go and air
   Dockerfile           production image: serve, and agents with `agent run`
-scripts/               server bootstrap, backups, restore drill, install-agent.sh (an agent as a systemd service)
+scripts/               backups, restore drill, install-agent.sh (an agent as a systemd service)
 deploy/agent/          compose.yml: an agent in Docker
 deploy/helm/           Helm charts: statusly (the master) and statusly-agent
 docs/                  the reference and operations guides, the status page CSS hooks, and the JSON Schema of the config file
@@ -166,7 +166,7 @@ Run `make help` to list every target.
 | Generate the store code | `make sqlc` |
 | Check that the store code is up to date | `make sqlc-diff` |
 | Apply migrations | `make migrate` |
-| Set up a fresh server | `scripts/bootstrap-server.sh` as root (see [Server](server.md#server)) |
+| Set up a server | Follow [Install on a server](../README.md#install-on-a-server) |
 | Check a restored dump on the server | `scripts/restore-drill.sh` (see [Restore drill](server.md#restore-drill)) |
 | Move to a new server | Follow [`docs/move.md`](move.md) (see [Moving to a new server](server.md#moving-to-a-new-server)) |
 | Start the dev stack | `make dev` |

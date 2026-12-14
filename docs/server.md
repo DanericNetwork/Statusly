@@ -1,6 +1,6 @@
 # Running a server
 
-Server setup, the production stack, releases and deploys, backups and logs. Back to the [README](../README.md).
+The server, the production stack, releases and deploys, backups and logs. Back to the [README](../README.md).
 
 * [Server](#server)
 * [Production stack](#production-stack)
@@ -17,26 +17,10 @@ Server setup, the production stack, releases and deploys, backups and logs. Back
 
 ## Server
 
-Statusly runs on one EU VPS (for example Hetzner) with Debian 12 or an Ubuntu LTS. `scripts/bootstrap-server.sh` turns a fresh one into a Statusly host. Run it once as root. Running it again is safe, and changes nothing on a server that is already set up:
-
-```sh
-scp scripts/bootstrap-server.sh root@server: && ssh root@server sh bootstrap-server.sh
-```
-
-It refuses to start until root has a key in `/root/.ssh/authorized_keys`, because it turns off password sign-in. It then:
-
-* installs Docker Engine and the compose plugin from Docker's apt repository. Container logs rotate at 5 × 10 MB (`/etc/docker/daemon.json`), which applies to containers created after the change: run `docker compose up -d --force-recreate` to apply it to older containers;
-* creates the `deploy` user in the `docker` group. The user has no password and gets root's SSH keys, copied again on every run;
-* allows SSH sign-in with keys only, root included (`/etc/ssh/sshd_config.d/00-statusly.conf`);
-* turns on ufw with only 22, 80 and 443 open (TCP, plus UDP 443 for HTTP/3). It leaves other rules alone, but lists them;
-* turns on unattended security upgrades.
-
-It prints each change it makes, and `No changes` when there were none.
+Statusly runs on one server with Docker and the compose plugin, for example a small EU VPS. [Install on a server](../README.md#install-on-a-server) has the steps.
 
 > [!IMPORTANT]
 > Docker bypasses ufw for published ports: a port in a compose file is open to the internet, whatever ufw says. That is why only Caddy publishes ports. Check it with `docker ps --format '{{.Names}}\t{{.Ports}}'`: only `statusly-caddy-1` may list any.
-
-Then continue as `deploy` with the [install steps in the README](../README.md#install-on-a-server): clone, fill in `.env`, start, finish the setup wizard and run the restore drill.
 
 ## Production stack
 

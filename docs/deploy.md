@@ -45,7 +45,7 @@ A new GHCR package is private. After the first release with charts, make `charts
 
 ## 2. Deploy
 
-On the server, as `deploy`:
+On the server:
 
 ```sh
 cd ~/statusly

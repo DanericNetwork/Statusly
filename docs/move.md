@@ -51,7 +51,7 @@ A day or more ahead:
 
 Do this before you freeze the old server, so the freeze stays short.
 
-1. Set up the new server as [Install on a server](../README.md#install-on-a-server) describes, steps 1 to 4: bootstrap, checkout and `.env`, address, `docker compose pull && docker compose up -d`.
+1. Set up the new server as [Install on a server](../README.md#install-on-a-server) describes, steps 1 to 3: checkout and `.env`, address, `docker compose pull && docker compose up -d`.
 2. **Don't run the setup wizard yet.** The restore replaces it.
 3. Write a **new `.env`**. Don't copy the old one:
    * `APP_SECRET_KEY`: a new key (`openssl rand -base64 32`). The restore encrypts every secret under the new key.
@@ -64,11 +64,11 @@ Do this before you freeze the old server, so the freeze stays short.
    * **Same domain, direct Caddy (`SITE_ADDRESS` set):** the new server can't get a certificate for the domain until the DNS points to it. Until then, leave `SITE_ADDRESS` out and set `HTTP_PORT=127.0.0.1:8080` in `.env`, so nothing is open to the internet. Run `docker compose up -d caddy`, then open the wizard through an SSH tunnel:
 
      ```sh
-     ssh -L 8080:127.0.0.1:8080 deploy@<new server>
+     ssh -L 8080:127.0.0.1:8080 <user>@<new server>
      # then open http://localhost:8080/setup in your browser
      ```
 
-   * **Same domain, behind a Cloudflare tunnel:** Caddy already listens on `127.0.0.1:80` only. Don't start a tunnel on the new server yet, and open the wizard through an SSH tunnel: `ssh -L 8080:127.0.0.1:80 deploy@<new server>`, then http://localhost:8080/setup.
+   * **Same domain, behind a Cloudflare tunnel:** Caddy already listens on `127.0.0.1:80` only. Don't start a tunnel on the new server yet, and open the wizard through an SSH tunnel: `ssh -L 8080:127.0.0.1:80 <user>@<new server>`, then http://localhost:8080/setup.
 6. Get the setup token: `docker compose logs backend | grep setup_token`.
 
 ## 3. Move the data
@@ -89,7 +89,7 @@ On the **old server**:
    docker compose exec backend rm /tmp/statusly.statusly
    ```
 
-3. Copy the file to the new server, for example `scp statusly.statusly deploy@<new server>:statusly/`.
+3. Copy the file to the new server, for example `scp statusly.statusly <user>@<new server>:statusly/`.
 
 On the **new server**, restore it, in the wizard or on the command line:
 

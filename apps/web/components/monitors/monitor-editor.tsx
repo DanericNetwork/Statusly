@@ -1,8 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { Loader2Icon, PlayIcon } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useEffect, useId, useRef, useState } from "react";
 import { Controller, FormProvider, useForm, useFormContext, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -37,17 +38,20 @@ import {
   MAX_RETRIES,
   MIN_INTERVAL,
   monitorBaseSchema,
+  testMonitor,
   timeoutBelowInterval,
   updateMonitor,
   type Monitor,
   type MonitorInput,
+  type TestResult,
 } from "@/lib/monitors";
 import { listChannels } from "@/lib/notifications";
 
 import { ChannelsField, type ChannelsState } from "./channels-field";
 import { NumberField, SelectField, TextInputField } from "./fields";
+import { StatusDot } from "./status-dot";
 import { TagsField } from "./tags-field";
-import { MONITOR_TYPES, monitorType, useTypeText } from "./types";
+import { MONITOR_TYPES, monitorType, useTypeText, type MonitorTypeDef } from "./types";
 
 type Values = z.infer<typeof monitorBaseSchema> & { config: Record<string, unknown> };
 
@@ -185,9 +189,26 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
     }
   }
 
-  async function submit(values: Values) {
-    if (!def) return;
-    const input: MonitorInput = {
+  // A test result is about the settings it ran with: changing what the check
+  // uses drops it, and drops a test still running too.
+  const [test, setTest] = useState<{ kind: "idle" } | { kind: "running" } | { kind: "done"; result: TestResult }>({ kind: "idle" });
+  const testRun = useRef(0);
+  useEffect(
+    () =>
+      form.subscribe({
+        name: ["type", "timeout_seconds", "config"],
+        formState: { values: true },
+        callback: () => {
+          testRun.current++;
+          setTest({ kind: "idle" });
+        },
+      }),
+    [form],
+  );
+  const testable = def !== undefined && !def.pushed && !def.agentOnly;
+
+  function toInput(values: Values, def: MonitorTypeDef): MonitorInput {
+    return {
       name: values.name.trim(),
       type: values.type,
       config: def.toConfig(values.config),
@@ -207,19 +228,46 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
       // the backend, as the picker would have.
       ...(monitor !== null || channels.kind === "ready" ? { channel_ids: values.channel_ids } : {}),
     };
+  }
+
+  // Puts a 422's problems under their fields; the rest, such as the config
+  // as a whole, goes to a toast, or `failed` when there is nothing to show.
+  function showErrors(err: unknown, failed: string) {
+    const names: string[] = [...BASE_FIELDS, ...(def?.configFields.map((f) => `config.${f}`) ?? [])];
+    const applied = applyFieldErrors(err, form.setError, names as (keyof Values)[]);
+    const rest = Object.entries(fieldErrors(err))
+      .filter(([name]) => !names.includes(name))
+      .map(([, message]) => message);
+    if (rest.length > 0) toast.error(rest.join(" "));
+    else if (!applied) toast.error(failed);
+  }
+
+  // Runs the check once with the settings in the form, before saving, so a
+  // mistake in them never counts against the monitor's uptime. Only the
+  // settings the check uses have to be valid.
+  async function runTest() {
+    if (!def || !testable || !(await form.trigger(["config", "timeout_seconds"]))) return;
+    const run = ++testRun.current;
+    setTest({ kind: "running" });
     try {
+      const result = await testMonitor(toInput(form.getValues(), def), monitor?.id ?? null);
+      if (run === testRun.current) setTest({ kind: "done", result });
+    } catch (err) {
+      if (run !== testRun.current) return;
+      setTest({ kind: "idle" });
+      showErrors(err, t("testFailed"));
+    }
+  }
+
+  async function submit(values: Values) {
+    if (!def) return;
+    try {
+      const input = toInput(values, def);
       const saved = monitor ? await updateMonitor(monitor.id, input) : await createMonitor(input);
       toast.success(t(monitor ? "saved" : def.pushed ? "createdPush" : "created", { name: saved.name }));
       onSaved(saved, monitor === null);
     } catch (err) {
-      const names: string[] = [...BASE_FIELDS, ...def.configFields.map((f) => `config.${f}`)];
-      const applied = applyFieldErrors(err, form.setError, names as (keyof Values)[]);
-      // Problems with no field of their own, such as the config as a whole.
-      const rest = Object.entries(fieldErrors(err))
-        .filter(([name]) => !names.includes(name))
-        .map(([, message]) => message);
-      if (rest.length > 0) toast.error(rest.join(" "));
-      else if (!applied) toast.error(t("saveFailed"));
+      showErrors(err, t("saveFailed"));
     }
   }
 
@@ -299,18 +347,61 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
 
           <ChannelsField state={channels} />
         </div>
-        <SheetFooter className="flex-row justify-end border-t p-5">
-          <SheetClose asChild>
-            <Button type="button" variant="outline">
-              {t("cancel")}
+        {test.kind !== "idle" && <TestPanel test={test} />}
+        <SheetFooter className="flex-row justify-between border-t p-5">
+          {testable ? (
+            <Button type="button" variant="outline" disabled={test.kind === "running"} onClick={() => void runTest()}>
+              {test.kind === "running" ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
+              {test.kind === "running" ? t("testing") : t("test")}
             </Button>
-          </SheetClose>
-          <Button type="submit" disabled={!def || form.formState.isSubmitting}>
-            {monitor ? t("save") : t("create")}
-          </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <SheetClose asChild>
+              <Button type="button" variant="outline">
+                {t("cancel")}
+              </Button>
+            </SheetClose>
+            <Button type="submit" disabled={!def || form.formState.isSubmitting}>
+              {monitor ? t("save") : t("create")}
+            </Button>
+          </div>
         </SheetFooter>
       </form>
     </FormProvider>
+  );
+}
+
+// What a test found, or that it is running. Announced to screen readers as
+// it changes.
+function TestPanel({ test }: { test: { kind: "running" } | { kind: "done"; result: TestResult } }) {
+  const t = useTranslations("MonitorEditor");
+  const tm = useTranslations("Monitors");
+  const format = useFormatter();
+  const locations = useWatch<Values, "locations">({ name: "locations" });
+  const fromAgents = !locations.includes(MASTER);
+  return (
+    <div role="status" className="flex flex-col gap-1 border-t px-5 py-3 text-sm">
+      {test.kind === "running" ? (
+        <p className="text-muted-foreground">{t("testRunning")}</p>
+      ) : (
+        <>
+          <p className="flex items-center gap-2">
+            <StatusDot status={test.result.status} />
+            <span className="font-medium">{tm(`status.${test.result.status}`)}</span>
+            <span className="text-muted-foreground tabular-nums">
+              {format.number(test.result.latency_ms, { style: "unit", unit: "millisecond", unitDisplay: "short" })}
+            </span>
+          </p>
+          {test.result.message && <p className="break-words">{test.result.message}</p>}
+          <p className="text-muted-foreground">
+            {t("testNote")}
+            {fromAgents && ` ${t("testFromAgents")}`}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 

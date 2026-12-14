@@ -1571,7 +1571,8 @@
     "slugDescription": "De pagina komt op {path}. Kleine letters, cijfers en streepjes.",
     "slugPlaceholder": "mijn-dienst",
     "create": "Statuspagina toevoegen",
-    "createdToast": "{title} is als concept toegevoegd."
+    "createdToast": "{title} is als concept toegevoegd.",
+    "passwordProtected": "Wachtwoord"
   },
   "StatusPageEditor": {
     "metaTitle": "Statuspagina bewerken",
@@ -1589,6 +1590,7 @@
     "saveFailed": "Het opslaan van de statuspagina lukte niet. Probeer het opnieuw.",
     "tabs": {
       "general": "Algemeen",
+      "access": "Toegang",
       "appearance": "Weergave",
       "html": "Eigen HTML",
       "css": "Eigen CSS",
@@ -1616,6 +1618,8 @@
     "publishedDescription": "Iedereen met het adres kan de pagina zien. Een concept is niet openbaar.",
     "noindex": "Verbergen voor zoekmachines",
     "noindexDescription": "Vraagt zoekmachines de pagina niet op te nemen. Bezoekers met het adres zien hem nog steeds.",
+    "passwordProtected": "Wachtwoordbeveiliging",
+    "passwordProtectedDescription": "Bezoekers hebben een van de wachtwoorden hieronder nodig om de pagina en de geschiedenis te openen. Ook ingelogde leden hebben er een nodig. Zoekmachines nemen een beveiligde pagina nooit op.",
     "customHtmlAllowed": "Toegestaan: a, p, br, strong, em, span, div, ul, ol, li, h2–h4 en img (https of deze site), met class, href, src, alt en title. Al het andere, zoals style, scripts en event handlers, wordt bij opslaan verwijderd. Het voorbeeld laat zien wat blijft. Links naar andere sites openen in een nieuw tabblad.",
     "headerHtml": "HTML bovenaan",
     "headerHtmlDescription": "Staat boven het logo en de titel, bijvoorbeeld een link naar je hoofdsite of een banner. Maximaal 16 KB.",
@@ -1659,6 +1663,45 @@
     "historyDays": "Geschiedenis",
     "days": "{days} dagen",
     "preview": "Voorbeeld"
+  },
+  "StatusPagePasswords": {
+    "title": "Wachtwoorden",
+    "description": "Bezoekers openen de pagina met een van deze wachtwoorden. Geef elke persoon of groep een eigen wachtwoord, zodat je er later een kunt intrekken. Een deellink opent de pagina zonder het wachtwoord te typen en houdt de bezoeker 30 dagen ingelogd. Verwijder je een wachtwoord, dan heeft niemand die het gebruikte nog toegang.",
+    "noPasswords": "Niemand kan deze pagina openen tot je een wachtwoord toevoegt.",
+    "notProtected": "Deze wachtwoorden gelden nog niet",
+    "notProtectedDescription": "Iedereen met het adres kan de pagina openen. Zet wachtwoordbeveiliging aan en sla op om bezoekers om een wachtwoord te vragen.",
+    "madeTitle": "Wachtwoord voor {label} toegevoegd",
+    "madeDescription": "Stuur deze link om toegang te geven zonder het wachtwoord apart te delen. Je kunt hem altijd opnieuw kopiëren uit de lijst.",
+    "shareLink": "Deellink",
+    "done": "Klaar",
+    "label": "Naam",
+    "labelPlaceholder": "Klanten",
+    "password": "Wachtwoord",
+    "generate": "Genereren",
+    "add": "Wachtwoord toevoegen",
+    "labelRequired": "Vul een label in, zoals voor wie het wachtwoord is.",
+    "passwordLength": "Gebruik {min} tot {max} tekens.",
+    "passwordSpaces": "Een wachtwoord kan niet beginnen of eindigen met een spatie.",
+    "passwordTaken": "Deze pagina heeft dat wachtwoord al.",
+    "tooMany": "Een pagina kan hoogstens {max} wachtwoorden hebben. Verwijder er eerst een.",
+    "createFailed": "Het wachtwoord toevoegen lukte niet. Probeer het opnieuw.",
+    "loadFailed": "De wachtwoorden konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "none": "Nog geen wachtwoorden.",
+    "created": "Aangemaakt",
+    "lastUsed": "Laatst gebruikt",
+    "never": "Nooit",
+    "show": "Wachtwoord voor {label} tonen",
+    "hide": "Wachtwoord voor {label} verbergen",
+    "copyLink": "Deellink voor {label} kopiëren",
+    "linkCopied": "De deellink voor {label} is gekopieerd.",
+    "copyFailed": "Kopiëren lukte niet. Toon het wachtwoord en kopieer het zelf.",
+    "delete": "Verwijderen",
+    "deleteTitle": "Wachtwoord voor {label} verwijderen?",
+    "deleteDescription": "Iedereen die de pagina ermee opende, verliest meteen de toegang, ook via deellinks. Dit kan niet ongedaan worden gemaakt; voeg een nieuw wachtwoord toe om ze weer toegang te geven.",
+    "cancel": "Annuleren",
+    "deleted": "Het wachtwoord voor {label} is verwijderd.",
+    "deleteFailed": "Het wachtwoord verwijderen lukte niet. Probeer het opnieuw."
   },
   "StatusPageLayout": {
     "empty": "Nog geen groepen.",
@@ -1976,6 +2019,17 @@
     "historyPage": "Pagina {page} van {pages}",
     "editPage": "Statuspagina bewerken"
   },
+  "StatusLock": {
+    "title": "Deze pagina is beveiligd",
+    "description": "Vul het wachtwoord in om de status te zien.",
+    "password": "Wachtwoord",
+    "open": "Pagina openen",
+    "required": "Vul het wachtwoord in.",
+    "wrong": "Dat wachtwoord klopt niet.",
+    "tooMany": "Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.",
+    "failed": "De pagina openen lukte niet. Probeer het opnieuw.",
+    "linkFailed": "Het wachtwoord in je link werkt niet. Vraag om een nieuwe link, of vul het wachtwoord hieronder in."
+  },
   "Maintenance": {
     "title": "Onderhoud",
     "description": "Plan onderhoud vooruit, zodat de monitors die eronder vallen geen alarm geven en niet als storing tellen.",
@@ -2225,15 +2279,17 @@
     "revokeFailed": "De link kon niet worden ingetrokken. Probeer het opnieuw.",
     "loadFailed": "De links konden niet worden geladen.",
     "retry": "Opnieuw proberen",
-    "copy": "{what} kopiëren",
-    "open": "{what} openen",
-    "copied": "Gekopieerd.",
-    "copyFailed": "Kopiëren lukte niet. Selecteer de link en kopieer hem zelf.",
     "rotationPublicLinkDescription": "Iedereen met deze link kan de rotatie openen. Elk scherm toont alleen wat een openbare statuspagina zou tonen.",
     "rotationTokensDescription": "Geef elk fysiek scherm een eigen link. Een schermlink toont elk scherm in de rotatie zoals zijn eigen link dat zou doen, met interne details op schermen met tokentoegang. Trek een link in om het scherm direct te stoppen.",
     "rotationTokensPublicDescription": "Zolang de rotatie openbaar is, tonen ook de schermlinks alleen de openbare weergave. Trek een link in om het scherm direct te stoppen.",
     "rotationTooMany": "Een rotatie kan hoogstens {max} links hebben. Trek er eerst een in.",
     "rotationRevokeDescription": "Het scherm dat hem gebruikt, toont de rotatie direct niet meer. Dit kan niet ongedaan worden; maak een nieuwe link om het terug te halen."
+  },
+  "CopyField": {
+    "copy": "{what} kopiëren",
+    "open": "{what} openen",
+    "copied": "Gekopieerd.",
+    "copyFailed": "Kopiëren lukte niet. Selecteer de link en kopieer hem zelf."
   },
   "Rotations": {
     "title": "Rotaties",

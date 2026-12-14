@@ -344,7 +344,11 @@ WHERE i.resolved_at IS NULL
         WHERE im.incident_id = i.id AND dm.display_id = $1
     )
     AND (NOT $2::boolean
-        OR EXISTS (SELECT 1 FROM incident_status_pages isp WHERE isp.incident_id = i.id))
+        OR EXISTS (
+            SELECT 1 FROM incident_status_pages isp
+            JOIN status_pages p ON p.id = isp.status_page_id
+            WHERE isp.incident_id = i.id AND NOT p.password_protected
+        ))
 ORDER BY i.started_at DESC, i.id DESC
 `
 
@@ -354,8 +358,8 @@ type ListDisplayIncidentsParams struct {
 }
 
 // The open incidents that affect a monitor on a display, the latest to
-// start on top. A public display shows only those published on a status
-// page, as nothing else about them is public.
+// start on top. A public display shows only those on a status page that
+// isn't password-protected, as nothing else about them is public.
 func (q *Queries) ListDisplayIncidents(ctx context.Context, arg ListDisplayIncidentsParams) ([]Incident, error) {
 	rows, err := q.db.Query(ctx, listDisplayIncidents, arg.DisplayID, arg.PublishedOnly)
 	if err != nil {

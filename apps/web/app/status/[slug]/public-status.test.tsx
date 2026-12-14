@@ -207,4 +207,18 @@ describe("PublicStatus", () => {
     await tick(30_000);
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
+
+  it("renders the page again once it needs a password", async () => {
+    mockBackend(() =>
+      json(401, {
+        error: "This status page needs a password.",
+        code: "password_required",
+        status_page: { title: "Acme Cloud", theme: "auto", accent_color: null, logo_url: null, favicon_url: null },
+      }),
+    );
+    renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
+
+    await tick(30_000);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
 });

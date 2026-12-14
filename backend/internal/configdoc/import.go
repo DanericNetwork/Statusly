@@ -545,6 +545,7 @@ func (im *importer) pages(ctx context.Context, doc Document) error {
 		setIf(&st.Noindex, p.Noindex)
 		setIf(&st.CustomCSS, p.CustomCSS)
 		setIf(&st.AllowExternal, p.AllowExternal)
+		st.PasswordProtected = p.PasswordProtected
 
 		// The layout without the monitors that don't exist; index maps a
 		// monitor's place in it back to its place in the file.
@@ -636,7 +637,7 @@ func (im *importer) pageState(ctx context.Context, q *store.Queries, id int64) (
 	return canonical([]any{
 		row.Slug, row.Title, row.Description, row.Style, row.AccentColor, row.Theme, row.ShowUptime,
 		row.ShowResponseTimes, row.HistoryDays, row.HeaderHtml, row.FooterHtml, row.Published, row.Noindex,
-		row.CustomCss, row.AllowExternalResources, entries,
+		row.CustomCss, row.AllowExternalResources, row.PasswordProtected, entries,
 	})
 }
 

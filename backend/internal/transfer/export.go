@@ -26,6 +26,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/notify"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
+	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
 )
 
 // ErrPassphrase means the passphrase is too short.
@@ -203,7 +204,10 @@ func Unlisted(names []string) []string {
 // APP_SECRET_KEY.
 func readSecrets(ctx context.Context, tx pgx.Tx, src Source, env []settings.EnvValue) (map[string]json.RawMessage, Secrets, error) {
 	envSettings := map[string]json.RawMessage{}
-	s := Secrets{Settings: map[string]json.RawMessage{}, Monitors: []MonitorSecrets{}, Channels: []ChannelSecrets{}}
+	s := Secrets{
+		Settings: map[string]json.RawMessage{}, Monitors: []MonitorSecrets{}, Channels: []ChannelSecrets{},
+		StatusPagePasswords: []StatusPagePasswordSecret{},
+	}
 
 	rows, err := tx.Query(ctx, `SELECT key, value FROM settings WHERE encrypted ORDER BY key`)
 	if err != nil {
@@ -246,6 +250,9 @@ func readSecrets(ctx context.Context, tx pgx.Tx, src Source, env []settings.EnvV
 		return nil, s, secretsError(err)
 	}
 	if s.Channels, err = channelSecrets(ctx, tx, src); err != nil {
+		return nil, s, secretsError(err)
+	}
+	if s.StatusPagePasswords, err = statusPagePasswords(ctx, tx, src); err != nil {
 		return nil, s, secretsError(err)
 	}
 	return envSettings, s, nil
@@ -326,6 +333,25 @@ func channelSecrets(ctx context.Context, tx pgx.Tx, src Source) ([]ChannelSecret
 		if plain != nil {
 			out = append(out, ChannelSecrets{ID: id, Config: plain})
 		}
+		return nil
+	})
+	return out, err
+}
+
+func statusPagePasswords(ctx context.Context, tx pgx.Tx, src Source) ([]StatusPagePasswordSecret, error) {
+	rows, err := tx.Query(ctx, `SELECT id, password FROM status_page_passwords ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("read status page passwords: %w", err)
+	}
+	out := []StatusPagePasswordSecret{}
+	var id int64
+	var sealed string
+	_, err = pgx.ForEachRow(rows, []any{&id, &sealed}, func() error {
+		plain, err := src.Box.Decrypt(sealed, statuspage.PasswordContext)
+		if err != nil {
+			return fmt.Errorf("status page password %d: %w", id, err)
+		}
+		out = append(out, StatusPagePasswordSecret{ID: id, Password: string(plain)})
 		return nil
 	})
 	return out, err

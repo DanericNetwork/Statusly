@@ -12,7 +12,10 @@ import (
 // like one saved in the editor.
 
 // Settings are everything a config file says about a page, apart from its
-// layout. AccentColor "" means none.
+// layout. AccentColor "" means none. A file holds no secrets, so it says
+// whether a page is password-protected but not its passwords;
+// PasswordProtected nil keeps a page's protection as it is (off for a new
+// page), so a file that doesn't mention it never lifts it.
 type Settings struct {
 	Slug              string
 	Title             string
@@ -29,6 +32,7 @@ type Settings struct {
 	Noindex           bool
 	CustomCSS         string
 	AllowExternal     bool
+	PasswordProtected *bool
 }
 
 // LayoutGroup is a section of a page, with its monitors in order.
@@ -59,7 +63,7 @@ func (st Settings) input() input {
 		Slug: &st.Slug, Title: &st.Title, Description: &st.Description, Style: &st.Style, AccentColor: &st.AccentColor,
 		Theme: &st.Theme, ShowUptime: &st.ShowUptime, ShowResponseTimes: &st.ShowResponseTimes,
 		HistoryDays: &st.HistoryDays, HeaderHTML: &st.HeaderHTML, FooterHTML: &st.FooterHTML, Published: &st.Published, Noindex: &st.Noindex,
-		CustomCSS: &st.CustomCSS, AllowExternal: &st.AllowExternal,
+		CustomCSS: &st.CustomCSS, AllowExternal: &st.AllowExternal, PasswordProtected: st.PasswordProtected,
 	}
 }
 

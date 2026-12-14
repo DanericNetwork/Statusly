@@ -81,12 +81,16 @@ type StatusPage struct {
 	FooterHTML        *string `json:"footer_html,omitempty"`
 	// FooterText is the plain footer of files from before footer_html; it
 	// is read as footer_html when that is left out, and never written.
-	FooterText    *string  `json:"footer_text,omitempty"`
-	Published     *bool    `json:"published,omitempty"`
-	Noindex       *bool    `json:"noindex,omitempty"`
-	CustomCSS     *string  `json:"custom_css,omitempty"`
-	AllowExternal *bool    `json:"allow_external_resources,omitempty"`
-	Groups        *[]Group `json:"groups,omitempty"`
+	FooterText    *string `json:"footer_text,omitempty"`
+	Published     *bool   `json:"published,omitempty"`
+	Noindex       *bool   `json:"noindex,omitempty"`
+	CustomCSS     *string `json:"custom_css,omitempty"`
+	AllowExternal *bool   `json:"allow_external_resources,omitempty"`
+	// PasswordProtected shows the page only to visitors with one of its
+	// passwords, which the file doesn't hold; left out, a page keeps its
+	// protection.
+	PasswordProtected *bool    `json:"password_protected,omitempty"`
+	Groups            *[]Group `json:"groups,omitempty"`
 }
 
 // Group is a section of a status page, in order; an empty name shows its

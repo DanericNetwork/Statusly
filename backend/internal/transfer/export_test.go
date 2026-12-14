@@ -31,6 +31,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/notify/discord"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
+	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
 )
 
 const testPassphrase = "correct horse battery staple"
@@ -102,6 +103,13 @@ func seed(t *testing.T, pool *pgxpool.Pool, box *crypt.Box) {
 
 	exec(t, pool, `INSERT INTO setup_state (token_ciphertext, setup_completed_at) VALUES ($1, now())`,
 		encrypt(t, box, "setup", setup.TokenContext))
+
+	exec(t, pool, `INSERT INTO status_pages (slug, title, style, theme, show_uptime, show_response_times,
+		history_days, published, noindex, password_protected, created_at, updated_at)
+		VALUES ('acme', 'Acme', 'bars', 'auto', true, false, 90, true, false, true, now(), now())`)
+	exec(t, pool, `INSERT INTO status_page_passwords (status_page_id, label, password, created_at)
+		SELECT id, 'Customers', $1, now() FROM status_pages WHERE slug = 'acme'`,
+		encrypt(t, box, "open sesame", statuspage.PasswordContext))
 
 	exec(t, pool, `INSERT INTO check_results (monitor_id, checked_at, status, latency_ms, source)
 		SELECT m.id, now() - g * interval '1 minute', 'up', 12, 'master'
@@ -315,6 +323,9 @@ func TestExport(t *testing.T) {
 		}
 		if len(s.Channels) != 1 || s.Channels[0].Config["url"] != "https://discord.com/api/webhooks/1/x" {
 			t.Errorf("channels = %+v", s.Channels)
+		}
+		if len(s.StatusPagePasswords) != 1 || s.StatusPagePasswords[0].Password != "open sesame" {
+			t.Errorf("status page passwords = %+v", s.StatusPagePasswords)
 		}
 	})
 

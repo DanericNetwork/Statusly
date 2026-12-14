@@ -91,7 +91,7 @@ func newServiceMail(t *testing.T, mailConfigured bool) (*Service, *pgxpool.Pool)
 		Channels: notification.New(pool, notifiers, box, notification.Config{
 			SiteName: func() string { return "Statusly" }, Language: func() string { return "en" }, PublicURL: site, Logger: discard,
 		}),
-		Pages:   statuspage.New(pool, discard),
+		Pages:   statuspage.New(pool, box, discard),
 		Windows: maintenance.New(pool, maintenance.Config{TimeZone: func() string { return "Europe/Amsterdam" }, Logger: discard}),
 	}
 	if _, err := pool.Exec(t.Context(), `INSERT INTO agents (name, created_at, updated_at) VALUES ('edge', now(), now())`); err != nil {

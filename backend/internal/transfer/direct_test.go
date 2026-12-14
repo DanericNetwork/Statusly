@@ -478,8 +478,9 @@ func TestCancellingTheMoveFailsTheTransfer(t *testing.T) {
 }
 
 // withoutCiphertext blanks what each server encrypts under its own key, so
-// two copies of a table compare equal: push tokens, and the secret paths of
-// configs, which the export's secrets hold in plain text.
+// two copies of a table compare equal: push tokens, status page passwords,
+// and the secret paths of configs, which the export's secrets hold in plain
+// text.
 func withoutCiphertext(t *testing.T, rows [][]string, secrets Secrets) [][]string {
 	t.Helper()
 	if len(rows) == 0 {
@@ -498,6 +499,7 @@ func withoutCiphertext(t *testing.T, rows [][]string, secrets Secrets) [][]strin
 	}
 	header := rows[0]
 	isChannel := slices.Contains(header, "is_default")
+	isPagePassword := slices.Contains(header, "status_page_id") && slices.Contains(header, "password")
 	out := [][]string{header}
 	for _, row := range rows[1:] {
 		row = slices.Clone(row)
@@ -505,6 +507,10 @@ func withoutCiphertext(t *testing.T, rows [][]string, secrets Secrets) [][]strin
 			switch col {
 			case "push_token":
 				row[i] = ""
+			case "password":
+				if isPagePassword {
+					row[i] = ""
+				}
 			case "config":
 				key := row[0]
 				if isChannel {

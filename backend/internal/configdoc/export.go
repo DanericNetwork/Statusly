@@ -202,7 +202,7 @@ func export(ctx context.Context, d Deps, q *store.Queries) (Document, error) {
 			Theme: new(p.Theme), ShowUptime: new(p.ShowUptime), ShowResponseTimes: new(p.ShowResponseTimes),
 			HistoryDays: new(int(p.HistoryDays)), HeaderHTML: new(p.HeaderHtml), FooterHTML: new(p.FooterHtml),
 			Published: new(p.Published), Noindex: new(p.Noindex), CustomCSS: new(p.CustomCss), AllowExternal: new(p.AllowExternalResources),
-			Groups: &groups,
+			PasswordProtected: new(p.PasswordProtected), Groups: &groups,
 		})
 	}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { overallStatus } from "./public-status";
+import { accessCookies, overallStatus } from "./public-status";
 
 describe("overallStatus", () => {
   it("is unknown while no monitor is up, down or degraded", () => {
@@ -24,5 +24,15 @@ describe("overallStatus", () => {
 
   it("is a major outage when every known monitor is down", () => {
     expect(overallStatus(["down", "down", "pending"])).toBe("major_outage");
+  });
+});
+
+describe("accessCookies", () => {
+  it("keeps only the access cookies of protected pages", () => {
+    expect(
+      accessCookies("statusly_session=SESSION; statusly_status_3=A; __Host-statusly_status_12=B; statusly_status_x=C; other=1"),
+    ).toBe("statusly_status_3=A; __Host-statusly_status_12=B");
+    expect(accessCookies("statusly_session=SESSION")).toBeUndefined();
+    expect(accessCookies(null)).toBeUndefined();
   });
 });

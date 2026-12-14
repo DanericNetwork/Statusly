@@ -148,7 +148,7 @@ func newEnv(t *testing.T, agents ...string) *env {
 		Channels: notification.New(pool, notifiers, box, notification.Config{
 			SiteName: func() string { return "Statusly" }, Language: func() string { return "en" }, PublicURL: site, Logger: discard,
 		}),
-		Pages:   statuspage.New(pool, discard),
+		Pages:   statuspage.New(pool, box, discard),
 		Windows: maintenance.New(pool, maintenance.Config{TimeZone: func() string { return "Europe/Amsterdam" }, Logger: discard}),
 	}}
 	for _, name := range agents {

@@ -29,6 +29,7 @@ const PAGE: StatusPage = {
   footer_html: "",
   published: false,
   noindex: false,
+  password_protected: false,
   custom_css: "",
   allow_external_resources: false,
   logo: null,
@@ -68,6 +69,7 @@ function mockBackend(groups: PageGroup[] = [], page: StatusPage = PAGE) {
       if (url === "/api/monitors/summary") return json(200, { monitors: MONITORS });
       if (url.includes("/stats")) return json(200, { series: [] });
       if (url === "/api/status-pages/1" && method === "GET") return json(200, { status_page: page, groups });
+      if (url === "/api/status-pages/1/passwords") return json(200, { passwords: [] });
       if (url === "/api/status-pages/1" && method === "PATCH") {
         if (body.slug === "admin") {
           return json(422, { error: "Check the highlighted fields.", fields: { slug: "This address is reserved. Choose another one." } });
@@ -351,6 +353,24 @@ describe("StatusPageEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("@import only https:// addresses.")).toBeVisible();
     expect(screen.getByRole("tab", { name: /Custom CSS/ })).toHaveAttribute("data-state", "active");
+  });
+
+  it("switches password protection on with the other settings, and warns while the page has no password", async () => {
+    const calls = mockBackend();
+    const { user } = renderWithProviders(<StatusPageEditor id="1" />);
+
+    await user.click(await screen.findByRole("tab", { name: "Access" }));
+    expect(await screen.findByText("No passwords yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Nobody can open this page until you add a password.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: /Password protection/ }));
+    // Only once saved.
+    expect(screen.queryByText("Nobody can open this page until you add a password.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", url: "/api/status-pages/1", body: { password_protected: true } });
+    expect(await screen.findByText("Nobody can open this page until you add a password.")).toBeVisible();
   });
 
   it("shows a missing page as not found", async () => {

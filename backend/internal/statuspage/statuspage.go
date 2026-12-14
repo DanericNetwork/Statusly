@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DanericNetwork/statusly/backend/internal/crypt"
 	"github.com/DanericNetwork/statusly/backend/internal/ratelimit"
 	"github.com/DanericNetwork/statusly/backend/internal/store"
 )
@@ -89,20 +90,34 @@ const slugConstraint = "status_pages_slug_key"
 type Service struct {
 	pool       *pgxpool.Pool
 	q          *store.Queries
+	box        *crypt.Box
 	log        *slog.Logger
 	now        func() time.Time
+	secure     func() bool
 	publicByIP *ratelimit.Limiter
+	unlockByIP *ratelimit.Limiter
 }
 
-// New returns a Service backed by pool. logger defaults to slog.Default().
-func New(pool *pgxpool.Pool, logger *slog.Logger) *Service {
+// New returns a Service backed by pool, keeping page passwords encrypted
+// with box. logger defaults to slog.Default().
+func New(pool *pgxpool.Pool, box *crypt.Box, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Service{
-		pool: pool, q: store.New(pool), log: logger.With("area", "statuspage"), now: time.Now,
+		pool: pool, q: store.New(pool), box: box, log: logger.With("area", "statuspage"), now: time.Now,
+		secure:     func() bool { return false },
 		publicByIP: ratelimit.New(publicEveryIP, publicBurstIP),
+		unlockByIP: ratelimit.New(unlockEveryIP, unlockBurstIP),
 	}
+}
+
+// UseSecure says whether the site runs on https, for the access cookies of
+// protected pages: then they are Secure and get the __Host- prefix, as the
+// session cookie does.
+func (s *Service) UseSecure(secure func() bool) *Service {
+	s.secure = secure
+	return s
 }
 
 // Page is a status page as the API returns it.
@@ -123,6 +138,7 @@ type Page struct {
 	Noindex           bool      `json:"noindex"`
 	CustomCSS         string    `json:"custom_css"`
 	AllowExternal     bool      `json:"allow_external_resources"`
+	PasswordProtected bool      `json:"password_protected"`
 	Logo              *Image    `json:"logo"`
 	Favicon           *Image    `json:"favicon"`
 	CreatedAt         time.Time `json:"created_at"`
@@ -147,6 +163,7 @@ func pageFrom(row store.StatusPage, images []store.ListStatusPageImageInfoRow) P
 		Noindex:           row.Noindex,
 		CustomCSS:         row.CustomCss,
 		AllowExternal:     row.AllowExternalResources,
+		PasswordProtected: row.PasswordProtected,
 		CreatedAt:         row.CreatedAt,
 		UpdatedAt:         row.UpdatedAt,
 	}
@@ -184,6 +201,7 @@ type input struct {
 	Noindex           *bool   `json:"noindex"`
 	CustomCSS         *string `json:"custom_css"`
 	AllowExternal     *bool   `json:"allow_external_resources"`
+	PasswordProtected *bool   `json:"password_protected"`
 }
 
 // empty reports whether in changes nothing.
@@ -208,6 +226,7 @@ type values struct {
 	noindex           bool
 	customCSS         string
 	allowExternal     bool
+	passwordProtected bool
 }
 
 // defaults are a new page's settings: not published, so it isn't public
@@ -222,7 +241,7 @@ func valuesFrom(row store.StatusPage) values {
 		slug: row.Slug, title: row.Title, description: row.Description, style: Style(row.Style),
 		theme: row.Theme, showUptime: row.ShowUptime, showResponseTimes: row.ShowResponseTimes,
 		historyDays: int(row.HistoryDays), headerHTML: row.HeaderHtml, footerHTML: row.FooterHtml, published: row.Published, noindex: row.Noindex,
-		customCSS: row.CustomCss, allowExternal: row.AllowExternalResources,
+		customCSS: row.CustomCss, allowExternal: row.AllowExternalResources, passwordProtected: row.PasswordProtected,
 	}
 	if row.AccentColor != nil {
 		v.accentColor = *row.AccentColor
@@ -264,6 +283,7 @@ func (v *values) apply(in input) {
 	setBool(&v.noindex, in.Noindex)
 	setString(&v.customCSS, in.CustomCSS)
 	setBool(&v.allowExternal, in.AllowExternal)
+	setBool(&v.passwordProtected, in.PasswordProtected)
 }
 
 // validate returns what is wrong with v per field, or nil. A slug another
@@ -383,7 +403,7 @@ func (s *Service) createIn(ctx context.Context, q *store.Queries, v values) (sto
 		Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 		Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
 		HistoryDays: int32(v.historyDays), HeaderHtml: SanitizeHTML(v.headerHTML), FooterHtml: SanitizeHTML(v.footerHTML), Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
-		CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, Now: s.now(),
+		CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, PasswordProtected: v.passwordProtected, Now: s.now(),
 	})
 	return row, slugTaken(err)
 }
@@ -417,7 +437,7 @@ func (s *Service) updateIn(ctx context.Context, q *store.Queries, id int64, in i
 			ID: id, Slug: v.slug, Title: v.title, Description: v.description, Style: string(v.style), AccentColor: accent(v),
 			Theme: v.theme, ShowUptime: v.showUptime, ShowResponseTimes: v.showResponseTimes,
 			HistoryDays: int32(v.historyDays), HeaderHtml: SanitizeHTML(v.headerHTML), FooterHtml: SanitizeHTML(v.footerHTML), Published: v.published, Noindex: v.noindex, //nolint:gosec // one of HistoryDays
-			CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, Now: s.now(),
+			CustomCss: v.customCSS, AllowExternalResources: v.allowExternal, PasswordProtected: v.passwordProtected, Now: s.now(),
 		})
 		return err
 	}()

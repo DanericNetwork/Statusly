@@ -23,7 +23,7 @@ Self-hosted uptime monitoring and status pages. Statusly checks your websites an
 * **[Monitors](docs/monitoring.md#monitors):** HTTP(S), TCP, ping, DNS, Docker containers, push (for cron jobs) and server metrics.
 * **[Agents](docs/agents.md):** check from other locations and from inside private networks.
 * **[Alerts](docs/alerts.md):** email, webhooks, Discord, Slack, Telegram, ntfy, Gotify and web push.
-* **[Status pages](docs/public-pages.md#status-pages):** public pages with your own logo, CSS and HTML.
+* **[Status pages](docs/public-pages.md#status-pages):** public pages with your own logo, CSS and HTML, open to all or behind passwords and share links.
 * **[Wall displays](docs/public-pages.md#displays):** full-screen views for a TV in the office.
 * **[Incidents and maintenance](docs/public-pages.md#incidents):** tell visitors what is going on.
 * **[Moving data](docs/data.md):** encrypted exports, a config file and an import from Uptime Kuma.

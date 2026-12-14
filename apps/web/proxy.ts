@@ -15,6 +15,13 @@ import { publicStatusUrl } from "@/lib/public-status";
 // A public status page also gets its Content-Security-Policy here, as it
 // depends on the page: see statusPageCsp.
 //
+// A share link of a password-protected page (/status/<slug>?password=…)
+// is unlocked here: the backend checks the password and sets its access
+// cookie, which the redirect to the address without the password passes
+// on. A password that doesn't work redirects with ?unlock=failed, so the
+// lock screen can say so. Either way the password leaves the address
+// before the page renders, and no Referer carries it.
+//
 // A display (/display/<slug>, or /display/t/<token> with a display token)
 // answers 404 the same way when the backend can't open it: a display that
 // isn't public, or a token that is unknown or revoked. So does a rotation
@@ -133,6 +140,43 @@ async function displayProxy(apiPath: string, request: NextRequest): Promise<Next
   return res;
 }
 
+// The backend's answer to unlocking the page at slug (still URL-encoded)
+// with password, or undefined when there is none.
+async function postUnlock(slug: string, password: string, request: NextRequest): Promise<Response | undefined> {
+  try {
+    return await fetch(`${BACKEND_URL}${publicStatusUrl(decodeURIComponent(slug))}/unlock`, {
+      method: "POST",
+      headers: { ...forwardedFor(request.headers), "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+// Unlocks the page at slug with a share link's password, and redirects to
+// the same address without it.
+async function unlockProxy(slug: string, password: string, request: NextRequest): Promise<NextResponse> {
+  const answer = await postUnlock(slug, password, request);
+  let res: NextResponse;
+  if (answer?.status === 404) {
+    // As with /setup: no page lives at the rewritten path.
+    res = NextResponse.rewrite(new URL("/_status-page-not-found", request.url));
+  } else {
+    const target = request.nextUrl.clone();
+    target.searchParams.delete("password");
+    target.searchParams.delete("unlock");
+    // 422 (a wrong password), 429 (too many tries) or no answer at all.
+    if (answer?.status !== 204) target.searchParams.set("unlock", "failed");
+    res = NextResponse.redirect(target);
+    for (const cookie of answer?.status === 204 ? answer.headers.getSetCookie() : []) res.headers.append("Set-Cookie", cookie);
+  }
+  res.headers.set("Referrer-Policy", "no-referrer");
+  return res;
+}
+
 export async function proxy(request: NextRequest) {
   const done = await setupFinished();
   const { pathname } = request.nextUrl;
@@ -148,6 +192,8 @@ export async function proxy(request: NextRequest) {
   if (displayPath !== undefined) return displayProxy(displayPath, request);
   const slug = /^\/status\/([^/]+)(?:\/history)?\/?$/.exec(pathname)?.[1];
   if (slug === undefined) return NextResponse.next();
+  const password = request.nextUrl.searchParams.get("password");
+  if (password !== null) return unlockProxy(slug, password, request);
   const { published, allowExternal } = await statusPagePublished(slug, request);
   if (published === false) {
     // As with /setup: no page lives at the rewritten path.

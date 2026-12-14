@@ -150,6 +150,79 @@ describe("proxy", () => {
     expect(await csp("/monitors")).toBeNull();
   });
 
+  describe("share links", () => {
+    // "acme" is protected with the password "open sesame"; "busy" has had
+    // too many tries; "down" has no backend; "draft" isn't published.
+    function unlockBackend() {
+      const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (url.endsWith("/api/setup/status")) return new Response(JSON.stringify({ completed: true }), { status: 200 });
+        if (url.endsWith("/api/public/status/acme/unlock")) {
+          const { password } = JSON.parse(init.body as string) as { password: string };
+          if (password !== "open sesame") {
+            return new Response(JSON.stringify({ error: "Wrong password.", code: "wrong_password", fields: { password: "Wrong password." } }), {
+              status: 422,
+            });
+          }
+          const headers = new Headers();
+          headers.append("Set-Cookie", "statusly_status_3=ACCESS; Path=/; HttpOnly; SameSite=Lax");
+          headers.append("Set-Cookie", "statusly_status_4=OTHER; Path=/; HttpOnly; SameSite=Lax");
+          return new Response(null, { status: 204, headers });
+        }
+        if (url.endsWith("/api/public/status/busy/unlock")) return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+        if (url.endsWith("/api/public/status/down/unlock")) throw new Error("connection refused");
+        if (url.endsWith("/unlock")) return new Response(null, { status: 404 });
+        return new Response(null, { status: 200 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+
+    const visit = (path: string) =>
+      proxy(new NextRequest(`http://localhost${path}`, { headers: { "x-forwarded-for": "198.51.100.7" } }));
+
+    it("unlocks the page and drops the password from the address", async () => {
+      const fetchMock = unlockBackend();
+      const res = await visit("/status/acme?lang=nl&password=open%20sesame");
+      expect(getRedirectUrl(res)).toBe("http://localhost/status/acme?lang=nl");
+      expect(res.headers.getSetCookie()).toEqual([
+        "statusly_status_3=ACCESS; Path=/; HttpOnly; SameSite=Lax",
+        "statusly_status_4=OTHER; Path=/; HttpOnly; SameSite=Lax",
+      ]);
+      expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "http://localhost:8080/api/public/status/acme/unlock",
+        expect.objectContaining({
+          method: "POST",
+          headers: { "X-Forwarded-For": "198.51.100.7", "Content-Type": "application/json" },
+          body: JSON.stringify({ password: "open sesame" }),
+        }),
+      );
+
+      // The history too, and an earlier failure is forgotten.
+      const history = await visit("/status/acme/history?unlock=failed&password=open%20sesame");
+      expect(getRedirectUrl(history)).toBe("http://localhost/status/acme/history");
+    });
+
+    it("sends a password that doesn't work to the lock screen, without the password", async () => {
+      unlockBackend();
+      for (const path of ["/status/acme?password=guess", "/status/busy?password=open%20sesame", "/status/down?password=x"]) {
+        const res = await visit(path);
+        const target = new URL(getRedirectUrl(res)!);
+        expect(target.searchParams.get("password")).toBeNull();
+        expect(target.searchParams.get("unlock")).toBe("failed");
+        expect(res.headers.getSetCookie()).toEqual([]);
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      }
+    });
+
+    it("answers 404 for a share link of a page the backend doesn't publish", async () => {
+      unlockBackend();
+      const res = await visit("/status/draft?password=open%20sesame");
+      expect(getRewrittenUrl(res)).toBe("http://localhost/_status-page-not-found");
+      expect(getRedirectUrl(res)).toBeNull();
+    });
+  });
+
   it("runs for pages only", () => {
     const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
     expect(matches("/")).toBe(true);

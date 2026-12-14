@@ -19,6 +19,7 @@ import (
 	"github.com/DanericNetwork/statusly/backend/internal/notification"
 	"github.com/DanericNetwork/statusly/backend/internal/settings"
 	"github.com/DanericNetwork/statusly/backend/internal/setup"
+	"github.com/DanericNetwork/statusly/backend/internal/statuspage"
 )
 
 // otherBox is the key of the server an export is restored onto.
@@ -137,6 +138,14 @@ func TestRestore(t *testing.T) {
 		}
 		if plain, err := box.Decrypt(token, monitor.PushTokenContext); err != nil || string(plain) != "token" {
 			t.Errorf("push token = %q, %v", plain, err)
+		}
+
+		var password string
+		if err := pool.QueryRow(ctx, `SELECT password FROM status_page_passwords`).Scan(&password); err != nil {
+			t.Fatal(err)
+		}
+		if plain, err := box.Decrypt(password, statuspage.PasswordContext); err != nil || string(plain) != "open sesame" {
+			t.Errorf("status page password = %q, %v", plain, err)
 		}
 	})
 

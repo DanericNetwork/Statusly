@@ -1571,7 +1571,8 @@
     "slugDescription": "The page will be at {path}. Lower-case letters, digits and hyphens.",
     "slugPlaceholder": "my-service",
     "create": "Add status page",
-    "createdToast": "{title} is added as a draft."
+    "createdToast": "{title} is added as a draft.",
+    "passwordProtected": "Password"
   },
   "StatusPageEditor": {
     "metaTitle": "Edit status page",
@@ -1589,6 +1590,7 @@
     "saveFailed": "Saving the status page didn't work. Try again.",
     "tabs": {
       "general": "General",
+      "access": "Access",
       "appearance": "Appearance",
       "html": "Custom HTML",
       "css": "Custom CSS",
@@ -1616,6 +1618,8 @@
     "publishedDescription": "Anyone with the address can see the page. A draft isn't public.",
     "noindex": "Hide from search engines",
     "noindexDescription": "Asks search engines not to list the page. Visitors with the address still see it.",
+    "passwordProtected": "Password protection",
+    "passwordProtectedDescription": "Visitors need one of the passwords below to open the page and its history. Members who are signed in need one too. Search engines never list a protected page.",
     "customHtmlAllowed": "Allowed: a, p, br, strong, em, span, div, ul, ol, li, h2–h4 and img (https or this site), with class, href, src, alt and title. Anything else, such as style, scripts and event handlers, is removed on save. The preview shows what is kept. Links to other sites open in a new tab.",
     "headerHtml": "Header HTML",
     "headerHtmlDescription": "Shown above the logo and title, such as a link to your main site or a banner. At most 16 KB.",
@@ -1659,6 +1663,45 @@
     "historyDays": "History",
     "days": "{days} days",
     "preview": "Preview"
+  },
+  "StatusPagePasswords": {
+    "title": "Passwords",
+    "description": "Visitors open the page with any of these passwords. Give each person or group their own, so you can take one away later. A share link opens the page without typing the password and keeps the visitor signed in for 30 days. Deleting a password locks out everyone who used it.",
+    "noPasswords": "Nobody can open this page until you add a password.",
+    "notProtected": "These passwords don't apply yet",
+    "notProtectedDescription": "Anyone with the address can open the page. Switch on password protection and save to ask visitors for a password.",
+    "madeTitle": "Password for {label} added",
+    "madeDescription": "Send this link to give access without sharing the password separately. You can copy it again from the list at any time.",
+    "shareLink": "Share link",
+    "done": "Done",
+    "label": "Label",
+    "labelPlaceholder": "Customers",
+    "password": "Password",
+    "generate": "Generate",
+    "add": "Add password",
+    "labelRequired": "Enter a label, such as who the password is for.",
+    "passwordLength": "Use {min} to {max} characters.",
+    "passwordSpaces": "A password can't start or end with a space.",
+    "passwordTaken": "This page already has that password.",
+    "tooMany": "A page can have at most {max} passwords. Delete one first.",
+    "createFailed": "Adding the password didn't work. Try again.",
+    "loadFailed": "The passwords couldn't be loaded.",
+    "retry": "Try again",
+    "none": "No passwords yet.",
+    "created": "Created",
+    "lastUsed": "Last used",
+    "never": "Never",
+    "show": "Show the password for {label}",
+    "hide": "Hide the password for {label}",
+    "copyLink": "Copy the share link for {label}",
+    "linkCopied": "The share link for {label} is copied.",
+    "copyFailed": "Copying didn't work. Show the password and copy it yourself.",
+    "delete": "Delete",
+    "deleteTitle": "Delete the password for {label}?",
+    "deleteDescription": "Everyone who opened the page with it is locked out at once, share links included. This can't be undone; add a new password to let them back in.",
+    "cancel": "Cancel",
+    "deleted": "The password for {label} is deleted.",
+    "deleteFailed": "Deleting the password didn't work. Try again."
   },
   "StatusPageLayout": {
     "empty": "No groups yet.",
@@ -1976,6 +2019,17 @@
     "historyPage": "Page {page} of {pages}",
     "editPage": "Edit status page"
   },
+  "StatusLock": {
+    "title": "This page is protected",
+    "description": "Enter the password to see the status.",
+    "password": "Password",
+    "open": "Open page",
+    "required": "Enter the password.",
+    "wrong": "That password isn't right.",
+    "tooMany": "Too many tries. Wait a few minutes and try again.",
+    "failed": "Opening the page didn't work. Try again.",
+    "linkFailed": "The password in your link doesn't work. Ask for a new link, or enter the password below."
+  },
   "Maintenance": {
     "title": "Maintenance",
     "description": "Plan maintenance ahead, so the monitors it covers don't alert or count as down time.",
@@ -2225,15 +2279,17 @@
     "revokeFailed": "Revoking the link didn't work. Try again.",
     "loadFailed": "The links couldn't be loaded.",
     "retry": "Try again",
-    "copy": "Copy {what}",
-    "open": "Open {what}",
-    "copied": "Copied.",
-    "copyFailed": "Copying didn't work. Select the link and copy it yourself.",
     "rotationPublicLinkDescription": "Anyone with this link can open the rotation. Each display shows only what a public status page would.",
     "rotationTokensDescription": "Give each screen its own link. A screen link shows each display as its own link would, with internal details on displays that have token access. Revoke a link to stop its screen at once.",
     "rotationTokensPublicDescription": "While the rotation is public, its screen links show only the public view too. Revoke a link to stop its screen at once.",
     "rotationTooMany": "A rotation can have at most {max} links. Revoke one first.",
     "rotationRevokeDescription": "The screen that uses it stops showing the rotation at once. This can't be undone; create a new link to bring it back."
+  },
+  "CopyField": {
+    "copy": "Copy {what}",
+    "open": "Open {what}",
+    "copied": "Copied.",
+    "copyFailed": "Copying didn't work. Select the link and copy it yourself."
   },
   "Rotations": {
     "title": "Rotations",

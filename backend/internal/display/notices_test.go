@@ -85,7 +85,7 @@ func readNotices(t *testing.T, a answer) screenNoticesJSON {
 
 // A screen shows the open incidents of its monitors, by their keys, and
 // the maintenance that covers them. A public display shows only the
-// incidents a status page publishes.
+// incidents a status page publishes without a password.
 func TestScreenNotices(t *testing.T) {
 	e, admin := newEnv(t)
 	api := e.monitor("API")
@@ -103,6 +103,10 @@ func TestScreenNotices(t *testing.T) {
 	e.incident("Database slow", "major", true, db)
 	e.incident("Internal only", "minor", false, api)
 	e.incident("Elsewhere", "critical", true, other)
+	protected := e.incident("Behind a password", "critical", true, db)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE status_pages SET password_protected = true WHERE slug = 'page-' || $1::bigint`, protected); err != nil {
+		t.Fatal(err)
+	}
 	resolved := e.incident("Over", "critical", true, api)
 	if _, err := e.pool.Exec(t.Context(), `UPDATE incidents SET resolved_at = now(), status = 'resolved' WHERE id = $1`, resolved); err != nil {
 		t.Fatal(err)
@@ -135,8 +139,8 @@ func TestScreenNotices(t *testing.T) {
 	}
 
 	tok := readNotices(t, e.visit("/api/display-token/"+secret))
-	if len(tok.Incidents) != 2 {
-		t.Errorf("token incidents = %+v, want both open ones of its monitors", tok.Incidents)
+	if len(tok.Incidents) != 3 {
+		t.Errorf("token incidents = %+v, want the three open ones of its monitors", tok.Incidents)
 	}
 }
 

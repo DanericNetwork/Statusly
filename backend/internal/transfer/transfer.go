@@ -114,6 +114,14 @@ type Secrets struct {
 	// Channels holds the secrets of every notification channel that has
 	// any.
 	Channels []ChannelSecrets `json:"notification_channels"`
+	// StatusPagePasswords holds every status page password.
+	StatusPagePasswords []StatusPagePasswordSecret `json:"status_page_passwords"`
+}
+
+// StatusPagePasswordSecret is one status page password, by its row's id.
+type StatusPagePasswordSecret struct {
+	ID       int64  `json:"id"`
+	Password string `json:"password"`
 }
 
 // MonitorSecrets are one monitor's secrets.

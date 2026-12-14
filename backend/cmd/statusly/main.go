@@ -286,7 +286,8 @@ func serve(logger *slog.Logger, level *slog.LevelVar, addr string, getenv func(s
 		Logger:    logger,
 	})
 	hub := events.New(pool, logger)
-	pages := statuspage.New(pool, logger)
+	pages := statuspage.New(pool, box, logger).
+		UseSecure(func() bool { return strings.HasPrefix(settings.Get(cfg, settings.PublicURL), "https://") })
 	displays := display.New(pool, logger).UseLive(hub).UseServers(monitors).UseVersion(version)
 	incidents := incident.New(pool, logger)
 	windows := maintenance.New(pool, maintenance.Config{

@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLinkIcon, MoreHorizontalIcon, PanelsTopLeftIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ExternalLinkIcon, LockIcon, MoreHorizontalIcon, PanelsTopLeftIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -130,7 +130,7 @@ export function StatusPages() {
           <TableHeader>
             <TableRow>
               <TableHead>{t("page")}</TableHead>
-              <TableHead className="w-32">{t("state")}</TableHead>
+              <TableHead className="w-48">{t("state")}</TableHead>
               <TableHead className="hidden md:table-cell">{t("publicPage")}</TableHead>
               <TableHead className="w-12">
                 <span className="sr-only">{t("actions")}</span>
@@ -149,7 +149,15 @@ export function StatusPages() {
                   </div>
                 </TableCell>
                 <TableCell>
-                  {page.published ? <Badge>{t("published")}</Badge> : <Badge variant="outline">{t("draft")}</Badge>}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {page.published ? <Badge>{t("published")}</Badge> : <Badge variant="outline">{t("draft")}</Badge>}
+                    {page.password_protected && (
+                      <Badge variant="secondary">
+                        <LockIcon aria-hidden />
+                        {t("passwordProtected")}
+                      </Badge>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
                   {page.published ? (

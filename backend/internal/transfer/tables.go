@@ -39,6 +39,8 @@ var Tables = []Table{
 	{Name: "status_page_images"},
 	{Name: "status_page_groups"},
 	{Name: "status_page_monitors"},
+	// Their passwords are in secrets.json.
+	{Name: "status_page_passwords"},
 	{Name: "displays"},
 	{Name: "display_groups"},
 	{Name: "display_monitors"},

@@ -27,6 +27,7 @@ const ACME: StatusPage = {
   footer_html: "",
   published: true,
   noindex: false,
+  password_protected: false,
   custom_css: "",
   allow_external_resources: false,
   logo: null,
@@ -69,16 +70,18 @@ afterEach(() => {
 
 describe("StatusPages", () => {
   it("links a published page to its public address, and marks a draft without a link", async () => {
-    mockBackend([ACME, { ...ACME, id: 2, slug: "internal", title: "Internal tools", published: false }]);
+    mockBackend([ACME, { ...ACME, id: 2, slug: "internal", title: "Internal tools", published: false, password_protected: true }]);
     renderWithProviders(<StatusPages />);
 
     const acme = (await screen.findByText("Acme Cloud")).closest("tr")!;
     expect(acme).toHaveTextContent("Published");
+    expect(acme).not.toHaveTextContent("Password");
     expect(within(acme).getByRole("link", { name: "/status/acme" })).toHaveAttribute("href", "/status/acme");
     expect(within(acme).getByRole("link", { name: "Acme Cloud" })).toHaveAttribute("href", "/status-pages/1");
 
     const internal = screen.getByText("Internal tools").closest("tr")!;
     expect(internal).toHaveTextContent("Draft");
+    expect(internal).toHaveTextContent("Password");
     expect(internal).toHaveTextContent("Not public");
     expect(within(internal).queryByRole("link", { name: /\/status\// })).not.toBeInTheDocument();
   });

@@ -386,7 +386,7 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 			}
 		}
 		if m.ShowUrl {
-			pm.URL = monitor.PublicURL(m.Type, m.Config)
+			pm.URL = monitor.PublicURL(m.Type, m.Config, m.PublicUrl)
 		}
 		if !row.ShowUptime {
 			pm.Uptime = nil

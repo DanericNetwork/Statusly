@@ -115,7 +115,8 @@ func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, publicURL f
 // and the URL to call with it. ChannelIDs are the notification channels
 // its alerts go to. Locations are where it runs from (LocationMaster or an
 // agent's id), master first; Confirmation is the rule that derives its
-// status from theirs.
+// status from theirs. PublicURL is the address status pages show for it
+// instead of the one it checks (see PublicURL), or nil.
 type Monitor struct {
 	ID              int64           `json:"id"`
 	Name            string          `json:"name"`
@@ -133,6 +134,7 @@ type Monitor struct {
 	ChannelIDs      []int64         `json:"channel_ids"`
 	Locations       []string        `json:"locations"`
 	Confirmation    string          `json:"confirmation"`
+	PublicURL       *string         `json:"public_url"`
 	PushToken       string          `json:"push_token,omitempty"`
 	PushURL         string          `json:"push_url,omitempty"`
 	// HostOfAgent is the agent whose host this monitor checks from outside,
@@ -169,6 +171,7 @@ func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, locations [
 		ChannelIDs:      channelIDs,
 		Locations:       locations,
 		Confirmation:    row.Confirmation,
+		PublicURL:       row.PublicUrl,
 		HostOfAgent:     row.HostOfAgent,
 	}
 	if row.PushToken != nil {
@@ -180,7 +183,8 @@ func (s *Service) monitorFrom(row store.Monitor, channelIDs []int64, locations [
 // input is a POST or PATCH body. A missing field keeps its current value
 // (PATCH) or gets its default (POST); a new monitor without channel_ids
 // gets the default notification channels, one without locations runs on
-// the master, and one without confirmation gets DefaultConfirmation.
+// the master, and one without confirmation gets DefaultConfirmation. An
+// empty public_url removes the monitor's own.
 type input struct {
 	Name            *string         `json:"name"`
 	Type            *string         `json:"type"`
@@ -192,13 +196,14 @@ type input struct {
 	ChannelIDs      *[]int64        `json:"channel_ids"`
 	Locations       *[]string       `json:"locations"`
 	Confirmation    *string         `json:"confirmation"`
+	PublicURL       *string         `json:"public_url"`
 }
 
 // empty reports whether in changes nothing.
 func (in input) empty() bool {
 	return in.Name == nil && in.Type == nil && !present(in.Config) && in.IntervalSeconds == nil &&
 		in.TimeoutSeconds == nil && in.Retries == nil && in.Tags == nil && in.ChannelIDs == nil &&
-		in.Locations == nil && in.Confirmation == nil
+		in.Locations == nil && in.Confirmation == nil && in.PublicURL == nil
 }
 
 // present reports whether a JSON field was sent with a value other than null.
@@ -222,6 +227,9 @@ type values struct {
 	// confirmation is the rule that derives the monitor's status from its
 	// locations'.
 	confirmation state.Rule
+	// publicURL is the address status pages show, or "" for the one an
+	// http monitor checks.
+	publicURL string
 	// channelIDs are the channels to link, or nil to keep the links (an
 	// update) or take the default channels (a new monitor). The links
 	// live in their own table, so valuesFrom leaves this nil.
@@ -249,6 +257,7 @@ func valuesFrom(row store.Monitor, locations []string) values {
 
 		locations:    locations,
 		confirmation: state.Rule(row.Confirmation),
+		publicURL:    deref(row.PublicUrl),
 	}
 }
 
@@ -284,6 +293,9 @@ func (v *values) apply(in input) {
 	}
 	if in.Confirmation != nil {
 		v.confirmation = state.Rule(strings.TrimSpace(*in.Confirmation))
+	}
+	if in.PublicURL != nil {
+		v.publicURL = strings.TrimSpace(*in.PublicURL)
 	}
 }
 
@@ -398,6 +410,9 @@ func (s *Service) validate(v values) map[string]string {
 	}
 	if !v.confirmation.Valid() {
 		fields["confirmation"] = "Choose any, quorum or all."
+	}
+	if msg := checkPublicURL(v.publicURL); msg != "" {
+		fields["public_url"] = msg
 	}
 
 	checker, known := s.checks.Lookup(v.typ)
@@ -627,6 +642,7 @@ func (s *Service) createIn(ctx context.Context, q *store.Queries, v values, now 
 			Retries:         v.retries,
 			Tags:            v.tags,
 			Confirmation:    string(v.confirmation),
+			PublicUrl:       nullable(v.publicURL),
 			PushToken:       token,
 			PushTokenHash:   hash,
 			Now:             now,
@@ -728,6 +744,7 @@ func (s *Service) updateIn(ctx context.Context, q *store.Queries, old store.Moni
 			Retries:         v.retries,
 			Tags:            v.tags,
 			Confirmation:    string(v.confirmation),
+			PublicUrl:       nullable(v.publicURL),
 			PushToken:       token,
 			PushTokenHash:   hash,
 			Now:             now,

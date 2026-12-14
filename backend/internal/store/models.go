@@ -272,6 +272,7 @@ type Monitor struct {
 	PushTokenHash   []byte
 	Confirmation    string
 	HostOfAgent     *int64
+	PublicUrl       *string
 }
 
 type MonitorChannel struct {

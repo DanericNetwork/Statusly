@@ -126,6 +126,7 @@ SELECT
     m.name,
     m.type,
     m.config,
+    m.public_url,
     m.status,
     m.status_since,
     coalesce(h.checks, 0)::bigint AS hour_checks,

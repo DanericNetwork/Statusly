@@ -306,7 +306,7 @@ func (s *Service) serveSummary(w http.ResponseWriter, r *http.Request, _ auth.Us
 	bars := make(map[int64][]Bar, len(rows))
 	for i, row := range rows {
 		out[i] = Summary{
-			ID: row.ID, Name: row.Name, URL: PublicURL(row.Type, row.Config), Status: row.Status, StatusSince: row.StatusSince,
+			ID: row.ID, Name: row.Name, URL: PublicURL(row.Type, row.Config, row.PublicUrl), Status: row.Status, StatusSince: row.StatusSince,
 			Uptime24h: uptime(row.HourUp, row.HourChecks),
 			Uptime30d: uptime(row.DayUp, row.DayChecks),
 			UptimeBar: newBar(barFrom),

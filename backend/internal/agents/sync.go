@@ -72,22 +72,27 @@ func (w *watch) fire() {
 	w.ch = make(chan struct{})
 }
 
-// Run listens for changes to the agents' monitors until ctx ends, and wakes
-// every waiting config poll on each one; a poll whose config didn't change
-// goes back to waiting. The listener also wakes them whenever it starts
-// listening again, since a change may have been missed meanwhile. One
-// connection serves every poll, so waiting agents hold no connections.
+// Run listens for changes to the agents' monitors and for tests queued for
+// them until ctx ends, and wakes every waiting config or test poll on each
+// one; a poll with nothing new goes back to waiting. A listener also wakes
+// them whenever it starts listening again, since a change may have been
+// missed meanwhile. One connection per channel serves every poll, so
+// waiting agents hold no connections.
 func (s *Service) Run(ctx context.Context) {
-	wake := make(chan struct{}, 1)
+	configs := make(chan struct{}, 1)
+	tests := make(chan struct{}, 1)
 	var listening sync.WaitGroup
-	listening.Go(func() { queue.Listen(ctx, s.pool, ConfigChangedChannel, wake, s.log.With("worker", "agent_config")) })
+	listening.Go(func() { queue.Listen(ctx, s.pool, ConfigChangedChannel, configs, s.log.With("worker", "agent_config")) })
+	listening.Go(func() { queue.Listen(ctx, s.pool, TestsQueuedChannel, tests, s.log.With("worker", "agent_tests")) })
 	defer listening.Wait()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-wake:
+		case <-configs:
 			s.configs.fire()
+		case <-tests:
+			s.tests.fire()
 		}
 	}
 }

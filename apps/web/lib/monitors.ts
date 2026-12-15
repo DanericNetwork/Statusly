@@ -61,7 +61,7 @@ export type LastCheck = {
   message: string;
 };
 
-// What a test of a draft found: one check from this server, stored nowhere.
+// What a test of a draft found: one check from one place, stored nowhere.
 export type TestResult = {
   status: "up" | "down";
   latency_ms: number;
@@ -351,11 +351,14 @@ export async function updateMonitor(id: number, input: MonitorInput): Promise<Mo
   return (await change<{ monitor: Monitor }>("PATCH", `/api/monitors/${id}`, input)).monitor;
 }
 
-// Runs the draft's check once without saving anything. With an id the draft
-// is an edit of that monitor, so a secret left out is the stored one. A 422
-// has `fields` like a save.
-export async function testMonitor(input: MonitorInput, id: number | null = null): Promise<TestResult> {
-  const url = id === null ? "/api/monitors/test" : `/api/monitors/${id}/test`;
+// Runs the draft's check once without saving anything, from `location`:
+// this server or an online agent, named as in `locations`. With an id the
+// draft is an edit of that monitor, so a secret left out is the stored one.
+// A 422 has `fields` like a save, and `location` when the agent can't run
+// it.
+export async function testMonitor(input: MonitorInput, id: number | null, location: string): Promise<TestResult> {
+  const path = id === null ? "/api/monitors/test" : `/api/monitors/${id}/test`;
+  const url = `${path}?location=${encodeURIComponent(location)}`;
   return (await change<{ result: TestResult }>("POST", url, input)).result;
 }
 

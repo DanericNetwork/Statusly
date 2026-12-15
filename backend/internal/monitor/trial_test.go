@@ -139,3 +139,45 @@ func TestTestStored(t *testing.T) {
 	}
 	want(t, e.do(http.MethodPost, "/api/monitors/999/test", map[string]any{}), http.StatusNotFound)
 }
+
+// A test from an agent needs an online agent, and gives up, leaving
+// nothing behind, when the agent doesn't take it. The master never checks
+// it itself.
+func TestTestFromAgent(t *testing.T) {
+	e := newEnv(t)
+	e.signIn()
+	e.checker.answer = func(context.Context, string) check.Result {
+		t.Error("a test from an agent ran on the master")
+		return check.Result{Status: check.Up}
+	}
+	e.s.testPickup = 300 * time.Millisecond
+	_, online := e.onlineAgent("Office")
+	pending := e.addAgent("Lab")
+	_, offline := e.onlineAgent("Attic")
+	if _, err := e.pool.Exec(t.Context(), "UPDATE agents SET status = 'offline' WHERE name = 'Attic'"); err != nil {
+		t.Fatal(err)
+	}
+	draft := map[string]any{"type": "test", "config": map[string]any{"target": "x"}}
+	for _, tt := range []struct {
+		name, location string
+		fields         []string
+	}{
+		{"not a location", "nowhere", []string{"location"}},
+		{"unknown agent", "999", []string{"location"}},
+		{"pending agent", pending, []string{"location"}},
+		{"offline agent", offline, []string{"location"}},
+		{"not taken", online, []string{"location"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			wantFields(t, e.do(http.MethodPost, "/api/monitors/test?location="+tt.location, draft), tt.fields...)
+		})
+	}
+	if n := e.count("agent_tests"); n != 0 {
+		t.Errorf("%d tests left, want none", n)
+	}
+	// An agent-only type isn't tested anywhere: it would disturb the
+	// monitor on its agent.
+	wantFields(t, e.do(http.MethodPost, "/api/monitors/test?location="+online, map[string]any{
+		"type": "host", "config": map[string]any{"target": "x"},
+	}), "type")
+}

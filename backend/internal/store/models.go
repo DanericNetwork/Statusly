@@ -46,6 +46,21 @@ type AgentEvent struct {
 	Message string
 }
 
+type AgentTest struct {
+	ID             int64
+	AgentID        int64
+	Type           string
+	Config         []byte
+	TimeoutSeconds int32
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	ClaimedAt      *time.Time
+	FinishedAt     *time.Time
+	Status         *string
+	LatencyMs      *int32
+	Message        string
+}
+
 type AuthToken struct {
 	TokenHash []byte
 	UserID    int64

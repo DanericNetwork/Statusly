@@ -87,4 +87,5 @@ var Excluded = map[string]string{ //nolint:gosec // table names and reasons, not
 	"housekeeping_runs": "when background jobs last ran on this server",
 	"transfer_code":     "a one-time code for a transfer away from this server",
 	"scheduled_exports": "the record of this server's own scheduled exports, whose files stay behind",
+	"agent_tests":       "tests of monitor drafts that agents run while someone waits for them",
 }

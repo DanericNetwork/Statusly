@@ -93,6 +93,9 @@ type Service struct {
 	now       func() time.Time
 	// The push route's rate limits, per client IP and per monitor.
 	pushByIP, pushByMonitor *ratelimit.Limiter
+	// testPickup is how long an agent has to take a test (AgentTestPickup;
+	// tests shorten it).
+	testPickup time.Duration
 }
 
 // New returns a Service backed by pool. checks holds the monitor types a
@@ -107,6 +110,7 @@ func New(pool *pgxpool.Pool, checks *check.Registry, box *crypt.Box, publicURL f
 		pool: pool, q: store.New(pool), checks: checks, box: box, publicURL: publicURL, log: logger, now: time.Now,
 		pushByIP:      ratelimit.New(pushEveryIP, pushBurstIP),
 		pushByMonitor: ratelimit.New(pushEveryMonitor, pushBurstMonitor),
+		testPickup:    AgentTestPickup,
 	}
 }
 

@@ -116,21 +116,29 @@ func (s *scheduler) check(ctx context.Context, m agentapi.Monitor, log *slog.Log
 		}
 	}()
 	at := time.Now().UTC()
-	var r check.Result
-	if c, known := s.checks.Lookup(m.Type); known {
-		r = check.Run(ctx, c, m.Config, time.Duration(m.TimeoutSeconds)*time.Second, log)
-	} else {
-		// The master knows a type this agent doesn't: it is older.
-		r = check.Result{Status: check.Down, Message: fmt.Sprintf("this agent can't check %q monitors; update the agent", m.Type)}
-	}
-	var latency *int32
-	if r.Latency > 0 {
-		ms := int32(min(r.Latency.Milliseconds(), math.MaxInt32)) //nolint:gosec // bounded by min
-		latency = &ms
-	}
+	r := runCheck(ctx, s.checks, m.Type, m.Config, time.Duration(m.TimeoutSeconds)*time.Second, log)
 	log.DebugContext(ctx, "checked", "status", r.Status, "latency_ms", r.Latency.Milliseconds())
 	return agentapi.Result{
-		MonitorID: m.ID, CheckedAt: at, Status: string(r.Status), LatencyMs: latency, Message: r.Message,
+		MonitorID: m.ID, CheckedAt: at, Status: string(r.Status), LatencyMs: latencyMs(r), Message: r.Message,
 		Metrics: r.Metrics,
 	}, true
+}
+
+// runCheck runs one check of a type this agent may not know: the master
+// is newer then, and the check is down with a reason.
+func runCheck(ctx context.Context, checks *check.Registry, typ string, config []byte, timeout time.Duration, log *slog.Logger) check.Result {
+	if c, known := checks.Lookup(typ); known {
+		return check.Run(ctx, c, config, timeout, log)
+	}
+	return check.Result{Status: check.Down, Message: fmt.Sprintf("this agent can't check %q monitors; update the agent", typ)}
+}
+
+// latencyMs is a check's latency for the master, nil when it measured
+// none.
+func latencyMs(r check.Result) *int32 {
+	if r.Latency <= 0 {
+		return nil
+	}
+	ms := int32(min(r.Latency.Milliseconds(), math.MaxInt32)) //nolint:gosec // bounded by min
+	return &ms
 }

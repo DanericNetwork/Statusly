@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -179,6 +180,35 @@ func (c *client) reportContainers(ctx context.Context, report agentapi.Container
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	res, err := c.do(ctx, http.MethodPut, agentapi.ContainersPath, report, nil)
+	if err != nil {
+		return err
+	}
+	defer drain(res)
+	return answer(res, http.StatusNoContent, nil)
+}
+
+// tests asks for the tests queued for this agent, waiting up to wait for
+// one.
+func (c *client) tests(ctx context.Context, wait time.Duration) ([]agentapi.Test, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait+callTimeout)
+	defer cancel()
+	res, err := c.do(ctx, http.MethodGet, agentapi.TestsPath+"?wait="+url.QueryEscape(wait.String()), nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer drain(res)
+	var out agentapi.Tests
+	if err := answer(res, http.StatusOK, &out); err != nil {
+		return nil, err
+	}
+	return out.Tests, nil
+}
+
+// testResult sends what a test found.
+func (c *client) testResult(ctx context.Context, id int64, result agentapi.TestResult) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	res, err := c.do(ctx, http.MethodPost, agentapi.TestsPath+"/"+strconv.FormatInt(id, 10), result, nil)
 	if err != nil {
 		return err
 	}

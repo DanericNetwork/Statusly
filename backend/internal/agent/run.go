@@ -226,6 +226,7 @@ func (r *runner) run(ctx context.Context) error {
 	var background sync.WaitGroup
 	background.Go(func() { r.poll(ctx, revision, configs, fatal) })
 	background.Go(func() { r.send(ctx, fatal) })
+	background.Go(func() { r.test(ctx) })
 
 	r.heartbeat()
 	beat := time.NewTicker(heartbeatEvery)

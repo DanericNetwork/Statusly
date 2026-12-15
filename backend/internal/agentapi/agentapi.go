@@ -20,6 +20,9 @@ const (
 	ConfigPath     = "/api/agent/v1/config"
 	ResultsPath    = "/api/agent/v1/results"
 	ContainersPath = "/api/agent/v1/containers"
+	// TestsPath is the long poll for tests; a test's result goes to
+	// TestsPath + "/{id}".
+	TestsPath = "/api/agent/v1/tests"
 )
 
 const (
@@ -227,6 +230,31 @@ type Ack struct {
 type Containers struct {
 	Names []string `json:"names"`
 	Error string   `json:"error"`
+}
+
+// Tests is the answer of GET /api/agent/v1/tests: the tests queued for the
+// agent, each handed out once. It is empty when none came within the wait.
+type Tests struct {
+	Tests []Test `json:"tests"`
+}
+
+// Test is a check to run once from a monitor draft, which someone in the
+// monitor editor waits for: the agent runs it at once and posts a
+// TestResult to TestsPath + "/{id}". Config has its secrets in the clear.
+type Test struct {
+	ID             int64           `json:"id"`
+	Type           string          `json:"type"`
+	Config         json.RawMessage `json:"config"`
+	TimeoutSeconds int32           `json:"timeout_seconds"`
+}
+
+// TestResult is the body of POST /api/agent/v1/tests/{id}: what a test
+// found. Status is "up" or "down"; LatencyMs is nil when the check measured
+// none.
+type TestResult struct {
+	Status    string `json:"status"`
+	LatencyMs *int32 `json:"latency_ms"`
+	Message   string `json:"message"`
 }
 
 // userAgentProduct starts the User-Agent of every agent call.

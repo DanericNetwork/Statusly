@@ -30,10 +30,12 @@ func (s *Service) Routes() map[string]http.Handler {
 		"GET " + agentapi.MePath: s.RequireAgent(func(w http.ResponseWriter, _ *http.Request, a agentapi.Agent) {
 			writeJSON(w, http.StatusOK, agentapi.Me{Agent: a})
 		}),
-		"GET " + agentapi.ConfigPath:     s.RequireAgent(s.serveConfig),
-		"POST " + agentapi.ResultsPath:   s.RequireAgent(s.serveResults),
-		"PUT " + agentapi.ContainersPath: s.RequireAgent(s.serveContainers),
-		"GET " + agentapi.IdentityPath:   s.RequireAgent(s.serveIdentity),
+		"GET " + agentapi.ConfigPath:           s.RequireAgent(s.serveConfig),
+		"POST " + agentapi.ResultsPath:         s.RequireAgent(s.serveResults),
+		"PUT " + agentapi.ContainersPath:       s.RequireAgent(s.serveContainers),
+		"GET " + agentapi.IdentityPath:         s.RequireAgent(s.serveIdentity),
+		"GET " + agentapi.TestsPath:            s.RequireAgent(s.serveTests),
+		"POST " + agentapi.TestsPath + "/{id}": s.RequireAgent(s.serveTestResult),
 	}
 }
 

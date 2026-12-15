@@ -898,11 +898,13 @@ describe("MonitorEditor test button", () => {
     await waitFor(() => expect(panel).toHaveTextContent("Down"));
     expect(panel).toHaveTextContent("42 ms");
     expect(panel).toHaveTextContent("connection refused");
-    expect(panel).toHaveTextContent("Nothing is saved, so it doesn't count toward uptime.");
+    expect(panel).toHaveTextContent("One check from this server. Nothing is saved, so it doesn't count toward uptime.");
+    // Without an online agent there is nowhere else to test from.
+    expect(within(sheet).queryByRole("combobox", { name: "Test from" })).not.toBeInTheDocument();
     expect(writes(calls)).toHaveLength(1);
     expect(writes(calls)[0]).toMatchObject({
       method: "POST",
-      url: "/api/monitors/test",
+      url: "/api/monitors/test?location=master",
       body: { name: "", type: "http", config: { url: "https://example.com" }, timeout_seconds: 10 },
     });
     expect(onSaved).not.toHaveBeenCalled();
@@ -921,8 +923,47 @@ describe("MonitorEditor test button", () => {
     await waitFor(() => expect(panel).toHaveTextContent("Up"));
     expect(panel).toHaveTextContent("This monitor runs from agents, where the result can differ.");
     const post = writes(calls)[0];
-    expect(post.url).toBe("/api/monitors/7/test");
+    expect(post.url).toBe("/api/monitors/7/test?location=master");
     expect(post.body).toHaveProperty("config.basic_auth", { username: "ada" });
+  });
+
+  it("tests from an online agent picked for it, and says where it ran", async () => {
+    const calls = mockBackend(down, [], [
+      { id: 4, name: "Amsterdam", status: "online", last_seen_at: "2026-12-10T10:00:00Z" },
+      { id: 5, name: "Frankfurt", status: "offline", last_seen_at: "2026-12-09T10:00:00Z" },
+    ]);
+    const { user, sheet } = renderEditor({ ...STORED, locations: ["4"] });
+
+    const from = await within(sheet).findByRole("combobox", { name: "Test from" });
+    expect(from).toHaveTextContent("This server");
+    // Only online agents can take a test.
+    expect(await optionNames(user, from)).toEqual(["This server", "Amsterdam"]);
+    await pickOption(user, from, "Amsterdam");
+    await user.click(within(sheet).getByRole("button", { name: "Test" }));
+
+    const panel = await within(sheet).findByRole("status");
+    await waitFor(() => expect(panel).toHaveTextContent("Down"));
+    expect(panel).toHaveTextContent("One check from Amsterdam. Nothing is saved, so it doesn't count toward uptime.");
+    expect(panel).not.toHaveTextContent("This monitor runs from agents");
+    expect(writes(calls)[0].url).toBe("/api/monitors/7/test?location=4");
+  });
+
+  it("says why an agent couldn't run the test", async () => {
+    mockBackend(
+      {
+        status: 422,
+        body: { error: "Check the highlighted fields.", fields: { location: "The agent took the test but didn't answer in time." } },
+      },
+      [],
+      [{ id: 4, name: "Amsterdam", status: "online", last_seen_at: null }],
+    );
+    const { user, sheet } = renderEditor({ ...STORED });
+
+    await pickOption(user, await within(sheet).findByRole("combobox", { name: "Test from" }), "Amsterdam");
+    await user.click(within(sheet).getByRole("button", { name: "Test" }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("The agent took the test but didn't answer in time."));
+    expect(within(sheet).queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("checks the check's settings first, and shows the backend's problems under their fields", async () => {

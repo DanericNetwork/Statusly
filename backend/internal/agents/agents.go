@@ -97,6 +97,9 @@ type Service struct {
 	// configs fires when an agent's config may have changed, to answer
 	// the long polls of GET /api/agent/v1/config.
 	configs *watch
+	// tests fires when a test may have been queued for an agent, to answer
+	// the long polls of GET /api/agent/v1/tests.
+	tests *watch
 }
 
 // New returns a Service backed by pool.
@@ -122,6 +125,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Service {
 		now:        time.Now,
 		enrollByIP: ratelimit.New(6*time.Second, 10),
 		configs:    newWatch(),
+		tests:      newWatch(),
 	}
 }
 

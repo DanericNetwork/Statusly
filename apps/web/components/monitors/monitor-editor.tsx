@@ -190,8 +190,8 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
   }
 
   // A test result is about the settings it ran with: changing what the check
-  // uses drops it, and drops a test still running too.
-  const [test, setTest] = useState<{ kind: "idle" } | { kind: "running" } | { kind: "done"; result: TestResult }>({ kind: "idle" });
+  // uses drops it, and drops a test still running too. It says where it ran.
+  const [test, setTest] = useState<TestState>({ kind: "idle" });
   const testRun = useRef(0);
   useEffect(
     () =>
@@ -206,6 +206,10 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
     [form],
   );
   const testable = def !== undefined && !def.pushed && !def.agentOnly;
+  // A test runs from this server, or from an online agent picked for it.
+  const [testFrom, setTestFrom] = useState(MASTER);
+  const testPlaces = [MASTER, ...(agents ?? []).filter((a) => a.status === "online").map((a) => String(a.id))];
+  const from = testPlaces.includes(testFrom) ? testFrom : MASTER;
 
   function toInput(values: Values, def: MonitorTypeDef): MonitorInput {
     return {
@@ -248,10 +252,10 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
   async function runTest() {
     if (!def || !testable || !(await form.trigger(["config", "timeout_seconds"]))) return;
     const run = ++testRun.current;
-    setTest({ kind: "running" });
+    setTest({ kind: "running", location: from });
     try {
-      const result = await testMonitor(toInput(form.getValues(), def), monitor?.id ?? null);
-      if (run === testRun.current) setTest({ kind: "done", result });
+      const result = await testMonitor(toInput(form.getValues(), def), monitor?.id ?? null, from);
+      if (run === testRun.current) setTest({ kind: "done", location: from, result });
     } catch (err) {
       if (run !== testRun.current) return;
       setTest({ kind: "idle" });
@@ -347,13 +351,16 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
 
           <ChannelsField state={channels} />
         </div>
-        {test.kind !== "idle" && <TestPanel test={test} />}
-        <SheetFooter className="flex-row justify-between border-t p-5">
+        {test.kind !== "idle" && <TestPanel test={test} agents={agents} />}
+        <SheetFooter className="flex-row flex-wrap justify-between border-t p-5">
           {testable ? (
-            <Button type="button" variant="outline" disabled={test.kind === "running"} onClick={() => void runTest()}>
-              {test.kind === "running" ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
-              {test.kind === "running" ? t("testing") : t("test")}
-            </Button>
+            <div className="flex gap-2">
+              {testPlaces.length > 1 && <TestFromSelect agents={agents} places={testPlaces} value={from} onChange={setTestFrom} />}
+              <Button type="button" variant="outline" disabled={test.kind === "running"} onClick={() => void runTest()}>
+                {test.kind === "running" ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
+                {test.kind === "running" ? t("testing") : t("test")}
+              </Button>
+            </div>
           ) : (
             <span />
           )}
@@ -373,18 +380,53 @@ function EditorForm({ monitor, knownTags, onSaved, onChanged }: Omit<Props, "ope
   );
 }
 
-// What a test found, or that it is running. Announced to screen readers as
-// it changes.
-function TestPanel({ test }: { test: { kind: "running" } | { kind: "done"; result: TestResult } }) {
+type TestState = { kind: "idle" } | { kind: "running"; location: string } | { kind: "done"; location: string; result: TestResult };
+
+// Where to test from: this server or an online agent.
+function TestFromSelect({
+  agents,
+  places,
+  value,
+  onChange,
+}: {
+  agents: readonly AgentSummary[] | null;
+  places: string[];
+  value: string;
+  onChange: (location: string) => void;
+}) {
+  const t = useTranslations("MonitorEditor");
+  const name = useLocationName(agents);
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={t("testFrom")} className="max-w-48">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {places.map((p) => (
+          <SelectItem key={p} value={p}>
+            {name(p)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// What a test found, or that it is running, and where. Announced to screen
+// readers as it changes.
+function TestPanel({ test, agents }: { test: Exclude<TestState, { kind: "idle" }>; agents: readonly AgentSummary[] | null }) {
   const t = useTranslations("MonitorEditor");
   const tm = useTranslations("Monitors");
   const format = useFormatter();
+  const name = useLocationName(agents);
   const locations = useWatch<Values, "locations">({ name: "locations" });
-  const fromAgents = !locations.includes(MASTER);
+  const onMaster = test.location === MASTER;
+  // Tested here, but checked only from agents, where the result can differ.
+  const fromAgents = onMaster && !locations.includes(MASTER);
   return (
     <div role="status" className="flex flex-col gap-1 border-t px-5 py-3 text-sm">
       {test.kind === "running" ? (
-        <p className="text-muted-foreground">{t("testRunning")}</p>
+        <p className="text-muted-foreground">{onMaster ? t("testRunning") : t("testRunningAgent", { name: name(test.location) })}</p>
       ) : (
         <>
           <p className="flex items-center gap-2">
@@ -396,7 +438,7 @@ function TestPanel({ test }: { test: { kind: "running" } | { kind: "done"; resul
           </p>
           {test.result.message && <p className="break-words">{test.result.message}</p>}
           <p className="text-muted-foreground">
-            {t("testNote")}
+            {onMaster ? t("testNote") : t("testNoteAgent", { name: name(test.location) })}
             {fromAgents && ` ${t("testFromAgents")}`}
           </p>
         </>

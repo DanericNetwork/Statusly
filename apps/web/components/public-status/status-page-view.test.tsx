@@ -11,9 +11,14 @@ import { StatusPageView } from "./status-page-view";
 import { AVAILABLE_STYLES } from "./styles";
 
 // 90 days ending 2026-12-11; day(i) gives the checks, up and response time
-// of day i (0 is the oldest).
-function history(day: (i: number) => Omit<PublicDay, "at" | "incidents">): PublicDay[] {
-  return Array.from({ length: 90 }, (_, i) => ({ at: new Date(Date.UTC(2026, 8, 13 + i)).toISOString(), incidents: [], ...day(i) }));
+// of day i (0 is the oldest). No day has down time.
+function history(day: (i: number) => Omit<PublicDay, "at" | "incidents" | "down_seconds">): PublicDay[] {
+  return Array.from({ length: 90 }, (_, i) => ({
+    at: new Date(Date.UTC(2026, 8, 13 + i)).toISOString(),
+    incidents: [],
+    down_seconds: 0,
+    ...day(i),
+  }));
 }
 
 const none = { checks: 0, up: 0, latency_ms: null };

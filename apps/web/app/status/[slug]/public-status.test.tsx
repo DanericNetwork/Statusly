@@ -15,12 +15,13 @@ const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // 30 days ending 2026-12-11, with checks on the last two: all up, then one
-// down of four, during an incident.
+// down of four and 1h 23m of down time, during an incident.
 function days(): PublicDay[] {
   return Array.from({ length: 30 }, (_, i) => ({
     at: new Date(Date.UTC(2026, 10, 12 + i)).toISOString(),
     checks: i === 28 ? 2 : i === 29 ? 4 : 0,
     up: i === 28 ? 2 : i === 29 ? 3 : 0,
+    down_seconds: i === 29 ? 4980 : 0,
     latency_ms: null,
     incidents: i === 29 ? [{ title: "Slow logins", impact: "minor" as const }] : [],
   }));
@@ -139,7 +140,7 @@ describe("PublicStatus", () => {
     expect(await screen.findByRole("link", { name: "Edit status page" })).toHaveAttribute("href", "/status-pages/7");
   });
 
-  it("shows a day's checks and incidents while pointing at it", () => {
+  it("shows a day's down time, checks and incidents while pointing at it", () => {
     mockBackend(() => json(200, { status_page: PAGE }));
     renderWithProviders(<PublicStatus slug="acme" initial={PAGE} fetchedAt={FETCHED_AT} />);
 
@@ -148,12 +149,19 @@ describe("PublicStatus", () => {
     vi.spyOn(bar, "getBoundingClientRect").mockReturnValue({ left: 0, width: 300, top: 0, height: 32 } as DOMRect);
     fireEvent.pointerMove(bar, { clientX: 295, pointerType: "mouse" });
     expect(screen.getByText("Dec 11, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Down for 1h 23m")).toBeInTheDocument();
     expect(screen.getByText("3 of 4 checks up")).toBeInTheDocument();
     expect(screen.getByText("Slow logins")).toBeInTheDocument();
 
+    fireEvent.pointerMove(bar, { clientX: 285, pointerType: "mouse" });
+    expect(screen.getByText("No downtime")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 checks up")).toBeInTheDocument();
+
+    // A day without checks says only that.
     fireEvent.pointerMove(bar, { clientX: 5, pointerType: "mouse" });
     expect(screen.getByText("Nov 12, 2026")).toBeInTheDocument();
     expect(screen.getByText("No checks")).toBeInTheDocument();
+    expect(screen.queryByText("No downtime")).not.toBeInTheDocument();
     expect(screen.queryByText("Slow logins")).not.toBeInTheDocument();
 
     fireEvent.pointerLeave(bar, { pointerType: "mouse" });

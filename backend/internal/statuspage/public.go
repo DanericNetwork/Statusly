@@ -172,14 +172,18 @@ type PublicMonitor struct {
 // PublicDay is one UTC day of a monitor's history. A day without checks,
 // such as paused time or one before the monitor existed, has zeros. The
 // response time is the day's average in milliseconds, for the cards
-// style's sparkline; null when none was measured. Incidents are the
-// page's incidents that affected the monitor that day.
+// style's sparkline; null when none was measured. DownSeconds is how long
+// the monitor's status was down that day, from its status changes, so a
+// failed check its retries absorbed doesn't count and an outage counts
+// for as long as it lasted. Incidents are the page's incidents that
+// affected the monitor that day.
 type PublicDay struct {
-	At        time.Time           `json:"at"`
-	Checks    int32               `json:"checks"`
-	Up        int32               `json:"up"`
-	LatencyMs *float64            `json:"latency_ms"`
-	Incidents []PublicDayIncident `json:"incidents"`
+	At          time.Time           `json:"at"`
+	Checks      int32               `json:"checks"`
+	Up          int32               `json:"up"`
+	DownSeconds int64               `json:"down_seconds"`
+	LatencyMs   *float64            `json:"latency_ms"`
+	Incidents   []PublicDayIncident `json:"incidents"`
 }
 
 // PublicDayIncident is an incident as a day of the history names it.
@@ -281,6 +285,10 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 	if err != nil {
 		return PublicPage{}, fmt.Errorf("list status page rollups: %w", err)
 	}
+	events, err := s.q.ListStatusPageMonitorEvents(ctx, store.ListStatusPageMonitorEventsParams{StatusPageID: row.ID, Since: from})
+	if err != nil {
+		return PublicPage{}, fmt.Errorf("list status page monitor events: %w", err)
+	}
 	onPage := pageMonitorsOf(monitors)
 	// Every incident open during the days shown, for the days' tooltips;
 	// the open ones are also the page's notices.
@@ -361,6 +369,10 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 	for _, c := range rollups {
 		byMonitor[c.MonitorID] = append(byMonitor[c.MonitorID], c)
 	}
+	eventsOf := make(map[int64][]store.ListStatusPageMonitorEventsRow, len(monitors))
+	for _, ev := range events {
+		eventsOf[ev.MonitorID] = append(eventsOf[ev.MonitorID], ev)
+	}
 	statuses := make([]string, 0, len(monitors))
 	var last int64
 	for _, m := range monitors {
@@ -381,6 +393,9 @@ func (s *Service) publicPage(r *http.Request, row store.StatusPage) (PublicPage,
 			if list != nil {
 				pm.Days[i].Incidents = list
 			}
+		}
+		for i, down := range downTime(eventsOf[m.MonitorID], from, days, now) {
+			pm.Days[i].DownSeconds = int64(down / time.Second)
 		}
 		if m.ShowUrl {
 			pm.URL = monitor.PublicURL(m.Type, m.Config, m.PublicUrl)
@@ -425,6 +440,57 @@ func daySpan(inc store.Incident, from time.Time, days int, now time.Time) (first
 		return 0, 0, false
 	}
 	return first, last, true
+}
+
+// downTime returns how long a monitor was down on each of the days shown
+// (from on, days of them), from its status changes in order: the last
+// one before from, if any, gives the status the days start with. Down
+// lasts until the next change, whatever it changes to, as an outage on the
+// monitor page does; a monitor down now is down until now. Without
+// changes it returns nil: never down.
+func downTime(events []store.ListStatusPageMonitorEventsRow, from time.Time, days int, now time.Time) []time.Duration {
+	if len(events) == 0 {
+		return nil
+	}
+	out := make([]time.Duration, days)
+	end := from.Add(time.Duration(days) * day)
+	add := func(start, stop time.Time) {
+		start, stop = later(start, from), earlier(stop, end)
+		for start.Before(stop) {
+			i := int(start.Sub(from) / day)
+			next := earlier(from.Add(time.Duration(i+1)*day), stop)
+			out[i] += next.Sub(start)
+			start = next
+		}
+	}
+	var downSince *time.Time
+	for _, ev := range events {
+		if downSince != nil {
+			add(*downSince, ev.At)
+			downSince = nil
+		}
+		if ev.ToStatus == monitor.StatusDown {
+			downSince = &ev.At
+		}
+	}
+	if downSince != nil {
+		add(*downSince, now)
+	}
+	return out
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // publicMonitor builds a monitor's public history from its daily rollups

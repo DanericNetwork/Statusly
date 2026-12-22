@@ -2009,6 +2009,8 @@
     "latency": "avg. {ms} ms",
     "historyLabel": "Uptime in the last {days} days: {percent}",
     "historyNone": "No checks in the last {days} days",
+    "dayDown": "Down for {duration}",
+    "dayNoDowntime": "No downtime",
     "dayChecks": "{up} of {checks} checks up",
     "dayNoChecks": "No checks",
     "daysAgo": "{days} days ago",

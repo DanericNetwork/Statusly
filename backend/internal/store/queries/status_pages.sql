@@ -142,6 +142,27 @@ JOIN check_rollups c ON c.monitor_id = spm.monitor_id
 WHERE spm.status_page_id = sqlc.arg(status_page_id) AND c.period = 'day' AND c.bucket_start >= sqlc.arg(since)
 ORDER BY c.monitor_id, c.bucket_start;
 
+-- name: ListStatusPageMonitorEvents :many
+-- The status changes of every monitor on a page from since on, each
+-- monitor's last one before since first, which gives the status it had
+-- at since; for the down time of its public history. Both lookups use the
+-- (monitor_id, at) index.
+SELECT e.monitor_id, e.to_status, e.at
+FROM status_page_monitors spm
+CROSS JOIN LATERAL (
+    (SELECT b.monitor_id, b.to_status, b.at, b.id
+     FROM monitor_events b
+     WHERE b.monitor_id = spm.monitor_id AND b.at < sqlc.arg(since)::timestamptz
+     ORDER BY b.at DESC, b.id DESC
+     LIMIT 1)
+    UNION ALL
+    (SELECT a.monitor_id, a.to_status, a.at, a.id
+     FROM monitor_events a
+     WHERE a.monitor_id = spm.monitor_id AND a.at >= sqlc.arg(since)::timestamptz)
+) e
+WHERE spm.status_page_id = sqlc.arg(status_page_id)
+ORDER BY e.monitor_id, e.at, e.id;
+
 -- name: GetPublishedStatusPageImage :one
 -- A published page's logo or favicon, by the page's slug.
 SELECT i.content_type, i.data, i.updated_at

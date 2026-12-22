@@ -30,7 +30,9 @@ function averageLatency(series: StatsPoint[], from: number): number | null {
 // current status and their daily history (as far as it has loaded). The
 // header and footer HTML are the backend's sanitized copy of the values'
 // (useSanitizedHtml). The preview shows no incidents or maintenance: they
-// come and go on their own, apart from the page's settings.
+// come and go on their own, apart from the page's settings. Nor does it
+// know each day's down time, which the public page reads from the
+// monitors' status changes.
 export function previewPage(
   values: StatusPageValues,
   layout: Layout,
@@ -47,7 +49,7 @@ export function previewPage(
       const latency = new Map(series.map((p) => [Date.parse(p.at), p.latency_avg_ms]));
       const days = dayBar(series, now)
         .slice(-values.history_days)
-        .map((d) => ({ ...d, latency_ms: latency.get(Date.parse(d.at)) ?? null, incidents: [] }));
+        .map((d) => ({ ...d, down_seconds: null, latency_ms: latency.get(Date.parse(d.at)) ?? null, incidents: [] }));
       return {
         name: m.display_name.trim() || monitors.get(m.monitor_id)?.name || m.monitor_name,
         url: m.show_url ? (monitors.get(m.monitor_id)?.url ?? null) : null,

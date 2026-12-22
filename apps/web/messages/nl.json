@@ -2009,6 +2009,8 @@
     "latency": "gem. {ms} ms",
     "historyLabel": "Beschikbaarheid in de laatste {days} dagen: {percent}",
     "historyNone": "Geen controles in de laatste {days} dagen",
+    "dayDown": "Storing: {duration}",
+    "dayNoDowntime": "Geen storing",
     "dayChecks": "{up} van {checks} controles werkten",
     "dayNoChecks": "Geen controles",
     "daysAgo": "{days} dagen geleden",

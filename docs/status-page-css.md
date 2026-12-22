@@ -98,7 +98,7 @@ The **On** column says where each class appears: in the `bars`, `list` and `card
 | `sl-bar` | bars | when the page has monitors | the bar of a monitor's history |
 | `sl-bar-days` | bars | when the page has monitors | the days of the bar, side by side |
 | `sl-bar-day` | bars | when the page has monitors | one day; carries `data-status` |
-| `sl-bar-tooltip` | bars | while pointing at a day | the day's date, checks and incidents |
+| `sl-bar-tooltip` | bars | while pointing at a day | the day's date, down time, checks and incidents |
 | `sl-bar-legend` | bars | when the page has monitors | "90 days ago" (the page's history) and "Today" under the bar |
 | `sl-sparkline` | cards | when the page shows response times | the line of daily response times |
 | `sl-empty` | bars, list, cards, history | when there is nothing to show | "No monitors on this page yet.", or the empty history |

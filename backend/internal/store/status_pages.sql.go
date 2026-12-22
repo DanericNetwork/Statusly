@@ -647,6 +647,59 @@ func (q *Queries) ListStatusPageLayout(ctx context.Context, statusPageID int64) 
 	return items, nil
 }
 
+const listStatusPageMonitorEvents = `-- name: ListStatusPageMonitorEvents :many
+SELECT e.monitor_id, e.to_status, e.at
+FROM status_page_monitors spm
+CROSS JOIN LATERAL (
+    (SELECT b.monitor_id, b.to_status, b.at, b.id
+     FROM monitor_events b
+     WHERE b.monitor_id = spm.monitor_id AND b.at < $1::timestamptz
+     ORDER BY b.at DESC, b.id DESC
+     LIMIT 1)
+    UNION ALL
+    (SELECT a.monitor_id, a.to_status, a.at, a.id
+     FROM monitor_events a
+     WHERE a.monitor_id = spm.monitor_id AND a.at >= $1::timestamptz)
+) e
+WHERE spm.status_page_id = $2
+ORDER BY e.monitor_id, e.at, e.id
+`
+
+type ListStatusPageMonitorEventsParams struct {
+	Since        time.Time
+	StatusPageID int64
+}
+
+type ListStatusPageMonitorEventsRow struct {
+	MonitorID int64
+	ToStatus  string
+	At        time.Time
+}
+
+// The status changes of every monitor on a page from since on, each
+// monitor's last one before since first, which gives the status it had
+// at since; for the down time of its public history. Both lookups use the
+// (monitor_id, at) index.
+func (q *Queries) ListStatusPageMonitorEvents(ctx context.Context, arg ListStatusPageMonitorEventsParams) ([]ListStatusPageMonitorEventsRow, error) {
+	rows, err := q.db.Query(ctx, listStatusPageMonitorEvents, arg.Since, arg.StatusPageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStatusPageMonitorEventsRow
+	for rows.Next() {
+		var i ListStatusPageMonitorEventsRow
+		if err := rows.Scan(&i.MonitorID, &i.ToStatus, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStatusPages = `-- name: ListStatusPages :many
 SELECT id, slug, title, description, style, accent_color, theme, show_uptime, show_response_times, history_days, published, noindex, created_at, updated_at, custom_css, allow_external_resources, header_html, footer_html, password_protected FROM status_pages ORDER BY lower(title), id
 `

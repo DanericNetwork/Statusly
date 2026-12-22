@@ -77,13 +77,14 @@ function MonitorRow({
 }
 
 // One bar per day, oldest on the left. Pointing at a day (or tapping it)
-// shows its date, checks and the incidents that affected the monitor that
-// day above it; screen readers get the summary in label. The tooltip
-// slides from the bar's left edge to its right as the day does, so it
-// never sticks out of the page.
+// shows its date, how long the monitor was down, its checks and the
+// incidents that affected the monitor that day above it; screen readers
+// get the summary in label. The tooltip slides from the bar's left edge
+// to its right as the day does, so it never sticks out of the page.
 function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
   const t = useTranslations("PublicStatus");
   const format = useFormatter();
+  const downTime = useDownTime();
   const [active, setActive] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -134,6 +135,8 @@ function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
           }}
         >
           <p className="font-medium">{date}</p>
+          {!!day.down_seconds && <p>{t("dayDown", { duration: downTime(day.down_seconds) })}</p>}
+          {day.down_seconds === 0 && day.checks > 0 && <p className="text-muted-foreground">{t("dayNoDowntime")}</p>}
           <p className="text-muted-foreground">
             {day.checks === 0 ? t("dayNoChecks") : t("dayChecks", { up: day.up, checks: day.checks })}
           </p>
@@ -151,4 +154,18 @@ function DayBar({ days, label }: { days: PublicDay[]; label: string }) {
       )}
     </div>
   );
+}
+
+// A day's down time in whole minutes, rounded up so a short outage never
+// reads as none: "1h 23m", "30m", "2h".
+function useDownTime(): (seconds: number) => string {
+  const format = useFormatter();
+  return (seconds) => {
+    const minutes = Math.ceil(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    const parts: string[] = [];
+    if (hours > 0) parts.push(format.number(hours, { style: "unit", unit: "hour", unitDisplay: "narrow" }));
+    if (minutes % 60 > 0 || hours === 0) parts.push(format.number(minutes % 60, { style: "unit", unit: "minute", unitDisplay: "narrow" }));
+    return parts.join(" ");
+  };
 }

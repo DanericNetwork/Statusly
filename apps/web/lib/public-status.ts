@@ -16,11 +16,19 @@ export type OverallStatus = "operational" | "degraded" | "partial_outage" | "maj
 // An incident as a day of the history names it.
 export type PublicDayIncident = { title: string; impact: Impact };
 
-// One UTC day of a monitor's history: its checks, how many were up, their
-// average response time (null when none was measured, or while the page
-// hides response times), and the page's incidents that affected the
-// monitor that day.
-export type PublicDay = { at: string; checks: number; up: number; latency_ms: number | null; incidents: PublicDayIncident[] };
+// One UTC day of a monitor's history: its checks, how many were up, how
+// long its status was down in seconds (null in the editor's preview, which
+// doesn't know it), their average response time (null when none was
+// measured, or while the page hides response times), and the page's
+// incidents that affected the monitor that day.
+export type PublicDay = {
+  at: string;
+  checks: number;
+  up: number;
+  down_seconds: number | null;
+  latency_ms: number | null;
+  incidents: PublicDayIncident[];
+};
 
 export type PublicMonitor = {
   // The page's display name, or the monitor's name when none is set.

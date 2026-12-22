@@ -2009,6 +2009,8 @@
     "latency": "Ø {ms} ms",
     "historyLabel": "Verfügbarkeit in den letzten {days} Tagen: {percent}",
     "historyNone": "Keine Prüfungen in den letzten {days} Tagen",
+    "dayDown": "Störung: {duration}",
+    "dayNoDowntime": "Keine Störung",
     "dayChecks": "{up} von {checks} Prüfungen erreichbar",
     "dayNoChecks": "Keine Prüfungen",
     "daysAgo": "vor {days} Tagen",
